@@ -812,6 +812,8 @@ checker_rebind_sig(struct type *type, struct scope *scope,
     if (!type)
         return NULL;
 
+    assert(SCOPE_IS_OPAQUE(sig_scope) && "impossible");
+
     switch (type->tag) {
         case TYPE_OPAQUE:
             if (type->opaque.bind->scope != sig_scope)
@@ -941,7 +943,10 @@ checker_seal_module(struct checker *state, struct decl_module *mod)
          */
         BIND_CLEAR_FLAG(bind, BIND_SEALED);
 
-        type = checker_rebind_sig(sig_bind->type, scope, sig_scope, false);
+        type = SCOPE_IS_OPAQUE(sig_scope)
+             ? checker_rebind_sig(sig_bind->type, scope, sig_scope, false)
+             : sig_bind->type;
+
         if (!checker_cmp(state, bind->type, type)) {
             TYCHK_ERROR(state, bind->decl->span,
                         "Type mismatch for '%pS' in module '%pS': got '%pT', but signature '%pS' expects '%pT'\n",
@@ -955,6 +960,9 @@ checker_seal_module(struct checker *state, struct decl_module *mod)
             }
             ok = false;
         }
+
+        if (!SCOPE_IS_OPAQUE(sig_scope))
+            continue;
 
         seal_type = checker_rebind_sig(sig_bind->type, scope, sig_scope, true);
         if (!checker_cmp(state, bind->type, seal_type)) {
@@ -1021,11 +1029,14 @@ checker_resolve_module(struct checker *state, struct decl_module *mod)
                 continue;
 
             /*
-             * Delay the resolution of the forwarded types so they can use
-             * the proper bindings from the module scope
+             * When the signature has no opaque types, forwarded types can be
+             * bound directly, otherwise delay resolution to rebind opaques
              */
-            bind = scope_push(scope, sig_bind->sym, NULL,
+            bind = scope_push(scope, sig_bind->sym,
+                              SCOPE_IS_OPAQUE(sig_scope) ? NULL : sig_bind->type,
                               sig_bind->decl, sig_bind->flags);
+            if (!SCOPE_IS_OPAQUE(sig_scope))
+                bind->status = RESOLVE_DONE;
             bind->link_sym = sig_bind->link_sym;
             bind->orig_decl = sig_bind->orig_decl
                             ? sig_bind->orig_decl
