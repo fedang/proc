@@ -161,6 +161,11 @@ options_init(int argc, const char **argv)
         return false;
     }
 
+    if ((opts.emit_obj || opts.emit_asm) && opts.clang_inputs_count > 0) {
+        report_error(NULL, NULL, "Cannot use -c/-S with C or assembly input files\n");
+        return false;
+    }
+
     return true;
 }
 
