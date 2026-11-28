@@ -1,4 +1,4 @@
-proc main() {
+proc main(): int {
     var v0_0: i32
     var v0_1: i32
     var v0_2: i32
@@ -307,4 +307,6 @@ proc main() {
                 }
             }
         }
+
+    return 0
 }

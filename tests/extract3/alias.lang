@@ -1,2 +1,2 @@
 import math { plus = add }
-proc main() { plus(1, 2) }
+proc main(): int { return plus(1, 2) }
