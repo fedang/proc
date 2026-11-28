@@ -7,6 +7,8 @@
 #include <stdbool.h>
 #include <assert.h>
 
+#include "value.h"
+
 #define TYPE_LIST(X) \
     /* Primitives */ \
     X(i8, type_get_int(NULL, 8)) \
@@ -197,6 +199,8 @@ struct type *type_get_module(struct attr *attr, struct scope *scope);
 struct type *type_get_sig(struct attr *attr, struct scope *scope);
 
 void type_format(FILE *out, const struct type *type);
+
+bool type_fits_int(const struct type *type, struct value val);
 
 void type_init(void);
 

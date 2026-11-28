@@ -1291,38 +1291,6 @@ checker_resolve_binding(struct checker *state, struct binding *bind)
  * Expressions
  */
 static bool
-checker_literal_width(int64_t value, struct type *type)
-{
-    int64_t i_max, i_min;
-    uint64_t u_max;
-    size_t bits;
-
-    switch (type->tag) {
-        case TYPE_INT:
-            bits = type_bit_width(type);
-            if (bits >= 64)
-                return true;
-
-            i_max = (1LL << (bits - 1)) - 1;
-            i_min = -(1LL << (bits - 1));
-            return value >= i_min && value <= i_max;
-
-        case TYPE_UINT:
-            bits = type_bit_width(type);
-            if (bits >= 64)
-                return value >= 0;
-
-            u_max = (1ULL << bits) - 1;
-            return value >= 0 && (uint64_t)value <= u_max;
-
-        default:
-            break;
-    }
-
-    return true;
-}
-
-static bool
 checker_expr_coerce(struct checker *state, struct expr *expr,
                     struct type *target)
 {
@@ -1367,7 +1335,7 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
             type = target ? target : type_get_int(NULL, 0);
             assert(expr->ctval.tag == VALUE_INTEGER);
 
-            if (!checker_literal_width(expr->ctval.integer, type)) {
+            if (!type_fits_int(type, expr->ctval)) {
                 TYCHK_ERROR(state, expr->span,
                             "Integer literal '%ld' out of range for '%pT'\n",
                             expr->ctval.integer, type);
