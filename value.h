@@ -5,6 +5,8 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+struct type;
+
 enum value_tag {
     VALUE_INVALID,
     VALUE_PENDING,
@@ -71,5 +73,7 @@ value_make_string(const char *data, size_t len)
         },
     };
 }
+
+bool value_fits_type(struct value val, const struct type *type);
 
 #endif

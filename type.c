@@ -728,40 +728,6 @@ type_format(FILE *out, const struct type *type)
     }
 }
 
-bool
-type_fits_int(const struct type *type, struct value val)
-{
-    int64_t i_max, i_min;
-    uint64_t u_max;
-    size_t bits;
-
-    assert(val.tag == VALUE_INTEGER);
-
-    switch (type->tag) {
-        case TYPE_INT:
-            bits = type_bit_width(type);
-            if (bits >= 64)
-                return true;
-
-            i_max = (1LL << (bits - 1)) - 1;
-            i_min = -(1LL << (bits - 1));
-            return val.integer >= i_min && val.integer <= i_max;
-
-        case TYPE_UINT:
-            bits = type_bit_width(type);
-            if (bits >= 64)
-                return val.integer >= 0;
-
-            u_max = (1ULL << bits) - 1;
-            return val.integer >= 0 && (uint64_t)val.integer <= u_max;
-
-        default:
-            break;
-    }
-
-    return true;
-}
-
 void
 type_init(void)
 {

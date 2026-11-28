@@ -1335,7 +1335,7 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
             type = target ? target : type_get_int(NULL, 0);
             assert(expr->ctval.tag == VALUE_INTEGER);
 
-            if (!type_fits_int(type, expr->ctval)) {
+            if (!value_fits_type(expr->ctval, type)) {
                 TYCHK_ERROR(state, expr->span,
                             "Integer literal '%ld' out of range for '%pT'\n",
                             expr->ctval.integer, type);
