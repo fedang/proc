@@ -258,4 +258,6 @@ bool expr_is_lvalue(const struct expr *expr);
 
 bool expr_is_mem(const struct expr *expr);
 
+bool expr_returns(const struct expr *expr);
+
 #endif

@@ -1,6 +1,7 @@
 #include <stdlib.h>
 
 #include "expr.h"
+#include "decl.h"
 #include "arena.h"
 
 static void *
@@ -253,6 +254,128 @@ expr_is_mem(const struct expr *expr)
             if (macro->macro.tag == MACRO_EXPR)
                 return expr_is_mem(macro->macro.expr);
             /* fall through */
+
+        default:
+            return false;
+    }
+}
+
+bool
+expr_returns(const struct expr *expr)
+{
+    struct decl_expr *d_expr;
+    struct decl_var *d_var;
+    struct expr_binop *binop;
+    struct expr_block *block;
+    struct expr_macro *macro;
+    struct expr_call *call;
+    struct expr_array *array;
+    struct expr_struct *strukt;
+    struct expr_if *e_if;
+    size_t i;
+
+    if (!expr)
+        return false;
+
+    switch (expr->tag) {
+        case EXPR_LITERAL:
+        case EXPR_IDENT:
+        case EXPR_BREAK:
+        case EXPR_CONTINUE:
+            return false;
+
+        case EXPR_WHILE:
+            return expr_returns(((struct expr_while *)expr)->cond);
+
+        case EXPR_BINOP:
+            binop = (struct expr_binop *)expr;
+            if (binop->binop == BINOP_BOOL_AND ||
+                binop->binop == BINOP_BOOL_OR) {
+                /*
+                 * Short-circuiting operators might skip the rhs!
+                 */
+                return expr_returns(binop->op_lhs);
+            }
+            return expr_returns(binop->op_lhs)
+                || expr_returns(binop->op_rhs);
+
+        case EXPR_UNOP:
+            return expr_returns(((struct expr_unop *)expr)->op);
+
+        case EXPR_CALL:
+            call = (struct expr_call *)expr;
+            if (expr_returns(call->op))
+                return true;
+
+            for (i = 0; i < call->args_count; i++) {
+                if (expr_returns(call->args[i]))
+                    return true;
+            }
+            return false;
+
+        case EXPR_INDEX:
+            return expr_returns(((struct expr_index *)expr)->op)
+                || expr_returns(((struct expr_index *)expr)->index);
+
+        case EXPR_ACCESS:
+            return expr_returns(((struct expr_access *)expr)->op);
+
+        case EXPR_ARRAY:
+            array = (struct expr_array *)expr;
+            for (i = 0; i < array->args_count; i++) {
+                if (expr_returns(array->args[i]))
+                    return true;
+            }
+            return false;
+
+        case EXPR_STRUCT:
+            strukt = (struct expr_struct *)expr;
+            for (i = 0; i < strukt->fields_count; i++) {
+                if (expr_returns(strukt->fields[i].value))
+                    return true;
+            }
+            return false;
+
+        case EXPR_MACRO:
+            macro = (struct expr_macro *)expr;
+            if (macro->macro.tag == MACRO_EXPR)
+                return expr_returns(macro->macro.expr);
+            if (macro->macro.tag == MACRO_CAST)
+                return expr_returns(macro->args[1]);
+            if (macro->macro.tag == MACRO_SLICE) {
+                if (macro->args_count == 2 &&
+                    expr_returns(macro->args[1]))
+                    return true;
+                return expr_returns(macro->args[0]);
+            }
+            return false;
+
+        case EXPR_BLOCK:
+            block = (struct expr_block *)expr;
+            for (i = 0; i < block->items_count; i++) {
+                if (block->items[i]->tag == DECL_EXPR) {
+                    d_expr = (struct decl_expr *)block->items[i];
+
+                    if (expr_returns(d_expr->expr))
+                        return true;
+                } else if (block->items[i]->tag == DECL_VAR) {
+                    d_var = (struct decl_var *)block->items[i];
+
+                    if (d_var->value && expr_returns(d_var->value))
+                        return true;
+                }
+            }
+            return false;
+
+        case EXPR_IF:
+            e_if = (struct expr_if *)expr;
+            if (expr_returns(e_if->cond))
+                return true;
+            return expr_returns(e_if->b_false)
+                && expr_returns(e_if->b_true);
+
+        case EXPR_RETURN:
+            return true;
 
         default:
             return false;
