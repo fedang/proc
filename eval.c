@@ -112,6 +112,12 @@ eval_expr_unop(struct eval *state, struct expr_unop *expr, struct value *out)
     switch (expr->unop) {
         case UNOP_NEG:
             assert(out->tag == VALUE_INTEGER);
+            if (expr->expr.type->tag == TYPE_UINT ||
+                expr->expr.type->tag == TYPE_PTR) {
+                out->integer = eval_normalize(expr->expr.type,
+                                              (int64_t)(0ULL - (uint64_t)out->integer));
+                return EVAL_OK;
+            }
             if (out->integer == INT64_MIN) {
                 EVAL_REPORT(state, expr->expr.span,
                             "Integer overflow in constant expression\n");
@@ -140,7 +146,7 @@ eval_binop_arith(struct eval *state, struct expr_binop *expr,
                  int64_t lhs, int64_t rhs, struct value *out)
 {
     size_t width;
-    int64_t result;
+    int64_t result, min_val;
     uint64_t u_lhs, u_rhs;
     bool unsigned_op;
 
@@ -151,6 +157,7 @@ eval_binop_arith(struct eval *state, struct expr_binop *expr,
     unsigned_op = expr->expr.type->tag == TYPE_UINT
                || expr->expr.type->tag == TYPE_PTR;
 
+    min_val = width >= 64 ? INT64_MIN : -(1LL << (width - 1));
     u_lhs = (uint64_t)lhs;
     u_rhs = (uint64_t)rhs;
 
@@ -173,7 +180,7 @@ eval_binop_arith(struct eval *state, struct expr_binop *expr,
                             "Division by zero in constant expression\n");
                 return EVAL_ERROR;
             }
-            if (!unsigned_op && lhs == INT64_MIN && rhs == -1) {
+            if (!unsigned_op && lhs == min_val && rhs == -1) {
                 EVAL_REPORT(state, expr->expr.span,
                             "Integer overflow in constant expression\n");
                 return EVAL_ERROR;
@@ -187,7 +194,7 @@ eval_binop_arith(struct eval *state, struct expr_binop *expr,
                             "Modulo by zero in constant expression\n");
                 return EVAL_ERROR;
             }
-            if (!unsigned_op && lhs == INT64_MIN && rhs == -1) {
+            if (!unsigned_op && lhs == min_val && rhs == -1) {
                 EVAL_REPORT(state, expr->expr.span,
                             "Integer overflow in constant expression\n");
                 return EVAL_ERROR;

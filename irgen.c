@@ -1,6 +1,7 @@
 #include <stdarg.h>
 #include <string.h>
 #include <stdlib.h>
+#include <inttypes.h>
 
 #include "irgen.h"
 #include "options.h"
@@ -103,7 +104,7 @@ irgen_val(struct irgen *state, struct irval val)
             break;
 
         case IRVAL_INT:
-            IR_EMITF(state, "%ld", val.ival);
+            IR_EMITF(state, "%" PRId64, val.ival);
             break;
 
         case IRVAL_REG:
@@ -1468,16 +1469,16 @@ irgen_decl_var(struct irgen *state, struct decl_var *decl)
                     if (decl->value->ctval.integer == 0) {
                         IR_EMITF(state, " null\n");
                     } else {
-                        IR_EMITF(state, " inttoptr (i%zu %ld to ptr)\n",
+                        IR_EMITF(state, " inttoptr (i%zu %" PRId64 " to ptr)\n",
                                  type_ptr_size() * 8,
-                                 (long)decl->value->ctval.integer);
+                                 decl->value->ctval.integer);
                     }
                     return;
                 }
                 /* fall through */
 
             case VALUE_BOOL:
-                IR_EMITF(state, " %ld\n", (long)decl->value->ctval.integer);
+                IR_EMITF(state, " %" PRId64 "\n", decl->value->ctval.integer);
                 return;
 
             case VALUE_STRING:
