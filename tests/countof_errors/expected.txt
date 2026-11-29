@@ -1,0 +1,17 @@
+=== COMPILE EXIT: 1 ===
+main.lang:7: error: Expected an array type, but got 'i32'
+    7 |     var a = @count_of(i32)
+      |             ^~~~~~~~~~~~~~
+main.lang:8: error: Unknown type 'arr'
+    8 |     var b = @count_of(arr)
+      |                       ^~~
+main.lang:9: error: Expected an array type, but got '[u8]'
+    9 |     var c = @count_of([u8])
+      |             ^~~~~~~~~~~~~~~
+main.lang:10: error: Expected an array type, but got 'u8'
+   10 |     var d = @count_of(Packet.tag)
+      |             ^~~~~~~~~~~~~~~~~~~~~
+main.lang:11: error: Expected 1 argument and no block
+   11 |     var e = @count_of()
+      |             ^~~~~~~~~~~
+info: Failed semantic analysis

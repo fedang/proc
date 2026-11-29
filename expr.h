@@ -87,6 +87,7 @@ enum macro_tag {
     // Builtins
     MACRO_SIZEOF,
     MACRO_ALIGNOF,
+    MACRO_COUNTOF,
     MACRO_CAST,
     MACRO_SLICE,
 };

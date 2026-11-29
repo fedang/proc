@@ -929,6 +929,7 @@ irgen_expr_macro(struct irgen *state, struct expr_macro *expr)
 
         case MACRO_SIZEOF:
         case MACRO_ALIGNOF:
+        case MACRO_COUNTOF:
             return IRVAL_INT(expr->macro.value);
 
         case MACRO_CAST:

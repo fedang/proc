@@ -2523,6 +2523,37 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr)
         return true;
     }
 
+    if (expr->name == symbol_countof) {
+        if (expr->body || expr->args_count != 1) {
+            TYCHK_ERROR(state, expr->expr.span,
+                        "Expected 1 argument and no block\n");
+            return false;
+        }
+
+        type = checker_resolve_raw(state, expr->args[0]);
+        if (!type)
+            return false;
+
+        if (type_is_invalid(type)) {
+            expr->expr.type = type_get_invalid();
+            return true;
+        }
+
+        if (type->tag == TYPE_PTR && type->pointer->tag == TYPE_ARRAY) {
+            type = type->pointer;
+        } else if (type->tag != TYPE_ARRAY) {
+            TYCHK_ERROR(state, expr->expr.span,
+                        "Expected an array type, but got '%pT'\n",
+                        type);
+            return false;
+        }
+
+        expr->macro.tag = MACRO_COUNTOF;
+        expr->macro.value = type->array.count;
+        expr->expr.type = type_get_any_int();
+        return true;
+    }
+
     if (expr->name == symbol_cast) {
         if (expr->body || expr->args_count != 2) {
             TYCHK_ERROR(state, expr->expr.span,

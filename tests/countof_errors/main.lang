@@ -1,0 +1,12 @@
+struct Packet {
+    tag: u8
+}
+
+proc main() {
+    var arr: [i32, 4]
+    var a = @count_of(i32)
+    var b = @count_of(arr)
+    var c = @count_of([u8])
+    var d = @count_of(Packet.tag)
+    var e = @count_of()
+}

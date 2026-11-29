@@ -345,6 +345,7 @@ eval_expr_macro(struct eval *state, struct expr_macro *expr, struct value *out)
     switch (expr->macro.tag) {
         case MACRO_SIZEOF:
         case MACRO_ALIGNOF:
+        case MACRO_COUNTOF:
             *out = value_make_integer(expr->macro.value);
             return EVAL_OK;
 

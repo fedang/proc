@@ -1,0 +1,44 @@
+type Buf = [u8, 16]
+
+struct Packet {
+    tag: u8
+    payload: [u32, 9]
+}
+
+var g_count: i32 = @count_of(Buf)
+var g_pkt_count: i32 = @count_of(Packet.payload)
+
+proc main(): i32 {
+    var a: [i32, 5] = [1, 2, 3, 4, 5]
+    var b: [u8, @count_of(@type_of(a)) * 2]
+
+    if g_count != 16 || g_pkt_count != 9 {
+        return 1
+    }
+
+    if @count_of([u8, 0]) != 0 {
+        return 2
+    }
+
+    if @count_of(@type_of(a)) != 5 || @count_of(@type_of(b)) != 10 {
+        return 3
+    }
+
+    if @count_of(Packet.payload) != 9 {
+        return 4
+    }
+
+    if @count_of(@type_of([10, 20, 30])) != 3 {
+        return 5
+    }
+
+    if @count_of(*[u8, 1]) != 1 {
+        return 6
+    }
+
+    if @count_of(@type_of(&[10, 20, 30])) != 3 {
+        return 7
+    }
+
+    return 0
+}
