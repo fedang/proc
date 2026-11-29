@@ -53,7 +53,7 @@ lexer_push(struct lexer *state, enum token_tag tag)
     token->span.end = state->curr;
     token->span.line = state->start_line;
     token->tag = tag;
-    token->same_line = state->line == state->prev_line;
+    token->same_line = state->start_line == state->prev_line;
 
     /*
      * Update for same_line tracking

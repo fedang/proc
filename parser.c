@@ -409,7 +409,7 @@ parser_integer(struct parser *state, int64_t *value)
     base = 10;
     *value = 0;
 
-    if (len > 2 && str[0] == '0') {
+    if (len >= 2 && str[0] == '0') {
         if (str[1] == 'x') {
             base = 16;
         } else if (str[1] == 'o') {
@@ -673,7 +673,8 @@ parser_expr_macro(struct parser *state, struct expr **expr)
     }
 
     body = NULL;
-    if (!state->no_block && parser_match(state, TOKEN_LBRACE)) {
+    if (!state->no_block && parser_same_line(state) &&
+        parser_match(state, TOKEN_LBRACE)) {
         if (!parser_expr_block(state, &body))
             goto fail;
     }

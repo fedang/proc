@@ -1,5 +1,5 @@
 === COMPILE EXIT: 1 ===
-main.lang:1: error: Invalid digit in integer literal
+main.lang:1: error: Missing digits after integer prefix
     1 | var a = 0x;
       |         ^~
 main.lang:2: error: Malformed integer literal
