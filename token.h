@@ -26,6 +26,7 @@ enum token_tag {
     TOKEN_SEMI,
     TOKEN_COMMA,
     TOKEN_DOT,
+    TOKEN_DOTDOT,
     TOKEN_HASH,
     TOKEN_AT,
 
@@ -62,6 +63,7 @@ enum token_tag {
     TOKEN_STAREQ,
     TOKEN_SLASHEQ,
     TOKEN_PERCEQ,
+    TOKEN_ARROW,
 
     /*
      * Terminator sentinel

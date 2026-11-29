@@ -11,7 +11,7 @@ main.lang:8: error: Expected a sized type, but got 'Opaque'
 main.lang:9: error: Expected a sized type, but got 'Opaque'
     9 |     var al = @align_of(Opaque)
       |              ^~~~~~~~~~~~~~~~~
-main.lang:10: error: Anonymous struct field 'f' has unsized type 'proc() '
+main.lang:10: error: Anonymous struct field 'f' has unsized type 'proc() -> void'
    10 |     var s = struct { f = helper; p = main }
       |                          ^~~~~~
 main.lang:10: error: Anonymous struct field 'p' has unsized type 'proc() -> int'

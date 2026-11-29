@@ -1,0 +1,141 @@
+type BinOp = proc(i32, i32) -> i32
+
+struct Node {
+    val: i32
+    eval: *proc(*Node) -> i32
+}
+
+var counter: i32 = 0
+
+proc add(a: i32, b: i32): i32 {
+    return a + b
+}
+
+proc mul(a: i32, b: i32): i32 {
+    return a * b
+}
+
+proc inc(x: i32): i32 {
+    return x + 1
+}
+
+proc deref_add(p: *i32): i32 {
+    return *p + 10
+}
+
+proc bump(delta: i32) {
+    counter = counter + delta
+}
+
+proc reset() {
+    counter = 0
+}
+
+proc forty_two(): i32 {
+    return 42
+}
+
+proc eval_node(n: *Node): i32 {
+    return n.val * 2
+}
+
+proc apply(f: *proc(i32, i32) -> i32, x: i32, y: i32): i32 {
+    return f(x, y)
+}
+
+proc map_twice(f: *proc(i32) -> i32, x: i32): i32 {
+    return f(f(x))
+}
+
+proc choose(flag: bool): *proc(i32) -> i32 {
+    if flag {
+        return &inc
+    }
+    return &inc
+}
+
+proc dispatch(mode: i32): *proc(i32) -> *proc(i32) -> i32 {
+    return &choose_from_int
+}
+
+proc choose_from_int(k: i32): *proc(i32) -> i32 {
+    return &inc
+}
+
+proc main(): i32 {
+    // proc(T1, T2) -> R and type alias
+    var op: *BinOp = &add
+    if apply(op, 3, 4) != 7 {
+        return 1
+    }
+
+    var op2: *proc(i32, i32) -> i32 = &mul
+    if (*op2)(6, 7) != 42 {
+        return 2
+    }
+
+    // Zero-arg proc returning value
+    var f0: *proc() -> i32 = &forty_two
+    if f0() != 42 {
+        return 3
+    }
+
+    // Explicit -> void symmetry for proc(...) and T -> void
+    var v1: *proc(i32) -> void = &bump
+    var v2: *(i32 -> void) = v1
+    var v0: *proc() -> void = &reset
+    v2(5)
+    if counter != 5 {
+        return 4
+    }
+    v0()
+    if counter != 0 {
+        return 5
+    }
+
+    // Bare (T -> R) and ((*T) -> R) forms
+    var u: *(i32 -> i32) = &inc
+    if u(9) != 10 {
+        return 6
+    }
+
+    var n: i32 = 5
+    var pfn: *((*i32) -> i32) = &deref_add
+    if pfn(&n) != 15 {
+        return 7
+    }
+
+    // Nested proc pointer parameter (exercises nested scratch frames)
+    var nested: *proc(*proc(i32) -> i32, i32) -> i32 = &map_twice
+    if nested(&inc, 40) != 42 {
+        return 8
+    }
+
+    // Right-associative higher-order proc pointers
+    var ho: *proc(i32) -> *proc(i32) -> *proc(i32) -> i32 = &dispatch
+    var mid: *proc(i32) -> *proc(i32) -> i32 = ho(0)
+    var leaf: *proc(i32) -> i32 = mid(1)
+    if leaf(41) != 42 {
+        return 9
+    }
+
+    // Array of proc pointers
+    var ops: [*proc(i32, i32) -> i32, 2] = [&add, &mul]
+    if ops[0](2, 3) + ops[1](2, 3) != 11 {
+        return 10
+    }
+
+    // Self-referential struct with proc pointer field
+    var node = Node { val = 11; eval = &eval_node }
+    if node.eval(&node) != 22 {
+        return 11
+    }
+
+    // Proc returning proc pointer
+    var picked = choose(true)
+    if picked(99) != 100 {
+        return 12
+    }
+
+    return 0
+}

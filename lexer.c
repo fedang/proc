@@ -253,7 +253,12 @@ lexer_next(struct lexer *state)
             break;
 
         case '-':
-            LEXER_OPEQ(TOKEN_MINUS);
+            if (lexer_curr(state) == '>') {
+                lexer_advance(state);
+                lexer_push(state, TOKEN_ARROW);
+            } else {
+                LEXER_OPEQ(TOKEN_MINUS);
+            }
             break;
 
         case '*':
@@ -305,7 +310,12 @@ lexer_next(struct lexer *state)
             break;
 
         case '.':
-            lexer_push(state, TOKEN_DOT);
+            if (lexer_curr(state) == '.') {
+                lexer_advance(state);
+                lexer_push(state, TOKEN_DOTDOT);
+            } else {
+                lexer_push(state, TOKEN_DOT);
+            }
             break;
 
         case '#':

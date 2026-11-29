@@ -64,6 +64,7 @@ enum binop_tag {
     BINOP_MUL_SET,
     BINOP_DIV_SET,
     BINOP_MOD_SET,
+    BINOP_ARROW,
 };
 
 enum unop_tag {

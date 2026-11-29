@@ -1005,6 +1005,7 @@ parser_token_prec(enum token_tag tag)
         [TOKEN_STAR] = 11,
         [TOKEN_SLASH] = 11,
         [TOKEN_PERC] = 11,
+        [TOKEN_ARROW] = 12,
         [TOKEN_LPAREN] = 13,
         [TOKEN_LBRACE] = 13,
         [TOKEN_LBRACK] = 13,
@@ -1046,6 +1047,7 @@ parser_token_binop(enum token_tag tag)
         [TOKEN_STAREQ] = BINOP_MUL_SET,
         [TOKEN_SLASHEQ] = BINOP_DIV_SET,
         [TOKEN_PERCEQ] = BINOP_MOD_SET,
+        [TOKEN_ARROW] = BINOP_ARROW,
     };
     return binop_table[tag];
 }
@@ -1121,9 +1123,9 @@ parser_expr_prec(struct parser *state, struct expr **expr, unsigned base_prec)
         }
 
         /*
-         * Assignment operators are right associative
+         * Assignment and arrow operators are right associative
          */
-        if (prec != 1) {
+        if (prec != 1 && prec != 12) {
             prec++;
         }
 

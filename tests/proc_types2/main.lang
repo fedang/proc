@@ -1,0 +1,12 @@
+proc foo(x: i32): i32 {
+    return x
+}
+
+proc main() {
+    var a: proc(i32) -> i32
+    var b: *proc(proc(i32) -> i32) -> void
+    var c: *proc(i32) -> proc(i32) -> i32
+    var d: *proc(i32)
+    var e: *foo(i32)
+    var f = 1 -> 2
+}

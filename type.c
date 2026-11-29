@@ -712,12 +712,8 @@ type_format(FILE *out, const struct type *type)
                     fprintf(out, ", ");
                 type_format(out, type->proc.args[i]);
             }
-            fprintf(out, ") ");
-
-            if (type->proc.out->tag != TYPE_VOID) {
-                fprintf(out, "-> ");
-                type_format(out, type->proc.out);
-            }
+            fprintf(out, ") -> ");
+            type_format(out, type->proc.out);
             break;
 
         case TYPE_MODULE:

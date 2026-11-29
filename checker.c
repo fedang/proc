@@ -275,12 +275,79 @@ checker_resolve_layout(struct checker *state, struct type *type)
 }
 
 static struct type *
+checker_resolve_arrow(struct checker *state, struct expr *e_arg,
+                      struct expr *e_out)
+{
+    struct scratch_frame scratch;
+    struct type *type, *out, **slot;
+    struct expr **args;
+    struct expr_call *call;
+    size_t i, args_count;
+
+    args = &e_arg;
+    args_count = 1;
+
+    if (e_arg->tag == EXPR_CALL) {
+        call = (struct expr_call *)e_arg;
+        if (call->op->tag == EXPR_IDENT &&
+            ((struct expr_ident *)call->op)->sym == symbol_proc) {
+            args = call->args;
+            args_count = call->args_count;
+        }
+    }
+
+    out = checker_resolve_raw(state, e_out);
+    if (!out || type_is_invalid(out))
+        return out;
+
+    if (!checker_resolve_type(state, &out))
+        return NULL;
+
+    if (!type_is_sized(out)) {
+        TYCHK_ERROR(state, e_out->span,
+                    "Procedure type has unsized return type '%pT'\n",
+                    out);
+        return NULL;
+    }
+
+    scratch_begin(&scratch);
+    for (i = 0; i < args_count; i++) {
+        type = checker_resolve_raw(state, args[i]);
+        if (!type || type_is_invalid(type)) {
+            scratch_end(&scratch);
+            return type;
+        }
+
+        if (!checker_resolve_type(state, &type)) {
+            scratch_end(&scratch);
+            return NULL;
+        }
+
+        if (!type_is_sized(type)) {
+            TYCHK_ERROR(state, args[i]->span,
+                        "Procedure parameter has unsized type '%pT', consider using a pointer instead\n",
+                        type);
+            scratch_end(&scratch);
+            return NULL;
+        }
+
+        slot = scratch_append(&scratch, sizeof(struct type *));
+        *slot = type;
+    }
+
+    type = type_get_proc(NULL, out, scratch_data(&scratch), args_count);
+    scratch_end(&scratch);
+    return type;
+}
+
+static struct type *
 checker_resolve_raw(struct checker *state, struct expr *expr)
 {
     struct binding *bind;
     struct type *type;
     struct expr_ident *ident;
     struct expr_unop *unop;
+    struct expr_binop *binop;
     struct expr_access *access;
     struct expr_array *array;
     struct expr_struct *strukt;
@@ -333,6 +400,16 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
             }
 
             return type_get_ptr(NULL, type);
+
+        case EXPR_BINOP:
+            binop = (struct expr_binop *)expr;
+            if (binop->binop != BINOP_ARROW) {
+                TYCHK_ERROR(state, expr->span,
+                            "Invalid binary operator in type\n");
+                return NULL;
+            }
+
+            return checker_resolve_arrow(state, binop->op_lhs, binop->op_rhs);
 
         case EXPR_INDEX:
             /*
@@ -1666,6 +1743,13 @@ checker_expr_ident(struct checker *state, struct expr_ident *expr)
 static bool
 checker_expr_binop(struct checker *state, struct expr_binop *expr)
 {
+    if (expr->binop == BINOP_ARROW) {
+        TYCHK_ERROR(state, expr->expr.span,
+                    "Operator '->' can only be used in procedure types\n");
+        expr->expr.type = type_get_invalid();
+        return false;
+    }
+
     if (!checker_expr(state, expr->op_lhs) ||
         !checker_expr(state, expr->op_rhs))
         return false;
