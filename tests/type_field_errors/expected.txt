@@ -1,0 +1,20 @@
+=== COMPILE EXIT: 1 ===
+main.lang:7: error: Cyclic definition involving field 'b' of struct 'CyclicField'
+    7 |     a: CyclicField.b
+      |        ^~~~~~~~~~~~~
+main.lang:13: error: Unknown type 'x'
+   13 |     var s0 = @size_of(x)
+      |                       ^
+main.lang:14: error: Struct 'Pair' has no field named 'nope'
+   14 |     var s1 = @size_of(Pair.nope)
+      |                       ^~~~~~~~~
+main.lang:15: error: Expected a module or struct for member access, but got '*Pair'
+   15 |     var s2 = @size_of(Pair.b.a)
+      |                       ^~~~~~~~
+main.lang:16: error: Expected a module or struct for member access, but got 'i32'
+   16 |     var s3 = @size_of(i32.x)
+      |                       ^~~~~
+main.lang:17: error: Slices have no field named 'nope'
+   17 |     var s4 = @size_of([u8].nope)
+      |                       ^~~~~~~~~
+info: Failed semantic analysis

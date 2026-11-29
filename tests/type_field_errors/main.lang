@@ -1,0 +1,18 @@
+struct Pair {
+    a: i32
+    b: *Pair
+}
+
+struct CyclicField {
+    a: CyclicField.b
+    b: i32
+}
+
+proc main() {
+    var x: i32 = 1
+    var s0 = @size_of(x)
+    var s1 = @size_of(Pair.nope)
+    var s2 = @size_of(Pair.b.a)
+    var s3 = @size_of(i32.x)
+    var s4 = @size_of([u8].nope)
+}

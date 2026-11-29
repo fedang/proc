@@ -426,9 +426,52 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
             if (!type || type_is_invalid(type))
                 return type;
 
+            if (type->tag == TYPE_STRUCT) {
+                if (type->strukt.decl) {
+                    bind = type->strukt.decl->decl.bind;
+                    if (bind && bind->status == RESOLVE_NONE &&
+                        !checker_resolve_binding(state, bind)) {
+                        return NULL;
+                    }
+                    if (bind && type_is_invalid(bind->type))
+                        return type_get_invalid();
+                }
+
+                for (i = 0; i < type->strukt.fields_count; i++) {
+                    if (type->strukt.fields[i].name == access->field) {
+                        // XXX
+                        if (type->strukt.fields[i].type->tag == TYPE_RAW) {
+                            TYCHK_ERROR(state, expr->span,
+                                        "Cyclic definition involving field '%pS' of struct '%pT'\n",
+                                        access->field, type);
+                            return NULL;
+                        }
+                        return type->strukt.fields[i].type;
+                    }
+                }
+
+                TYCHK_ERROR(state, expr->span,
+                            "Struct '%pT' has no field named '%pS'\n",
+                            type, access->field);
+                return NULL;
+            }
+
+            if (type->tag == TYPE_SLICE) {
+                if (access->field == symbol_ptr)
+                    return type_get_ptr(NULL, type->slice.item);
+
+                if (access->field == symbol_len)
+                    return type_get_int(NULL, 0);
+
+                TYCHK_ERROR(state, expr->span,
+                            "Slices have no field named '%pS'\n",
+                            access->field);
+                return NULL;
+            }
+
             if (type->tag != TYPE_MODULE) {
                 TYCHK_ERROR(state, expr->span,
-                            "Expected a module for member access, but got '%pT'\n",
+                            "Expected a module or struct for member access, but got '%pT'\n",
                             type);
                 return NULL;
             }

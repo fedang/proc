@@ -1,0 +1,51 @@
+module Net {
+    struct Header {
+        version: u8
+        flags: u16
+        payload: [u8, 12]
+    }
+}
+
+struct Outer {
+    tag: u8
+    hdr: Net.Header
+}
+
+proc main(): i32 {
+    var o: Outer
+
+    // Struct.field, Mod.Struct.field, chained Outer.hdr.payload
+    if @size_of(Net.Header.version) != 1 || @size_of(Net.Header.flags) != 2 {
+        return 1
+    }
+    if @size_of(Net.Header.payload) != 12 || @align_of(Net.Header.flags) != 2 {
+        return 2
+    }
+    if @size_of(Outer.hdr.payload) != 12 {
+        return 3
+    }
+    if @size_of(Outer.hdr) != @size_of(Net.Header) {
+        return 4
+    }
+
+    // Anonymous struct and builtin slice field types
+    if @size_of(struct { a: u8; b: i32 }.b) != 4 {
+        return 5
+    }
+    if @size_of([u8].len) != @size_of(int) || @size_of([u8].ptr) != @size_of(*u8) {
+        return 6
+    }
+
+    // @type_of(val).field works cleanly in type position
+    if @size_of(@type_of(o).hdr.flags) != 2 {
+        return 7
+    }
+
+    // Ordinary type annotation using Struct.field
+    var f: Net.Header.flags = 42
+    if f != 42 {
+        return 8
+    }
+
+    return 0
+}
