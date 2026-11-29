@@ -1,11 +1,13 @@
 #define _POSIX_C_SOURCE 200809L
 #include <fcntl.h>
 #include <stdbool.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "arena.h"
 #include "source.h"
 #include "report.h"
 
@@ -54,20 +56,27 @@ source_map_init(struct source_map *map)
     /*
      * Let the first source be a sentinel for invalid spans
      */
-    map->srcs[0].path = "<unknown>";
-    map->count++;
+    source_map_push(map, "<unknown>");
 }
 
 struct source *
 source_map_push(struct source_map *map, const char *path)
 {
-    struct source *src;
-    assert(map->count < 256 && "too many sources");
+    struct source *src, **srcs;
+    unsigned new_size;
 
-    src = &map->srcs[map->count];
+    if (map->count >= map->size) {
+        new_size = map->size ? map->size * 2 : 64;
+        srcs = realloc(map->srcs, (size_t)new_size * sizeof(struct source *));
+        assert(srcs && "out of memory");
+        map->srcs = srcs;
+        map->size = new_size;
+    }
+
+    src = arena_alloc_zero(&arena_blob, sizeof(struct source));
     src->src_id = map->count;
-    src->path = strdup(path);
-    map->count++;
+    src->path = arena_strdup(&arena_blob, path);
+    map->srcs[map->count++] = src;
     return src;
 }
 
@@ -75,7 +84,7 @@ const struct source *
 source_map_get(const struct source_map *map, unsigned src_id)
 {
     if (src_id >= map->count)
-        return &map->srcs[0];
+        return map->srcs[0];
 
-    return &map->srcs[src_id];
+    return map->srcs[src_id];
 }

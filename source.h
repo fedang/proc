@@ -14,8 +14,9 @@ struct source {
 };
 
 struct source_map {
-    struct source srcs[256];
+    struct source **srcs;
     unsigned count;
+    unsigned size;
 };
 
 #define SOURCE_SPAN(src) \

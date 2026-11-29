@@ -298,4 +298,4 @@ import m296
 import m297
 import m298
 import m299
-proc main() {}
+proc main(): int { return 0 }

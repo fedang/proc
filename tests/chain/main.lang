@@ -1,2 +1,2 @@
 import m0
-proc main() {}
+proc main(): int { return 0 }
