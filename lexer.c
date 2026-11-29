@@ -14,6 +14,7 @@ lexer_init(struct lexer *state, struct source *src)
     state->line = 1;
     state->start_line = 1;
     state->prev_line = 0;
+    state->error = false;
 }
 
 static inline bool
@@ -47,7 +48,7 @@ lexer_push(struct lexer *state, enum token_tag tag)
 {
     struct token *token;
 
-    token = scratch_append(sizeof(struct token));
+    token = scratch_append(state->scratch, sizeof(struct token));
     token->span.src_id = state->src->src_id;
     token->span.start = state->start;
     token->span.end = state->curr;
@@ -323,21 +324,16 @@ lexer_next(struct lexer *state)
 }
 
 bool
-lexer_tokenize(struct lexer *state, struct token **tokens)
+lexer_tokenize(struct lexer *state, struct scratch_frame *frame,
+               struct token **tokens)
 {
-    scratch_begin(&state->tokens);
+    state->scratch = frame;
 
     while (!lexer_eof(state)) {
         lexer_next(state);
     }
     lexer_push(state, TOKEN_EOF);
 
-    *tokens = scratch_data(&state->tokens);
-    return true;
-}
-
-void
-lexer_release(struct lexer *state)
-{
-    scratch_end(&state->tokens);
+    *tokens = scratch_data(frame);
+    return !state->error;
 }

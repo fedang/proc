@@ -112,7 +112,7 @@ symbol_mangle(struct symbol *prefix, struct symbol *sym)
     scratch_begin(&frame);
 
     len = prefix->len + 1 + sym->len;
-    buf = scratch_alloc(len + 1);
+    buf = scratch_alloc(&frame, len + 1);
     memcpy(buf, prefix->str, prefix->len);
     buf[prefix->len] = '.';
     memcpy(buf + prefix->len + 1, sym->str, sym->len);

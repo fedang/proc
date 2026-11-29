@@ -210,6 +210,7 @@ modcache_load(struct modcache *cache, const char *path,
               struct symbol *name, struct modfile **out)
 {
     char abs_buf[PATH_MAX];
+    struct scratch_frame frame;
     struct source *src;
     struct lexer lexer;
     struct parser parser;
@@ -260,17 +261,18 @@ modcache_load(struct modcache *cache, const char *path,
     }
 
     lexer_init(&lexer, src);
-    if (!lexer_tokenize(&lexer, &tokens)) {
-        lexer_release(&lexer);
+    scratch_begin(&frame);
+    if (!lexer_tokenize(&lexer, &frame, &tokens)) {
+        scratch_end(&frame);
         return false;
     }
 
     parser_init(&parser, &cache->src_map, src, tokens);
     if (!parser_module(&parser, &decl)) {
-        lexer_release(&lexer);
+        scratch_end(&frame);
         return false;
     }
-    lexer_release(&lexer);
+    scratch_end(&frame);
 
     if (!name) {
         /*

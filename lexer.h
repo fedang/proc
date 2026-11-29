@@ -7,20 +7,22 @@
 #include "source.h"
 #include "scratch.h"
 
+// TODO: Add a TOKEN_ERROR with the error message
+
 struct lexer {
+    struct scratch_frame *scratch;
     struct source *src;
     size_t curr;
     size_t start;
     unsigned line;
     unsigned start_line;
     unsigned prev_line;
-    struct scratch_frame tokens;
+    bool error;
 };
 
 void lexer_init(struct lexer *state, struct source *src);
 
-bool lexer_tokenize(struct lexer *state, struct token **tokens);
-
-void lexer_release(struct lexer *state);
+bool lexer_tokenize(struct lexer *state, struct scratch_frame *frame,
+                    struct token **tokens);
 
 #endif

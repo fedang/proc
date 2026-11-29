@@ -486,7 +486,7 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
                     return NULL;
                 }
 
-                slot = scratch_append(sizeof(struct struct_field));
+                slot = scratch_append(&scratch, sizeof(struct struct_field));
                 slot->name = strukt->fields[i].field->sym;
                 slot->type = type;
                 slot->index = i;
@@ -861,7 +861,7 @@ checker_rebind_sig(struct type *type, struct scope *scope,
             for (i = 0; i < type->proc.args_count; i++) {
                 arg = checker_rebind_sig(type->proc.args[i], scope,
                                          sig_scope, seal);
-                slot = scratch_append(sizeof(struct type *));
+                slot = scratch_append(&scratch, sizeof(struct type *));
                 *slot = arg;
             }
             item = checker_rebind_sig(type->proc.out, scope, sig_scope, seal);
@@ -878,7 +878,7 @@ checker_rebind_sig(struct type *type, struct scope *scope,
             for (i = 0; i < type->strukt.fields_count; i++) {
                 item = checker_rebind_sig(type->strukt.fields[i].type,
                                           scope, sig_scope, seal);
-                field_slot = scratch_append(sizeof(struct struct_field));
+                field_slot = scratch_append(&scratch, sizeof(struct struct_field));
                 *field_slot = type->strukt.fields[i];
                 field_slot->type = item;
             }
@@ -1233,7 +1233,7 @@ checker_resolve_binding(struct checker *state, struct binding *bind)
             if (ok) {
                 scratch_begin(&scratch);
                 for (i = 0; i < proc->args_count; i++) {
-                    slot = scratch_append(sizeof(struct type *));
+                    slot = scratch_append(&scratch, sizeof(struct type *));
                     *slot = proc->args[i].type;
                 }
                 bind->type = type_get_proc(proc->decl.attr, proc->out,
@@ -1509,7 +1509,7 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
             } else {
                 scratch_begin(&scratch);
                 for (i = 0; i < strukt->fields_count; i++) {
-                    slot = scratch_append(sizeof(struct struct_field));
+                    slot = scratch_append(&scratch, sizeof(struct struct_field));
                     slot->name  = strukt->fields[i].field->sym;
                     slot->type  = strukt->fields[i].value->type;
                     slot->index = i;
@@ -2238,7 +2238,7 @@ checker_expr_struct(struct checker *state, struct expr_struct *expr)
         if (ok) {
             scratch_begin(&scratch);
             for (i = 0; i < expr->fields_count; i++) {
-                slot = scratch_append(sizeof(struct struct_field));
+                slot = scratch_append(&scratch, sizeof(struct struct_field));
                 slot->name = expr->fields[i].field->sym;
                 slot->type = expr->fields[i].value->type;
                 slot->index = i;

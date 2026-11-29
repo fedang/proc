@@ -302,7 +302,7 @@ parser_expr_block(struct parser *state, struct expr **expr)
         if (!parser_decl(state, &item))
             goto fail;
 
-        slot = scratch_append(sizeof(struct decl *));
+        slot = scratch_append(&scratch, sizeof(struct decl *));
         *slot = item;
         items_count++;
     }
@@ -591,7 +591,7 @@ parser_expr_struct(struct parser *state, struct expr *op, struct expr **expr)
                 goto fail;
         }
 
-        slot = scratch_append(sizeof(struct struct_init));
+        slot = scratch_append(&scratch, sizeof(struct struct_init));
         slot->field = (struct expr_ident *)lhs;
         slot->value = rhs;
         slot->colon = colon;
@@ -643,7 +643,7 @@ parser_expr_array(struct parser *state, struct expr **expr)
                 goto done;
             }
 
-            slot = scratch_append(sizeof(struct expr *));
+            slot = scratch_append(&scratch, sizeof(struct expr *));
             *slot = op;
             items_count++;
         } while (parser_match(state, TOKEN_COMMA));
@@ -696,7 +696,7 @@ parser_expr_macro(struct parser *state, struct expr **expr)
                     goto fail;
                 }
 
-                slot = scratch_append(sizeof(struct expr *));
+                slot = scratch_append(&scratch, sizeof(struct expr *));
                 *slot = arg;
                 args_count++;
             } while (parser_match(state, TOKEN_COMMA));
@@ -916,7 +916,7 @@ parser_expr_call(struct parser *state, struct expr *op, struct expr **expr)
             if (!parser_expr_prec(state, &arg, 0))
                 goto fail;
 
-            slot = scratch_append(sizeof(struct expr *));
+            slot = scratch_append(&scratch, sizeof(struct expr *));
             *slot = arg;
             args_count++;
         } while (parser_match(state, TOKEN_COMMA));
@@ -1181,7 +1181,7 @@ parser_decl_proc(struct parser *state, struct decl **decl)
             if (!parser_type(state, &arg_type))
                 goto fail;
 
-            slot = scratch_append(sizeof(struct proc_arg));
+            slot = scratch_append(&scratch, sizeof(struct proc_arg));
             memset(slot, 0, sizeof(struct proc_arg));
             slot->sym = arg_sym;
             slot->type = arg_type;
@@ -1252,7 +1252,7 @@ parser_decl_struct(struct parser *state, struct decl **decl)
         if (!parser_type(state, &field_type))
             goto fail;
 
-        slot = scratch_append(sizeof(struct struct_field));
+        slot = scratch_append(&scratch, sizeof(struct struct_field));
         slot->name = field_sym;
         slot->type = field_type;
         slot->index = fields_count++;
@@ -1491,7 +1491,7 @@ parser_module(struct parser *state, struct decl **decl)
 
     while (!parser_eof(state) && !state->aborted) {
         if (parser_decl(state, &item)) {
-            slot = scratch_append(sizeof(struct decl *));
+            slot = scratch_append(&scratch, sizeof(struct decl *));
             *slot = item;
             items_count++;
         } else {

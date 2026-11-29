@@ -815,7 +815,7 @@ irgen_expr_call(struct irgen *state, struct expr_call *expr)
     scratch_begin(&scratch);
     for (i = 0; i < expr->args_count; i++) {
         val = irgen_expr(state, expr->args[i]);
-        vals = scratch_append(sizeof(struct irval));
+        vals = scratch_append(&scratch, sizeof(struct irval));
         *vals = val;
     }
     vals = scratch_data(&scratch);
