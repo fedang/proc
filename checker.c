@@ -25,6 +25,8 @@ static unsigned
 checker_local_push(struct checker *state, struct symbol *sym,
                    struct type *type)
 {
+    unsigned slot;
+
     if (state->locals_count >= state->locals_size) {
         state->locals_size = state->locals_size ? state->locals_size * 2 : 64;
         state->locals = realloc(state->locals,
@@ -32,16 +34,26 @@ checker_local_push(struct checker *state, struct symbol *sym,
         assert(state->locals && "out of memory");
     }
 
+    slot = state->next_slot++;
     state->locals[state->locals_count].sym = sym;
     state->locals[state->locals_count].type = type;
-    return state->locals_count++;
+    state->locals[state->locals_count].slot = slot;
+    state->locals_count++;
+    return slot;
 }
 
 static void
 checker_local_pop(struct checker *state, unsigned n)
 {
-    // XXX
+    assert(state->locals_count >= n && "invalid pop");
     state->locals_count = n;
+}
+
+static void
+checker_local_clear(struct checker *state)
+{
+    checker_local_pop(state, 0);
+    state->next_slot = 0;
 }
 
 void
@@ -55,6 +67,7 @@ checker_init(struct checker *state, struct modcache *cache)
     state->locals = NULL;
     state->locals_count = 0;
     state->locals_size = 0;
+    state->next_slot = 0;
 
     root = scope_make(NULL, NULL, NULL, NULL);
     state->root_scope = root;
@@ -1611,7 +1624,7 @@ checker_expr_ident(struct checker *state, struct expr_ident *expr)
     for (i = state->locals_count - 1; i >= 0; i--) {
         if (state->locals[i].sym == expr->sym) {
             expr->expr.type = state->locals[i].type;
-            expr->slot = i;
+            expr->slot = state->locals[i].slot;
             return true;
         }
     }
@@ -3404,7 +3417,7 @@ checker_validate_decl(struct checker *state, struct decl *decl)
     state->ret_type = proc->out;
     ok = checker_expr(state, proc->body);
     state->ret_type = NULL;
-    checker_local_pop(state, 0);
+    checker_local_clear(state);
 
     if (ok && !type_is_invalid(proc->out) && proc->out->tag != TYPE_VOID
            && !expr_returns(proc->body)) {

@@ -12,6 +12,7 @@
 struct local_var {
     struct symbol *sym;
     struct type *type;
+    size_t slot;
 };
 
 struct checker {
@@ -24,6 +25,7 @@ struct checker {
     struct local_var *locals;
     size_t locals_count;
     size_t locals_size;
+    size_t next_slot;
 };
 
 void checker_init(struct checker *state, struct modcache *cache);
