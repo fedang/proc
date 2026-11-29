@@ -26,7 +26,16 @@ open_ir_file(const char **path, FILE **out)
     } else {
         *path = tmp;
         fd = mkstemps(tmp, 3);
-        *out = fd >= 0 ? fdopen(fd, "wb") : NULL;
+        if (fd < 0) {
+            *out = NULL;
+            return false;
+        }
+        *out = fdopen(fd, "wb");
+        if (!*out) {
+            close(fd);
+            unlink(tmp);
+            return false;
+        }
     }
     return *out != NULL;
 }
@@ -43,7 +52,7 @@ main(int argc, const char **argv)
     bool ok = true;
 
     if (!options_init(argc, argv))
-        return 1;
+        return opts.help ? 0 : 1;
 
     /*
      * Initialize the various memory areas

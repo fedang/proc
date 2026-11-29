@@ -108,10 +108,11 @@ report_format(FILE *out, const struct source_map *map,
         FMT_SPEC("x",  unsigned)
         FMT_SPEC("s",  const char *)
         FMT_SPEC("c",  int)
-        FMT_SPEC("p",  void *)
 #undef FMT_SPEC
 
         fputc('%', out);
+        if (!*fmt)
+            break;
         fputc(fmt[0], out);
         fmt++;
     }
