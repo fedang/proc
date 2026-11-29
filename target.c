@@ -39,7 +39,7 @@ static const struct target targets[] = {
     {
         .name          = "x86_64-elf",
         .triple        = "x86_64-unknown-none-elf",
-        .fn_attrs      = "noredzone \"target-features\"=\"-mmx,-sse,-sse2\"",
+        .fn_attrs      = "noredzone nounwind \"no-builtins\" \"target-features\"=\"-mmx,-sse,-sse2\"",
         .word_size     = 8,
         .max_int_align = 8,
         .freestanding  = true,
@@ -47,7 +47,7 @@ static const struct target targets[] = {
     {
         .name          = "i686-elf",
         .triple        = "i686-unknown-none-elf",
-        .fn_attrs      = "\"target-features\"=\"-mmx,-sse,-sse2\"",
+        .fn_attrs      = "nounwind \"no-builtins\" \"target-features\"=\"-mmx,-sse,-sse2\"",
         .word_size     = 4,
         .max_int_align = 4,
         .freestanding  = true,
@@ -55,7 +55,7 @@ static const struct target targets[] = {
     {
         .name          = "aarch64-elf",
         .triple        = "aarch64-unknown-none-elf",
-        .fn_attrs      = "\"target-features\"=\"-fp-armv8,-neon\"",
+        .fn_attrs      = "nounwind \"no-builtins\" \"target-features\"=\"-fp-armv8,-neon\"",
         .word_size     = 8,
         .max_int_align = 8,
         .freestanding  = true,
@@ -63,7 +63,7 @@ static const struct target targets[] = {
     {
         .name          = "riscv64-elf",
         .triple        = "riscv64-unknown-none-elf",
-        .fn_attrs      = "\"target-features\"=\"-f,-d\"",
+        .fn_attrs      = "nounwind \"no-builtins\" \"target-features\"=\"-f,-d\"",
         .word_size     = 8,
         .max_int_align = 8,
         .freestanding  = true,
@@ -71,7 +71,7 @@ static const struct target targets[] = {
     {
         .name          = "riscv32-elf",
         .triple        = "riscv32-unknown-none-elf",
-        .fn_attrs      = "\"target-features\"=\"-f,-d\"",
+        .fn_attrs      = "nounwind \"no-builtins\" \"target-features\"=\"-f,-d\"",
         .word_size     = 4,
         .max_int_align = 8,
         .freestanding  = true,
