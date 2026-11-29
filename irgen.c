@@ -878,7 +878,44 @@ irgen_expr_access(struct irgen *state, struct expr_access *expr)
 static struct irval
 irgen_expr_index(struct irgen *state, struct expr_index *expr)
 {
-    struct irval val, idx, ptr;
+    struct irval val, idx, ptr, start, end, len;
+    struct type *elem_type;
+
+    if (expr->index->type->tag == TYPE_RANGE) {
+        elem_type = expr->expr.type->slice.item;
+
+        if (expr->op->type->tag == TYPE_ARRAY) {
+            ptr = irgen_expr_addr(state, expr->op);
+        } else if (expr->op->type->tag == TYPE_SLICE) {
+            val = irgen_expr(state, expr->op);
+            ptr = irgen_emit_extractvalue(state, val, expr->op->type,
+                                          type_get_ptr(NULL, elem_type), 0);
+        } else {
+            assert(expr->op->type->tag == TYPE_PTR && "impossible");
+            ptr = irgen_expr(state, expr->op);
+        }
+
+        /*
+         * Extract the start and end values from the range
+         */
+        val = irgen_expr(state, expr->index);
+        start = irgen_emit_extractvalue(state, val, expr->index->type,
+                                        type_get_int(NULL, 0), 0);
+        end = irgen_emit_extractvalue(state, val, expr->index->type,
+                                      type_get_int(NULL, 0), 1);
+
+        /*
+         * Add the start offset to the ptr and calculate the length
+         */
+        ptr = irgen_emit_gep(state, elem_type, ptr, 1,
+                             start, type_get_int(NULL, 0));
+        len = irgen_emit_simple2(state, "sub", type_get_int(NULL, 0), end, start);
+
+        val = irgen_emit_insertvalue(state, IRVAL_POISON(), expr->expr.type,
+                                     ptr, type_get_ptr(NULL, elem_type), 0);
+        return irgen_emit_insertvalue(state, val, expr->expr.type,
+                                      len, type_get_int(NULL, 0), 1);
+    }
 
     val = irgen_expr(state, expr->op);
     idx = irgen_expr(state, expr->index);

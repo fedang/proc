@@ -1,0 +1,23 @@
+=== COMPILE EXIT: 1 ===
+main.lang:8: error: Cannot slice pointer to unsized type 'Opaque'
+    8 |     var s = p[0..1]
+      |             ^~~~~~~
+main.lang:12: error: Cannot apply binary operator to 'bool' and '<integer>'
+   12 |     var a = true..5
+      |             ^~~~~~~
+main.lang:14: error: Range start and stop require 'int' values, but got 'i32'
+   14 |     var b = x..5
+      |             ^~~~
+main.lang:19: error: Cannot slice non-memory array value
+   19 |     var c = get_arr()[0..2]
+      |             ^~~~~~~~~
+main.lang:22: error: Cannot slice type 'int'
+   22 |     var d = n[0..1]
+      |             ^~~~~~~
+main.lang:26: error: Assignments require an lvalue as left operand
+   26 |     arr[0..2] = sl
+      |     ^~~~~~~~~~~~~~
+main.lang:27: error: Address-of operator requires a memory location
+   27 |     var sp = &arr[0..2]
+      |              ^~~~~~~~~~
+info: Failed semantic analysis

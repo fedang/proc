@@ -1,0 +1,28 @@
+type Opaque
+
+proc get_arr(): [i32, 3] {
+    return [1, 2, 3]
+}
+
+proc bad_ptr(p: *Opaque) {
+    var s = p[0..1]
+}
+
+proc main() {
+    var a = true..5
+    var x: i32 = 1
+    var b = x..5
+
+    var r = 0..2
+    var bad_field = r.end
+
+    var c = get_arr()[0..2]
+
+    var n: int = 5
+    var d = n[0..1]
+
+    var arr: [i32, 4] = [1, 2, 3, 4]
+    var sl = arr[0..2]
+    arr[0..2] = sl
+    var sp = &arr[0..2]
+}

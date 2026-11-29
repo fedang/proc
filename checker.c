@@ -1536,6 +1536,35 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
             index = (struct expr_index *)expr;
 
             type = NULL;
+            // XXX: Simplify this case with the rest
+            if (index->index->type->tag == TYPE_RANGE) {
+                if (target) {
+                    if (target->tag != TYPE_SLICE)
+                        break;
+
+                    inner = index->op->type;
+                    if (inner->tag == TYPE_ARRAY) {
+                        type = type_get_array(NULL, target->slice.item,
+                                              inner->array.count);
+                    } else if (inner->tag == TYPE_SLICE) {
+                        type = target;
+                    } else if (inner->tag == TYPE_PTR) {
+                        type = type_get_ptr(NULL, target->slice.item);
+                    }
+                }
+
+                COERCE_PROPAGATE(index->op, type);
+
+                if (index->op->type->tag == TYPE_ARRAY) {
+                    expr->type = type_get_slice(NULL, index->op->type->array.item);
+                } else if (index->op->type->tag == TYPE_SLICE) {
+                    expr->type = index->op->type;
+                } else {
+                    expr->type = type_get_slice(NULL, index->op->type->pointer);
+                }
+                break;
+            }
+
             if (target) {
                 inner = index->op->type;
                 if (inner->tag == TYPE_ARRAY) {
@@ -2093,9 +2122,43 @@ checker_expr_index(struct checker *state, struct expr_index *expr)
         return true;
     }
 
+    if (expr->index->type->tag == TYPE_RANGE) {
+        if (expr->op->type->tag == TYPE_ARRAY) {
+            if (!expr_is_mem(expr->op)) {
+                TYCHK_ERROR(state, expr->op->span,
+                            "Cannot slice non-memory array value\n");
+                return false;
+            }
+            expr->expr.type = type_get_slice(NULL, expr->op->type->array.item);
+            return true;
+        }
+
+        if (expr->op->type->tag == TYPE_SLICE) {
+            expr->expr.type = expr->op->type;
+            return true;
+        }
+
+        if (expr->op->type->tag == TYPE_PTR) {
+            if (!type_is_sized(expr->op->type->pointer) &&
+                expr->op->type->pointer->tag != TYPE_ANY_INT) {
+                TYCHK_ERROR(state, expr->expr.span,
+                            "Cannot slice pointer to unsized type '%pT'\n",
+                            expr->op->type->pointer);
+                return false;
+            }
+            expr->expr.type = type_get_slice(NULL, expr->op->type->pointer);
+            return true;
+        }
+
+        TYCHK_ERROR(state, expr->expr.span,
+                    "Cannot slice type '%pT'\n",
+                    expr->op->type);
+        return false;
+    }
+
     if (!type_is_integer(expr->index->type)) {
         TYCHK_ERROR(state, expr->expr.span,
-                    "Expected index of integer type, but got '%pT'\n",
+                    "Expected index of integer or range type, but got '%pT'\n",
                     expr->index->type);
         return false;
     }
