@@ -65,7 +65,7 @@ main(int argc, const char **argv)
     /*
      * Load all the root modules asked by the user
      */
-    modcache_init(&cache, ".");
+    modcache_init(&cache, opts.rootdir ? opts.rootdir : ".");
 
     for (i = 0; i < opts.inputs_count; i++) {
         if (!modcache_load(&cache, opts.inputs[i], NULL, NULL)) {

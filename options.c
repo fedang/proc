@@ -30,7 +30,9 @@ options_is_clang_input(const char *path)
     return options_check_ext(path, ".c")
         || options_check_ext(path, ".ll")
         || options_check_ext(path, ".s")
-        || options_check_ext(path, ".S");
+        || options_check_ext(path, ".S")
+        || options_check_ext(path, ".o")
+        || options_check_ext(path, ".a");
 }
 
 static void
@@ -124,6 +126,20 @@ options_init(int argc, const char **argv)
             continue;
         }
 
+        if (!strcmp(argv[i], "--root")) {
+            if (++i >= argc) {
+                report_error(NULL, NULL, "Missing argument for --root\n");
+                return false;
+            }
+            if (access(argv[i], F_OK) != 0) {
+                report_error(NULL, NULL, "Root directory '%s' was not found\n",
+                             argv[i]);
+                return false;
+            }
+            opts.rootdir = argv[i];
+            continue;
+        }
+
         if (!strcmp(argv[i], "-C")) {
             if (++i >= argc) {
                 report_error(NULL, NULL, "Missing argument for -C\n");
@@ -210,6 +226,7 @@ options_help(const char *prog)
     printf("Usage: %s [options] file...\n\n", prog);
     printf("Options:\n");
     printf("  -o <file>          Select output file\n");
+    printf("  --root <dir>       Set module root directory (default: $PWD)\n");
     printf("  -O<level>          Set optimization level (0, 1, 2, 3, s, z)\n");
     printf("  -g                 Enable debug information\n");
     printf("  -C <clang_arg>     Pass option directly to the clang backend\n");

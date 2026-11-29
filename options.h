@@ -6,6 +6,7 @@
 #include "target.h"
 
 struct options {
+    const char *rootdir;
     const char **inputs;
     size_t inputs_count;
     size_t inputs_size;
