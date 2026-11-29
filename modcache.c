@@ -100,7 +100,7 @@ modcache_valid_ident(struct source_map *map, struct source *src,
         return false;
     }
 
-    if (!isalpha(str[0]) && str[0] != '_') {
+    if (!isalpha((unsigned char)str[0]) && str[0] != '_') {
         report_error(map, &SOURCE_SPAN(src),
                      "Invalid filename '%.*s' does not start with [A-Za-z_]\n",
                      (int)len, str);
@@ -108,7 +108,7 @@ modcache_valid_ident(struct source_map *map, struct source *src,
     }
 
     for (i = 1; i < len; i++) {
-        if (!isalnum(str[i]) && str[i] != '_') {
+        if (!isalnum((unsigned char)str[i]) && str[i] != '_') {
             report_error(map, &SOURCE_SPAN(src),
                          "Invalid filename '%.*s' does not contain only [0-9A-Za-z_]\n",
                          (int)len, str);

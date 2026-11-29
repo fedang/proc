@@ -430,11 +430,11 @@ parser_integer(struct parser *state, int64_t *value)
 
     for (i = 0; i < len; i++) {
         digit = -1;
-        if (isdigit(str[i])) {
+        if (isdigit((unsigned char)str[i])) {
             digit = str[i] - '0';
-        } else if (isupper(str[i])) {
+        } else if (isupper((unsigned char)str[i])) {
             digit = str[i] - 'A' + 10;
-        } else if (islower(str[i])) {
+        } else if (islower((unsigned char)str[i])) {
             digit = str[i] - 'a' + 10;
         }
 
@@ -450,7 +450,6 @@ parser_integer(struct parser *state, int64_t *value)
 
         *value *= base;
         *value += digit;
-        start++;
     }
 
     // TODO: Handle unsigned literals as well

@@ -101,7 +101,7 @@ lexer_skip(struct lexer *state)
 static void
 lexer_sym(struct lexer *state)
 {
-    while (isalnum(lexer_curr(state))
+    while (isalnum((unsigned char)lexer_curr(state))
             || lexer_curr(state) == '_') {
         lexer_advance(state);
     }
@@ -118,7 +118,7 @@ lexer_int(struct lexer *state, char c)
             lexer_advance(state);
     }
 
-    while (isalnum(lexer_curr(state))) {
+    while (isalnum((unsigned char)lexer_curr(state))) {
         lexer_advance(state);
     }
 
@@ -183,12 +183,12 @@ lexer_next(struct lexer *state)
 
     c = lexer_advance(state);
 
-    if (isalpha(c) || c == '_') {
+    if (isalpha((unsigned char)c) || c == '_') {
         lexer_sym(state);
         return;
     }
 
-    if (isdigit(c)) {
+    if (isdigit((unsigned char)c)) {
         lexer_int(state, c);
         return;
     }
