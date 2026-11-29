@@ -212,8 +212,10 @@ parser_type(struct parser *state, struct type **type)
     /*
      * Parse types as expressions at precedence 12 (prefix & postfix)
      */
-    if (!parser_expr_prec(state, &expr, 12))
+    if (!parser_expr_prec(state, &expr, 12)) {
+        state->no_block = saved_noblock;
         return false;
+    }
 
     state->no_block = saved_noblock;
 
@@ -1324,8 +1326,11 @@ parser_decl_import(struct parser *state, struct decl **decl)
     state->parens = false;
     state->no_block = false;
 
-    if (!parser_expr(state, &expr))
+    if (!parser_expr(state, &expr)) {
+        state->parens = saved_parens;
+        state->no_block = saved_noblock;
         return false;
+    }
 
     state->parens = saved_parens;
     state->no_block = saved_noblock;

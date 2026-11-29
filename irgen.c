@@ -1484,6 +1484,7 @@ irgen_decl_var(struct irgen *state, struct decl_var *decl)
                 IR_EMITC(state, ' ');
                 val = irgen_alloc_string(state, decl->value->ctval.string);
                 irgen_val(state, val);
+                IR_EMITC(state, '\n');
                 return;
 
             default:

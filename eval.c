@@ -323,7 +323,9 @@ eval_expr_binop(struct eval *state, struct expr_binop *expr, struct value *out)
         return eval_binop_compare(state, expr, lhs.integer, rhs.integer, out);
     }
 
-    assert(lhs.tag == VALUE_INTEGER && rhs.tag == VALUE_INTEGER);
+    if (lhs.tag != VALUE_INTEGER || rhs.tag != VALUE_INTEGER)
+        return EVAL_NOT_CONST;
+
     return eval_binop_arith(state, expr, lhs.integer, rhs.integer, out);
 }
 
