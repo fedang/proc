@@ -1,0 +1,8 @@
+=== COMPILE EXIT: 1 ===
+main.lang:14: error: Cannot slice non-memory array value
+   14 |     var s1 = @slice(make_arr())
+      |                     ^~~~~~~~~~
+main.lang:15: error: Cannot slice non-memory array value
+   15 |     var s2 = @slice(make_wrap().arr)
+      |                     ^~~~~~~~~~~~~~~
+info: Failed semantic analysis

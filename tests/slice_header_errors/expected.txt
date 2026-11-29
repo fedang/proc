@@ -1,0 +1,14 @@
+=== COMPILE EXIT: 1 ===
+main.lang:10: error: Assignments require an lvalue as left operand
+   10 |     @slice(a) = s
+      |     ^~~~~~~~~~~~~
+main.lang:11: error: Assignments require an lvalue as left operand
+   11 |     get_slice(&a) = s
+      |     ^~~~~~~~~~~~~~~~~
+main.lang:12: error: Assignments require an lvalue as left operand
+   12 |     @slice(a).len = 1
+      |     ^~~~~~~~~~~~~~~~~
+main.lang:13: error: Assignments require an lvalue as left operand
+   13 |     get_slice(&a).ptr = &a[0]
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~
+info: Failed semantic analysis

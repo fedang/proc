@@ -871,23 +871,16 @@ irgen_expr_index(struct irgen *state, struct expr_index *expr)
     if (type_is_zst(expr->expr.type))
         return IRVAL_POISON();
 
-    if (expr->op->type->tag == TYPE_SLICE) {
-        ptr = irgen_emit_extractvalue(state, val, expr->op->type,
-                                      type_get_ptr(NULL, expr->expr.type), 0);
-        ptr = irgen_emit_gep(state, expr->expr.type, ptr, 1,
-                             idx, expr->index->type);
-    } else {
-        assert(expr->op->type->tag == TYPE_ARRAY && "impossible");
+    assert(expr->op->type->tag == TYPE_ARRAY && "impossible");
 
-        /*
-         * Materialize the hoisted array into its temporary slot
-         */
-        ptr = IRVAL_REG(expr->slot);
-        irgen_emit_store(state, expr->op->type, ptr, val);
-        ptr = irgen_emit_gep(state, expr->op->type, ptr, 2,
-                             IRVAL_INT(0), NULL,
-                             idx, expr->index->type);
-    }
+    /*
+     * Materialize the hoisted array into its temporary slot
+     */
+    ptr = IRVAL_REG(expr->slot);
+    irgen_emit_store(state, expr->op->type, ptr, val);
+    ptr = irgen_emit_gep(state, expr->op->type, ptr, 2,
+                         IRVAL_INT(0), NULL,
+                         idx, expr->index->type);
 
     return irgen_emit_load(state, expr->expr.type, ptr);
 }

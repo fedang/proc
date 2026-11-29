@@ -1,0 +1,17 @@
+struct Wrap {
+    arr: [i32, 3]
+}
+
+proc make_arr(): [i32, 3] {
+    return [1, 2, 3]
+}
+
+proc make_wrap(): Wrap {
+    return Wrap { arr = [1, 2, 3] }
+}
+
+proc main(): int {
+    var s1 = @slice(make_arr())
+    var s2 = @slice(make_wrap().arr)
+    return 0
+}

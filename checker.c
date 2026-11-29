@@ -2466,6 +2466,11 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr)
         }
 
         if (arg->tag == TYPE_ARRAY) {
+            if (!expr_is_mem(expr->args[0])) {
+                TYCHK_ERROR(state, expr->args[0]->span,
+                            "Cannot slice non-memory array value\n");
+                return false;
+            }
             type = arg->array.item;
         } else if (arg->tag == TYPE_PTR && arg->pointer->tag == TYPE_ARRAY) {
             type = arg->pointer->array.item;

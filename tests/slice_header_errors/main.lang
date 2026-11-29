@@ -1,0 +1,15 @@
+proc get_slice(a: *[i32, 3]): [i32] {
+    return @slice(a)
+}
+
+proc main(): int {
+    var a: [i32, 3] = [1, 2, 3]
+    var s = @slice(a)
+
+    // Assigning to temporary slice headers or their fields must fail
+    @slice(a) = s
+    get_slice(&a) = s
+    @slice(a).len = 1
+    get_slice(&a).ptr = &a[0]
+    return 0
+}

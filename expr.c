@@ -197,7 +197,9 @@ expr_is_lvalue(const struct expr *expr)
 
         case EXPR_INDEX:
             index = (const struct expr_index *)expr;
-            if (index->op->type && index->op->type->tag == TYPE_PTR)
+            if (index->op->type &&
+                (index->op->type->tag == TYPE_PTR ||
+                 index->op->type->tag == TYPE_SLICE))
                 return true;
             return expr_is_lvalue(index->op);
 
@@ -239,7 +241,9 @@ expr_is_mem(const struct expr *expr)
 
         case EXPR_INDEX:
             index = (const struct expr_index *)expr;
-            if (index->op->type && index->op->type->tag == TYPE_PTR)
+            if (index->op->type &&
+                (index->op->type->tag == TYPE_PTR ||
+                 index->op->type->tag == TYPE_SLICE))
                 return true;
             return expr_is_mem(index->op);
 
