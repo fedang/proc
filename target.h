@@ -9,6 +9,7 @@ struct target {
     const char *triple;
     const char *fn_attrs;
     size_t word_size;
+    size_t max_int_align;
     bool freestanding;
 };
 

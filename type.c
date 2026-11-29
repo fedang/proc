@@ -570,7 +570,12 @@ type_alignof(const struct type *type)
 
         case TYPE_INT:
         case TYPE_UINT:
-            return type_bit_width(type) / 8;
+            align = type_bit_width(type) / 8;
+            if (opts.target && opts.target->max_int_align > 0 &&
+                align > opts.target->max_int_align) {
+                align = opts.target->max_int_align;
+            }
+            return align;
 
         case TYPE_PTR:
             return type_ptr_size();
