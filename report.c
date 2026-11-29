@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <stdlib.h>
 #include <stdarg.h>
 #include <string.h>
 
@@ -9,6 +10,7 @@
 #define REPORT_ERROR    0
 #define REPORT_WARNING  1
 #define REPORT_INFO     2
+#define REPORT_BLUNDER  3
 
 #define TERM_NORM   (opts.color > 0 ? "\033[0m" : "")
 #define TERM_BOLD   (opts.color > 0 ? "\033[1m" : "")
@@ -16,6 +18,7 @@
 #define TERM_GREEN  (opts.color > 0 ? "\033[1;32m" : "")
 #define TERM_MAG    (opts.color > 0 ? "\033[1;35m" : "")
 #define TERM_CYAN   (opts.color > 0 ? "\033[1;36m" : "")
+#define TERM_BGRED  (opts.color > 0 ? "\033[1;41m" : "")
 
 static void
 report_format(FILE *out, const struct source_map *map,
@@ -255,8 +258,11 @@ report_message(const struct source_map *map, const struct span *span,
     } else if (level == REPORT_INFO) {
         label = "info";
         color = TERM_CYAN;
+    } else if (level == REPORT_BLUNDER) {
+        label = "blunder (ICE)";
+        color = TERM_BGRED;
     } else {
-        unreachable();
+        abort();
     }
 
     fprintf(stderr, "%s%s%s:%s ", TERM_NORM, color, label, TERM_NORM);
@@ -294,4 +300,15 @@ report_info(const struct source_map *map, const struct span *span,
     va_start(args, fmt);
     report_message(map, span, REPORT_INFO, fmt, args);
     va_end(args);
+}
+
+void
+report_blunder(const struct source_map *map, const struct span *span,
+               const char *fmt, ...)
+{
+    va_list args;
+    va_start(args, fmt);
+    report_message(map, span, REPORT_BLUNDER, fmt, args);
+    va_end(args);
+    abort();
 }
