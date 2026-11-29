@@ -1840,6 +1840,18 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr)
     }
 
     switch (expr->binop) {
+        case BINOP_RANGE:
+            if (!checker_expr_coerce(state, expr->op_lhs, type_get_int(NULL, 0))
+                    || expr->op_lhs->type->tag != TYPE_INT) {
+                TYCHK_ERROR(state, expr->expr.span,
+                            "Range start and stop require 'int' values, but got '%pT'\n",
+                            expr->op_lhs->type);
+                expr->expr.type = type_get_invalid();
+                return false;
+            }
+            expr->expr.type = type_get_range(NULL);
+            break;
+
         case BINOP_BOOL_OR:
         case BINOP_BOOL_AND:
             if (expr->op_lhs->type->tag != TYPE_BOOL) {
@@ -2205,6 +2217,28 @@ checker_expr_access(struct checker *state, struct expr_access *expr)
 
         TYCHK_ERROR(state, expr->expr.span,
                     "Slices have no field named '%pS'\n",
+                    expr->field);
+        return false;
+    }
+
+    /*
+     * Ranges expose the fields 'start' and 'end'
+     */
+    if (type->tag == TYPE_RANGE) {
+        if (expr->field == symbol_start) {
+            expr->expr.type = type_get_int(NULL, 0);
+            expr->index = 0;
+            return true;
+        }
+
+        if (expr->field == symbol_end) {
+            expr->expr.type = type_get_int(NULL, 0);
+            expr->index = 1;
+            return true;
+        }
+
+        TYCHK_ERROR(state, expr->expr.span,
+                    "Ranges have no field named '%pS'\n",
                     expr->field);
         return false;
     }

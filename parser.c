@@ -237,9 +237,9 @@ parser_type(struct parser *state, struct type **type)
     state->no_block = true;
 
     /*
-     * Parse types as expressions at precedence 12 (prefix & postfix)
+     * Parse types as expressions at precedence 13 (prefix & postfix)
      */
-    if (!parser_expr_prec(state, &expr, 12)) {
+    if (!parser_expr_prec(state, &expr, 13)) {
         state->no_block = saved_noblock;
         return false;
     }
@@ -830,7 +830,7 @@ parser_expr_simple(struct parser *state, struct expr **expr)
     }
 
     if (parser_match(state, TOKEN_MINUS)) {
-        if (!parser_expr_prec(state, &op, 12))
+        if (!parser_expr_prec(state, &op, 13))
             return false;
 
         *expr = expr_make_unop(op, UNOP_NEG);
@@ -838,7 +838,7 @@ parser_expr_simple(struct parser *state, struct expr **expr)
     }
 
     if (parser_match(state, TOKEN_NOT)) {
-        if (!parser_expr_prec(state, &op, 12))
+        if (!parser_expr_prec(state, &op, 13))
             return false;
 
         *expr = expr_make_unop(op, UNOP_NOT);
@@ -846,7 +846,7 @@ parser_expr_simple(struct parser *state, struct expr **expr)
     }
 
     if (parser_match(state, TOKEN_STAR)) {
-        if (!parser_expr_prec(state, &op, 12))
+        if (!parser_expr_prec(state, &op, 13))
             return false;
 
         *expr = expr_make_unop(op, UNOP_DEREF);
@@ -854,7 +854,7 @@ parser_expr_simple(struct parser *state, struct expr **expr)
     }
 
     if (parser_match(state, TOKEN_AND)) {
-        if (!parser_expr_prec(state, &op, 12))
+        if (!parser_expr_prec(state, &op, 13))
             return false;
 
         *expr = expr_make_unop(op, UNOP_ADDROF);
@@ -987,29 +987,30 @@ parser_token_prec(enum token_tag tag)
         [TOKEN_STAREQ] = 1,
         [TOKEN_SLASHEQ] = 1,
         [TOKEN_PERCEQ] = 1,
-        [TOKEN_OROR] = 2,
-        [TOKEN_ANDAND] = 3,
-        [TOKEN_OR] = 4,
-        [TOKEN_XOR] = 5,
-        [TOKEN_AND] = 6,
-        [TOKEN_EQEQ] = 7,
-        [TOKEN_NOTEQ] = 7,
-        [TOKEN_LT] = 8,
-        [TOKEN_GT] = 8,
-        [TOKEN_LTEQ] = 8,
-        [TOKEN_GTEQ] = 8,
-        [TOKEN_SHL] = 9,
-        [TOKEN_SHR] = 9,
-        [TOKEN_PLUS] = 10,
-        [TOKEN_MINUS] = 10,
-        [TOKEN_STAR] = 11,
-        [TOKEN_SLASH] = 11,
-        [TOKEN_PERC] = 11,
-        [TOKEN_ARROW] = 12,
-        [TOKEN_LPAREN] = 13,
-        [TOKEN_LBRACE] = 13,
-        [TOKEN_LBRACK] = 13,
-        [TOKEN_DOT] = 13,
+        [TOKEN_DOTDOT] = 2,
+        [TOKEN_OROR] = 3,
+        [TOKEN_ANDAND] = 4,
+        [TOKEN_OR] = 5,
+        [TOKEN_XOR] = 6,
+        [TOKEN_AND] = 7,
+        [TOKEN_EQEQ] = 8,
+        [TOKEN_NOTEQ] = 8,
+        [TOKEN_LT] = 9,
+        [TOKEN_GT] = 9,
+        [TOKEN_LTEQ] = 9,
+        [TOKEN_GTEQ] = 9,
+        [TOKEN_SHL] = 10,
+        [TOKEN_SHR] = 10,
+        [TOKEN_PLUS] = 11,
+        [TOKEN_MINUS] = 11,
+        [TOKEN_STAR] = 12,
+        [TOKEN_SLASH] = 12,
+        [TOKEN_PERC] = 12,
+        [TOKEN_ARROW] = 13,
+        [TOKEN_LPAREN] = 14,
+        [TOKEN_LBRACE] = 14,
+        [TOKEN_LBRACK] = 14,
+        [TOKEN_DOT] = 14,
     };
     return prec_table[tag];
 }
@@ -1048,6 +1049,7 @@ parser_token_binop(enum token_tag tag)
         [TOKEN_SLASHEQ] = BINOP_DIV_SET,
         [TOKEN_PERCEQ] = BINOP_MOD_SET,
         [TOKEN_ARROW] = BINOP_ARROW,
+        [TOKEN_DOTDOT] = BINOP_RANGE,
     };
     return binop_table[tag];
 }
@@ -1125,7 +1127,7 @@ parser_expr_prec(struct parser *state, struct expr **expr, unsigned base_prec)
         /*
          * Assignment and arrow operators are right associative
          */
-        if (prec != 1 && prec != 12) {
+        if (prec != 1 && prec != 13) {
             prec++;
         }
 

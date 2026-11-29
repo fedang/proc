@@ -24,6 +24,8 @@
     X(false, false) \
     X(len, len) \
     X(ptr, ptr) \
+    X(start, start) \
+    X(end, end) \
     /* Builtins */ \
     X(sizeof, size_of) \
     X(alignof, align_of) \

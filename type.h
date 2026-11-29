@@ -21,6 +21,7 @@
     X(uint, type_get_uint(NULL, 0)) \
     X(bool, type_get_bool(NULL)) \
     X(void, type_get_void(NULL)) \
+    X(range, type_get_range(NULL)) \
     /* End */
 
 enum type_tag {
@@ -28,6 +29,7 @@ enum type_tag {
     TYPE_RAW,
     TYPE_BOOL,
     TYPE_VOID,
+    TYPE_RANGE,
     TYPE_INT,
     TYPE_UINT,
     TYPE_ANY_INT,
@@ -172,6 +174,8 @@ struct type *type_get_any_int(void);
 struct type *type_get_bool(struct attr *attr);
 
 struct type *type_get_void(struct attr *attr);
+
+struct type *type_get_range(struct attr *attr);
 
 struct type *type_get_int(struct attr *attr, size_t bit_width);
 

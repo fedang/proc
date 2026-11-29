@@ -16,6 +16,7 @@ TYPE_PRIM(invalid, TYPE_INVALID)
 TYPE_PRIM(any_int, TYPE_ANY_INT)
 TYPE_PRIM(void, TYPE_VOID)
 TYPE_PRIM(bool, TYPE_BOOL)
+TYPE_PRIM(range, TYPE_RANGE)
 TYPE_PRIM(int, TYPE_INT, .bit_width = 0)
 TYPE_PRIM(i8, TYPE_INT, .bit_width = 8)
 TYPE_PRIM(i16, TYPE_INT, .bit_width = 16)
@@ -54,6 +55,7 @@ type_hash(const struct type *type)
     switch (type->tag) {
         case TYPE_VOID:
         case TYPE_BOOL:
+        case TYPE_RANGE:
             break;
 
         case TYPE_INT:
@@ -122,6 +124,7 @@ type_equal(const struct type *t1, const struct type *t2)
     switch (t1->tag) {
         case TYPE_VOID:
         case TYPE_BOOL:
+        case TYPE_RANGE:
             return true;
 
         case TYPE_INT:
@@ -313,6 +316,19 @@ type_get_void(struct attr *attr)
     return attr
         ? type_intern(&key)
         : &type_void;
+}
+
+struct type *
+type_get_range(struct attr *attr)
+{
+    struct type key = {
+        .tag = TYPE_RANGE,
+        .attr = attr
+    };
+
+    return attr
+        ? type_intern(&key)
+        : &type_range;
 }
 
 struct type *
@@ -540,6 +556,9 @@ type_sizeof(const struct type *type)
             align = type_int_size();
             return ROUND_UP(type_ptr_size(), align) + type_int_size();
 
+        case TYPE_RANGE:
+            return 2 * type_int_size();
+
         case TYPE_STRUCT:
             for (i = 0, size = 0; i < type->strukt.fields_count; i++) {
                 align = type_alignof(type->strukt.fields[i].type);
@@ -584,6 +603,9 @@ type_alignof(const struct type *type)
             return type_ptr_size() > type_int_size()
                 ? type_ptr_size()
                 : type_int_size();
+
+        case TYPE_RANGE:
+            return type_int_size();
 
         case TYPE_ARRAY:
             return type_alignof(type->array.item);
@@ -678,6 +700,10 @@ type_format(FILE *out, const struct type *type)
             fprintf(out, "[");
             type_format(out, type->slice.item);
             fprintf(out, "]");
+            break;
+
+        case TYPE_RANGE:
+            fprintf(out, "range");
             break;
 
         case TYPE_OPAQUE:

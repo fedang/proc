@@ -187,6 +187,11 @@ irgen_type(struct irgen *state, struct type *type)
             }
             break;
 
+        case TYPE_RANGE:
+            IR_EMITF(state, "{ i%zu, i%zu }",
+                     type_int_size() * 8, type_int_size() * 8);
+            break;
+
         default:
             unreachable();
     }
@@ -631,6 +636,15 @@ irgen_expr_binop(struct irgen *state, struct expr_binop *expr)
     unsigned block_lhs, block_rhs, rhs_label, merge_label;
     const char *instr;
     bool unsigned_op;
+
+    if (expr->binop == BINOP_RANGE) {
+        lhs = irgen_expr(state, expr->op_lhs);
+        rhs = irgen_expr(state, expr->op_rhs);
+        tmp = irgen_emit_insertvalue(state, IRVAL_POISON(), expr->expr.type,
+                                     lhs, expr->op_lhs->type, 0);
+        return irgen_emit_insertvalue(state, tmp, expr->expr.type,
+                                      rhs, expr->op_rhs->type, 1);
+    }
 
     unsigned_op = expr->op_lhs->type->tag == TYPE_UINT
                || expr->op_lhs->type->tag == TYPE_PTR;
