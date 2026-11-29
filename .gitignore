@@ -6,4 +6,5 @@ build/
 *.ll
 test
 comp
-a.out
+comp-*
+out.*
