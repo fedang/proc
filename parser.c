@@ -8,6 +8,8 @@
 #include "arena.h"
 #include "scratch.h"
 
+#define PARSER_MAX_DEPTH 512
+
 // TODO: Improve flag tracking for recovery
 
 void
@@ -18,7 +20,9 @@ parser_init(struct parser *state, struct source_map *src_map,
     state->src = src;
     state->tokens = tokens;
     state->curr = 0;
+    state->depth = 0;
     state->error = false;
+    state->aborted = false;
     state->perfect = true;
     state->parens = false;
     state->no_block = false;
@@ -99,6 +103,29 @@ parser_check(struct parser *state, enum token_tag tag, const char *msg)
 
     parser_error(state, msg);
     return false;
+}
+
+static bool
+parser_enter(struct parser *state)
+{
+    if (state->aborted)
+        return false;
+
+    if (state->depth >= PARSER_MAX_DEPTH) {
+        parser_error(state, "Maximum nesting depth exceeded");
+        state->aborted = true;
+        return false;
+    }
+
+    state->depth++;
+    return true;
+}
+
+static void
+parser_leave(struct parser *state)
+{
+    assert(state->depth > 0 && "unbalanced parser depth");
+    state->depth--;
 }
 
 static inline bool
@@ -255,6 +282,9 @@ parser_expr_block(struct parser *state, struct expr **expr)
     bool saved_parens, saved_noblock;
     struct span start;
 
+    if (!parser_enter(state))
+        return false;
+
     start = parser_prev(state)->span;
 
     saved_parens = state->parens;
@@ -290,12 +320,14 @@ parser_expr_block(struct parser *state, struct expr **expr)
     }
     expr_set_span(*expr, span_merge(start, parser_prev(state)->span));
     scratch_end(&scratch);
+    parser_leave(state);
     return true;
 
 fail:
     state->parens = saved_parens;
     state->no_block = saved_noblock;
     scratch_end(&scratch);
+    parser_leave(state);
     return false;
 }
 
@@ -333,16 +365,19 @@ parser_expr_if(struct parser *state, struct expr **expr)
     struct expr *t_branch, *f_branch;
     struct span start;
 
+    if (!parser_enter(state))
+        return false;
+
     start = parser_prev(state)->span;
 
     if (!parser_expr_strict(state, &cond))
-        return false;
+        goto fail;
 
     if (!parser_check(state, TOKEN_LBRACE, "Expected '{' after if condition"))
-        return false;
+        goto fail;
 
     if (!parser_expr_block(state, &t_branch))
-        return false;
+        goto fail;
 
     f_branch = NULL;
     if (parser_peek_sym(state, &sym) && sym == symbol_else) {
@@ -355,19 +390,24 @@ parser_expr_if(struct parser *state, struct expr **expr)
             parser_advance(state);
 
             if (!parser_expr_if(state, &f_branch))
-                return false;
+                goto fail;
         } else {
             if (!parser_check(state, TOKEN_LBRACE, "Expected '{' or 'if' after else"))
-                return false;
+                goto fail;
 
             if (!parser_expr_block(state, &f_branch))
-                return false;
+                goto fail;
         }
     }
 
     *expr = expr_make_if(cond, t_branch, f_branch);
     expr_set_span(*expr, span_merge(start, parser_prev(state)->span));
+    parser_leave(state);
     return true;
+
+fail:
+    parser_leave(state);
+    return false;
 }
 
 static bool
@@ -1019,10 +1059,13 @@ parser_expr_prec(struct parser *state, struct expr **expr, unsigned base_prec)
     unsigned prec;
     struct span start;
 
+    if (!parser_enter(state))
+        return false;
+
     start = parser_curr(state)->span;
 
     if (!parser_expr_simple(state, expr))
-        return false;
+        goto fail;
 
     while (true) {
         if (!state->parens && !parser_same_line(state))
@@ -1046,7 +1089,7 @@ parser_expr_prec(struct parser *state, struct expr **expr, unsigned base_prec)
          */
         if (op_tag == TOKEN_LPAREN) {
             if (!parser_expr_call(state, *expr, expr))
-                return false;
+                goto fail;
 
             expr_set_span(*expr, span_merge(start, parser_prev(state)->span));
             continue;
@@ -1054,7 +1097,7 @@ parser_expr_prec(struct parser *state, struct expr **expr, unsigned base_prec)
 
         if (op_tag == TOKEN_LBRACK) {
             if (!parser_expr_index(state, *expr, expr))
-                return false;
+                goto fail;
 
             expr_set_span(*expr, span_merge(start, parser_prev(state)->span));
             continue;
@@ -1062,7 +1105,7 @@ parser_expr_prec(struct parser *state, struct expr **expr, unsigned base_prec)
 
         if (op_tag == TOKEN_LBRACE) {
             if (!parser_expr_struct(state, *expr, expr))
-                return false;
+                goto fail;
 
             expr_set_span(*expr, span_merge(start, parser_prev(state)->span));
             continue;
@@ -1070,7 +1113,7 @@ parser_expr_prec(struct parser *state, struct expr **expr, unsigned base_prec)
 
         if (op_tag == TOKEN_DOT) {
             if (!parser_check_sym(state, &field, "Expected field name after '.'"))
-                return false;
+                goto fail;
 
             *expr = expr_make_access(*expr, field);
             expr_set_span(*expr, span_merge(start, parser_prev(state)->span));
@@ -1085,13 +1128,18 @@ parser_expr_prec(struct parser *state, struct expr **expr, unsigned base_prec)
         }
 
         if (!parser_expr_prec(state, &rhs, prec))
-            return false;
+            goto fail;
 
         *expr = expr_make_binop(*expr, rhs, parser_token_binop(op_tag));
         expr_set_span(*expr, span_merge(start, parser_prev(state)->span));
     }
 
+    parser_leave(state);
     return true;
+
+fail:
+    parser_leave(state);
+    return false;
 }
 
 /*
@@ -1441,7 +1489,7 @@ parser_module(struct parser *state, struct decl **decl)
     items_count = 0;
     scratch_begin(&scratch);
 
-    while (!parser_eof(state)) {
+    while (!parser_eof(state) && !state->aborted) {
         if (parser_decl(state, &item)) {
             slot = scratch_append(sizeof(struct decl *));
             *slot = item;

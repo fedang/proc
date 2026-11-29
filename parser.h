@@ -13,7 +13,9 @@ struct parser {
     struct source *src;
     struct token *tokens;
     size_t curr;
+    unsigned depth;
     bool error;
+    bool aborted;
     bool perfect;
     bool parens;
     bool no_block;
