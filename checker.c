@@ -1473,6 +1473,20 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
 
                 if (target->strukt.fields_count != strukt->fields_count)
                     break;
+
+                for (i = 0; i < strukt->fields_count; i++) {
+                    coerce = NULL;
+                    for (j = 0; j < target->strukt.fields_count; j++) {
+                        if (target->strukt.fields[j].name
+                                == strukt->fields[i].field->sym) {
+                            coerce = target->strukt.fields[j].type;
+                            break;
+                        }
+                    }
+
+                    if (!coerce)
+                        return false;
+                }
             }
 
             for (i = 0; i < strukt->fields_count; i++) {
@@ -1485,20 +1499,9 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
                             break;
                         }
                     }
-
-                    if (!coerce)
-                        return false;
                 }
 
-                if (!checker_expr_coerce(state, strukt->fields[i].value, coerce)) {
-                    if (!type_is_invalid(strukt->fields[i].value->type)) {
-                        TYCHK_ERROR(state, strukt->fields[i].value->span,
-                                    "Field '%pS' cannot be coerced to type '%pT'\n",
-                                    strukt->fields[i].field->sym, coerce);
-                    }
-                    expr->type = type_get_invalid();
-                    return false;
-                }
+                COERCE_PROPAGATE(strukt->fields[i].value, coerce);
             }
 
             if (target) {
