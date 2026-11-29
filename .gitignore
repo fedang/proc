@@ -1,5 +1,7 @@
+build/
 *.old
 *.o
+*.d
 *.swp
 *.ll
 test
