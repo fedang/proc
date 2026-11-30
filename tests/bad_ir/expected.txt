@@ -4,5 +4,5 @@
       |            ^
 1 error generated.
 error: Failed to run clang, exited with status 1
-info: Full command was: clang -O1 -Wno-override-module -o <BUILD>/bad_ir/a.out <TMP_IR> -target x86_64-pc-linux-gnu
+info: Full command was: clang -O1 -Wno-override-module -o <BUILD>/bad_ir/out.elf <TMP_IR> -target x86_64-pc-linux-gnu
 info: Failed to compile IR

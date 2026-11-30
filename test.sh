@@ -184,27 +184,27 @@ run_test() {
         fi
         if [ $# -eq 0 ]
         then
-            echo "runner: no .lang or .c files" >"$out/c.out"
+            echo "runner: no .lang or .c files" >"$out/out.compile"
             exit 99
         fi
         [ -f flags ] && set -- "$@" $(grep -v '^[[:space:]]*#' flags)
-        printf 'cd %s && %s %s -o %s\n' "$dir" "$COMPILER" "$*" "$out/a.out" >"$out/cmd.txt"
-        timeout "$TIMEOUT" $STDBUF "$COMPILER" "$@" -o "$out/a.out" >"$out/c.out" 2>&1
+        printf 'cd %s && %s %s -o %s\n' "$dir" "$COMPILER" "$*" "$out/out.elf" >"$out/out.cmd"
+        timeout "$TIMEOUT" $STDBUF "$COMPILER" "$@" -o "$out/out.elf" >"$out/out.compile" 2>&1
         exit $?
     ) 2>/dev/null
     c_rc=$?
 
     # Run (suppress shell job-signal diagnostics on binary crash)
     r_rc=""
-    if [ "$c_rc" -eq 0 ] && [ -x "$out/a.out" ]
+    if [ "$c_rc" -eq 0 ] && [ -x "$out/out.elf" ]
     then
         (
             cd "$dir" || exit 1
             if [ -f stdin ]
             then
-                timeout "$TIMEOUT" $STDBUF "$out/a.out" < stdin >"$out/r.out" 2>&1
+                timeout "$TIMEOUT" $STDBUF "$out/out.elf" < stdin >"$out/out.runtime" 2>&1
             else
-                timeout "$TIMEOUT" $STDBUF "$out/a.out" < /dev/null >"$out/r.out" 2>&1
+                timeout "$TIMEOUT" $STDBUF "$out/out.elf" < /dev/null >"$out/out.runtime" 2>&1
             fi
             exit $?
         ) 2>/dev/null
@@ -217,23 +217,23 @@ run_test() {
     {
         printf '=== COMPILE EXIT: %d ===\n' "$c_rc"
         sed -e "s|$WORKDIR|<BUILD>|g" -e "s|$dir|<TEST>|g" \
-            -e 's|/tmp/comp-[A-Za-z0-9_-]\{6\}\.ll|<TMP_IR>|g' "$out/c.out"
+            -e 's|/tmp/comp-[A-Za-z0-9_-]\{6\}\.ll|<TMP_IR>|g' "$out/out.compile"
         if [ -n "$r_rc" ]
         then
             printf '=== RUN EXIT: %d ===\n' "$r_rc"
             sed -e "s|$WORKDIR|<BUILD>|g" -e "s|$dir|<TEST>|g" \
-                -e 's|/tmp/comp-[A-Za-z0-9_-]\{6\}\.ll|<TMP_IR>|g' "$out/r.out"
+                -e 's|/tmp/comp-[A-Za-z0-9_-]\{6\}\.ll|<TMP_IR>|g' "$out/out.runtime"
         fi
     } > "$out/actual.txt"
 
     if [ "$BLESS" -eq 1 ]
     then
-        if [ "$c_rc" -ge 128 ] || [ "$c_rc" -eq 124 ] || grep -qE 'Sanitizer' "$out/c.out"
+        if [ "$c_rc" -ge 128 ] || [ "$c_rc" -eq 124 ] || grep -qE 'Sanitizer' "$out/out.compile"
         then
             print_result "$C_RED" "FAIL" "$name" "$info (refused to bless crash/timeout)"
             if [ "$VERBOSE" -eq 1 ]
             then
-                [ -f "$out/cmd.txt" ] && printf 'cmd: %s\n' "$(cat "$out/cmd.txt")"
+                [ -f "$out/out.cmd" ] && printf 'cmd: %s\n' "$(cat "$out/out.cmd")"
                 cat "$out/actual.txt"
             fi
             FAIL=$((FAIL + 1))
@@ -263,7 +263,7 @@ run_test() {
         print_result "$C_RED" "FAIL" "$name" "$info"
         if [ "$VERBOSE" -eq 1 ]
         then
-            [ -f "$out/cmd.txt" ] && printf 'cmd: %s\n' "$(cat "$out/cmd.txt")"
+            [ -f "$out/out.cmd" ] && printf 'cmd: %s\n' "$(cat "$out/out.cmd")"
             cat "$out/diff.txt"
         fi
         FAIL=$((FAIL + 1))
