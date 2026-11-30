@@ -7,6 +7,24 @@
 #include <stdbool.h>
 #include <assert.h>
 
+#define TYPE_IS_T(x, t)    (((const struct type *)(x))->tag == (t))
+#define TYPE_IS_INVALID(x) TYPE_IS_T(x, TYPE_INVALID)
+#define TYPE_IS_RAW(x)     TYPE_IS_T(x, TYPE_RAW)
+#define TYPE_IS_BOOL(x)    TYPE_IS_T(x, TYPE_BOOL)
+#define TYPE_IS_VOID(x)    TYPE_IS_T(x, TYPE_VOID)
+#define TYPE_IS_RANGE(x)   TYPE_IS_T(x, TYPE_RANGE)
+#define TYPE_IS_INT(x)     TYPE_IS_T(x, TYPE_INT)
+#define TYPE_IS_UINT(x)    TYPE_IS_T(x, TYPE_UINT)
+#define TYPE_IS_ANY_INT(x) TYPE_IS_T(x, TYPE_ANY_INT)
+#define TYPE_IS_PTR(x)     TYPE_IS_T(x, TYPE_PTR)
+#define TYPE_IS_ARRAY(x)   TYPE_IS_T(x, TYPE_ARRAY)
+#define TYPE_IS_SLICE(x)   TYPE_IS_T(x, TYPE_SLICE)
+#define TYPE_IS_STRUCT(x)  TYPE_IS_T(x, TYPE_STRUCT)
+#define TYPE_IS_PROC(x)    TYPE_IS_T(x, TYPE_PROC)
+#define TYPE_IS_OPAQUE(x)  TYPE_IS_T(x, TYPE_OPAQUE)
+#define TYPE_IS_MODULE(x)  TYPE_IS_T(x, TYPE_MODULE)
+#define TYPE_IS_SIG(x)     TYPE_IS_T(x, TYPE_SIG)
+
 #define TYPE_LIST(X) \
     /* Primitives */ \
     X(i8, type_get_int(NULL, 8)) \
@@ -104,42 +122,42 @@ size_t type_alignof(const struct type *type);
 static inline bool
 type_is_invalid(const struct type *type)
 {
-    assert(type->tag != TYPE_RAW);
-    return type->tag == TYPE_INVALID;
+    assert(!TYPE_IS_RAW(type));
+    return TYPE_IS_INVALID(type);
 }
 
 static inline bool
 type_is_integer(const struct type *type)
 {
-    return type->tag == TYPE_INT
-        || type->tag == TYPE_UINT
-        || type->tag == TYPE_ANY_INT;
+    return TYPE_IS_INT(type)
+        || TYPE_IS_UINT(type)
+        || TYPE_IS_ANY_INT(type);
 }
 
 static inline bool
 type_is_scalar(const struct type *type)
 {
     return type_is_integer(type)
-        || type->tag == TYPE_PTR
-        || type->tag == TYPE_BOOL;
+        || TYPE_IS_PTR(type)
+        || TYPE_IS_BOOL(type);
 }
 
 static inline bool
 type_is_ordered(const struct type *type)
 {
     return type_is_integer(type)
-        || type->tag == TYPE_PTR;
+        || TYPE_IS_PTR(type);
 }
 
 static inline bool
 type_is_sized(const struct type *type)
 {
     return !type_is_invalid(type)
-        && type->tag != TYPE_PROC
-        && type->tag != TYPE_OPAQUE
-        && type->tag != TYPE_MODULE
-        && type->tag != TYPE_SIG
-        && type->tag != TYPE_ANY_INT;
+        && !TYPE_IS_PROC(type)
+        && !TYPE_IS_OPAQUE(type)
+        && !TYPE_IS_MODULE(type)
+        && !TYPE_IS_SIG(type)
+        && !TYPE_IS_ANY_INT(type);
 }
 
 static inline bool
@@ -152,9 +170,9 @@ type_is_zst(const struct type *type)
 static inline size_t
 type_bit_width(const struct type *type)
 {
-    if (type->tag == TYPE_BOOL)
+    if (TYPE_IS_BOOL(type))
         return 1;
-    if (type->tag == TYPE_PTR)
+    if (TYPE_IS_PTR(type))
         return type_ptr_size() * 8;
 
     assert(type_is_integer(type) && "integer/scalar only");

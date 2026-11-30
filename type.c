@@ -244,7 +244,7 @@ type_intern(const struct type *key)
     *type = *key;
     type->hash = hash;
 
-    if (type->tag == TYPE_PROC) {
+    if (TYPE_IS_PROC(type)) {
         if (type->proc.args_count > 0) {
             type->proc.args = arena_alloc(&arena_type,
                                           type->proc.args_count * sizeof(struct type *));
@@ -253,7 +253,7 @@ type_intern(const struct type *key)
         } else {
             type->proc.args = NULL;
         }
-    } else if (type->tag == TYPE_STRUCT && !type->strukt.decl) {
+    } else if (TYPE_IS_STRUCT(type) && !type->strukt.decl) {
         if (type->strukt.fields_count > 0) {
             type->strukt.fields = arena_alloc(&arena_type,
                                               type->strukt.fields_count * sizeof(struct struct_field));
@@ -438,14 +438,14 @@ type_get_struct(struct attr *attr, struct decl *decl, struct symbol *name,
         .tag = TYPE_STRUCT,
         .attr = attr,
         .strukt = {
-            .decl = (struct decl_struct *)decl,
+            .decl = DECL_AS_STRUCT(decl),
             .name = name,
             .fields = fields,
             .fields_count = fields_count,
         },
     };
 
-    assert(!decl || decl->tag == DECL_STRUCT);
+    assert(!decl || DECL_IS_STRUCT(decl));
     return type_intern(&key);
 }
 
@@ -492,7 +492,7 @@ type_get_module(struct attr *attr, struct scope *scope)
         },
     };
 
-    assert(scope && (!scope->decl || scope->decl->tag == DECL_MODULE));
+    assert(scope && (!scope->decl || DECL_IS_MODULE(scope->decl)));
     return type_intern(&key);
 }
 
@@ -507,7 +507,7 @@ type_get_sig(struct attr *attr, struct scope *scope)
         },
     };
 
-    assert(scope && (!scope->decl || scope->decl->tag == DECL_SIG));
+    assert(scope && (!scope->decl || DECL_IS_SIG(scope->decl)));
     return type_intern(&key);
 }
 

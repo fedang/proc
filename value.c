@@ -36,10 +36,10 @@ value_fits_type(struct value val, const struct type *type)
             }
 
         case VALUE_BOOL:
-            return type->tag == TYPE_BOOL;
+            return TYPE_IS_BOOL(type);
 
         case VALUE_VOID:
-            return type->tag == TYPE_VOID;
+            return TYPE_IS_VOID(type);
 
         default:
             return false;

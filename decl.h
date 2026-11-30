@@ -6,6 +6,27 @@
 
 #include "expr.h"
 
+#define DECL_IS_T(x, t)    (((const struct decl *)(x))->tag == (t))
+#define DECL_AS_T(x, t)    ((struct t *)(x))
+#define DECL_IS_INVALID(x) DECL_IS_T(x, DECL_INVALID)
+#define DECL_AS_INVALID(x) DECL_AS_T(x, decl)
+#define DECL_IS_PROC(x)    DECL_IS_T(x, DECL_PROC)
+#define DECL_AS_PROC(x)    DECL_AS_T(x, decl_proc)
+#define DECL_IS_STRUCT(x)  DECL_IS_T(x, DECL_STRUCT)
+#define DECL_AS_STRUCT(x)  DECL_AS_T(x, decl_struct)
+#define DECL_IS_TYPE(x)    DECL_IS_T(x, DECL_TYPE)
+#define DECL_AS_TYPE(x)    DECL_AS_T(x, decl_type)
+#define DECL_IS_MODULE(x)  DECL_IS_T(x, DECL_MODULE)
+#define DECL_AS_MODULE(x)  DECL_AS_T(x, decl_module)
+#define DECL_IS_SIG(x)     DECL_IS_T(x, DECL_SIG)
+#define DECL_AS_SIG(x)     DECL_AS_T(x, decl_sig)
+#define DECL_IS_IMPORT(x)  DECL_IS_T(x, DECL_IMPORT)
+#define DECL_AS_IMPORT(x)  DECL_AS_T(x, decl_import)
+#define DECL_IS_VAR(x)     DECL_IS_T(x, DECL_VAR)
+#define DECL_AS_VAR(x)     DECL_AS_T(x, decl_var)
+#define DECL_IS_EXPR(x)    DECL_IS_T(x, DECL_EXPR)
+#define DECL_AS_EXPR(x)    DECL_AS_T(x, decl_expr)
+
 struct scope;
 
 struct binding;

@@ -480,7 +480,7 @@ irgen_expr_addr(struct irgen *state, struct expr *expr)
 
     switch (expr->tag) {
         case EXPR_IDENT:
-            ident = (struct expr_ident *)expr;
+            ident = EXPR_AS_IDENT(expr);
             if (ident->bind) {
                 assert(BIND_IS_LINKED(ident->bind) && ident->bind->link_sym);
                 return IRVAL_GLOBAL(ident->bind->link_sym->str);
@@ -491,19 +491,19 @@ irgen_expr_addr(struct irgen *state, struct expr *expr)
             return state->slots[ident->slot];
 
         case EXPR_UNOP:
-            unop = (struct expr_unop *)expr;
+            unop = EXPR_AS_UNOP(expr);
             if (unop->unop == UNOP_DEREF) {
                 return irgen_expr(state, unop->op);
             }
             break;
 
         case EXPR_INDEX:
-            index = (struct expr_index *)expr;
+            index = EXPR_AS_INDEX(expr);
 
             /*
              * Array operands must lvalues, while pointers can by anything
              */
-            if (index->op->type->tag == TYPE_ARRAY) {
+            if (TYPE_IS_ARRAY(index->op->type)) {
                 ptr = irgen_expr_addr(state, index->op);
                 idx = irgen_expr(state, index->index);
                 return irgen_emit_gep(state, index->op->type, ptr, 2,
@@ -511,7 +511,7 @@ irgen_expr_addr(struct irgen *state, struct expr *expr)
                                       idx, index->index->type);
             }
 
-            if (index->op->type->tag == TYPE_SLICE) {
+            if (TYPE_IS_SLICE(index->op->type)) {
                 val = irgen_expr(state, index->op);
 
                 idx = irgen_expr(state, index->index);
@@ -527,21 +527,21 @@ irgen_expr_addr(struct irgen *state, struct expr *expr)
                                   idx, index->index->type);
 
         case EXPR_ACCESS:
-            access = (struct expr_access *)expr;
+            access = EXPR_AS_ACCESS(expr);
             if (access->bind) {
                 assert(BIND_IS_LINKED(access->bind) && access->bind->link_sym);
                 return IRVAL_GLOBAL(access->bind->link_sym->str);
             }
 
             type = access->op->type;
-            if (type->tag == TYPE_PTR) {
+            if (TYPE_IS_PTR(type)) {
                 ptr = irgen_expr(state, access->op);
                 type = type->pointer;
 
                 /*
                  * Auto-dereference struct pointers
                  */
-                while (type->tag == TYPE_PTR) {
+                while (TYPE_IS_PTR(type)) {
                     ptr = irgen_emit_load(state, type, ptr);
                     type = type->pointer;
                 }
@@ -554,7 +554,7 @@ irgen_expr_addr(struct irgen *state, struct expr *expr)
                                   IRVAL_INT(access->index), NULL);
 
         case EXPR_ARRAY:
-            array = (struct expr_array *)expr;
+            array = EXPR_AS_ARRAY(expr);
             ptr = IRVAL_REG(array->slot);
 
             for (i = 0; i < array->args_count; i++) {
@@ -570,7 +570,7 @@ irgen_expr_addr(struct irgen *state, struct expr *expr)
             return ptr;
 
         case EXPR_STRUCT:
-            strukt = (struct expr_struct *)expr;
+            strukt = EXPR_AS_STRUCT(expr);
             ptr = IRVAL_REG(strukt->slot);
 
             /*
@@ -601,7 +601,7 @@ irgen_expr_addr(struct irgen *state, struct expr *expr)
             return ptr;
 
         case EXPR_MACRO:
-            macro = (struct expr_macro *)expr;
+            macro = EXPR_AS_MACRO(expr);
             if (macro->macro.tag == MACRO_EXPR)
                 return irgen_expr_addr(state, macro->macro.expr);
             break;
@@ -646,8 +646,8 @@ irgen_expr_binop(struct irgen *state, struct expr_binop *expr)
                                       rhs, expr->op_rhs->type, 1);
     }
 
-    unsigned_op = expr->op_lhs->type->tag == TYPE_UINT
-               || expr->op_lhs->type->tag == TYPE_PTR;
+    unsigned_op = TYPE_IS_UINT(expr->op_lhs->type)
+               || TYPE_IS_PTR(expr->op_lhs->type);
 
     /*
      * Select the correct IR instruction
@@ -741,8 +741,8 @@ irgen_expr_binop(struct irgen *state, struct expr_binop *expr)
      * Assignments require lvalue handling
      */
     if (expr->binop >= BINOP_SET && expr->binop <= BINOP_MOD_SET) {
-        if (expr->op_lhs->tag == EXPR_IDENT &&
-            ((struct expr_ident *)expr->op_lhs)->sym == symbol_underscore) {
+        if (EXPR_IS_IDENT(expr->op_lhs) &&
+            EXPR_AS_IDENT(expr->op_lhs)->sym == symbol_underscore) {
             irgen_expr(state, expr->op_rhs);
             return IRVAL_POISON();
         }
@@ -887,17 +887,17 @@ irgen_expr_index(struct irgen *state, struct expr_index *expr)
     struct irval val, idx, ptr, start, end, len;
     struct type *elem_type;
 
-    if (expr->index->type->tag == TYPE_RANGE) {
+    if (TYPE_IS_RANGE(expr->index->type)) {
         elem_type = expr->expr.type->slice.item;
 
-        if (expr->op->type->tag == TYPE_ARRAY) {
+        if (TYPE_IS_ARRAY(expr->op->type)) {
             ptr = irgen_expr_addr(state, expr->op);
-        } else if (expr->op->type->tag == TYPE_SLICE) {
+        } else if (TYPE_IS_SLICE(expr->op->type)) {
             val = irgen_expr(state, expr->op);
             ptr = irgen_emit_extractvalue(state, val, expr->op->type,
                                           type_get_ptr(NULL, elem_type), 0);
         } else {
-            assert(expr->op->type->tag == TYPE_PTR && "impossible");
+            assert(TYPE_IS_PTR(expr->op->type) && "impossible");
             ptr = irgen_expr(state, expr->op);
         }
 
@@ -928,7 +928,7 @@ irgen_expr_index(struct irgen *state, struct expr_index *expr)
     if (type_is_zst(expr->expr.type))
         return IRVAL_POISON();
 
-    assert(expr->op->type->tag == TYPE_ARRAY && "impossible");
+    assert(TYPE_IS_ARRAY(expr->op->type) && "impossible");
 
     /*
      * Materialize the hoisted array into its temporary slot
@@ -948,8 +948,8 @@ irgen_cast_instr(const struct type *src, const struct type *dst)
     size_t src_bits, dst_bits;
     bool src_ptr, dst_ptr;
 
-    src_ptr = src->tag == TYPE_PTR;
-    dst_ptr = dst->tag == TYPE_PTR;
+    src_ptr = TYPE_IS_PTR(src);
+    dst_ptr = TYPE_IS_PTR(dst);
     if (src_ptr && dst_ptr)
         return NULL;
 
@@ -968,7 +968,7 @@ irgen_cast_instr(const struct type *src, const struct type *dst)
     if (dst_bits < src_bits)
         return "trunc";
 
-    return src->tag == TYPE_INT ? "sext" : "zext";
+    return TYPE_IS_INT(src) ? "sext" : "zext";
 }
 
 static struct irval
@@ -993,7 +993,7 @@ irgen_expr_macro(struct irgen *state, struct expr_macro *expr)
             arg = expr->args[1];
             val = irgen_expr(state, arg);
 
-            if (expr->expr.type->tag == TYPE_BOOL && arg->type->tag != TYPE_BOOL) {
+            if (TYPE_IS_BOOL(expr->expr.type) && !TYPE_IS_BOOL(arg->type)) {
                 /*
                  * Special case for booleans, do not simply truncate to i1
                  */
@@ -1009,7 +1009,7 @@ irgen_expr_macro(struct irgen *state, struct expr_macro *expr)
         case MACRO_SLICE:
             arg = expr->args[0];
 
-            if (arg->type->tag == TYPE_PTR) {
+            if (TYPE_IS_PTR(arg->type)) {
                 type = arg->type->pointer->array.item;
                 count = arg->type->pointer->array.count;
                 ptr = irgen_expr(state, arg);
@@ -1039,7 +1039,7 @@ irgen_block_item(struct irgen *state, struct decl *decl)
 
     switch (decl->tag) {
         case DECL_VAR:
-            var = (struct decl_var *)decl;
+            var = DECL_AS_VAR(decl);
             if (var->sym == symbol_underscore) {
                 if (var->value)
                     irgen_expr(state, var->value);
@@ -1055,7 +1055,7 @@ irgen_block_item(struct irgen *state, struct decl *decl)
             break;
 
         case DECL_EXPR:
-            irgen_expr(state, ((struct decl_expr *)decl)->expr);
+            irgen_expr(state, DECL_AS_EXPR(decl)->expr);
             break;
 
         default:
@@ -1221,34 +1221,34 @@ irgen_expr(struct irgen *state, struct expr *expr)
             return irgen_expr_literal(state, expr);
 
         case EXPR_BINOP:
-            return irgen_expr_binop(state, (struct expr_binop *)expr);
+            return irgen_expr_binop(state, EXPR_AS_BINOP(expr));
 
         case EXPR_UNOP:
-            return irgen_expr_unop(state, (struct expr_unop *)expr);
+            return irgen_expr_unop(state, EXPR_AS_UNOP(expr));
 
         case EXPR_CALL:
-            return irgen_expr_call(state, (struct expr_call *)expr);
+            return irgen_expr_call(state, EXPR_AS_CALL(expr));
 
         case EXPR_INDEX:
-            return irgen_expr_index(state, (struct expr_index *)expr);
+            return irgen_expr_index(state, EXPR_AS_INDEX(expr));
 
         case EXPR_ACCESS:
-            return irgen_expr_access(state, (struct expr_access *)expr);
+            return irgen_expr_access(state, EXPR_AS_ACCESS(expr));
 
         case EXPR_MACRO:
-            return irgen_expr_macro(state, (struct expr_macro *)expr);
+            return irgen_expr_macro(state, EXPR_AS_MACRO(expr));
 
         case EXPR_BLOCK:
-            return irgen_expr_block(state, (struct expr_block *)expr);
+            return irgen_expr_block(state, EXPR_AS_BLOCK(expr));
 
         case EXPR_IF:
-            return irgen_expr_if(state, (struct expr_if *)expr);
+            return irgen_expr_if(state, EXPR_AS_IF(expr));
 
         case EXPR_RETURN:
-            return irgen_expr_return(state, (struct expr_return *)expr);
+            return irgen_expr_return(state, EXPR_AS_RETURN(expr));
 
         case EXPR_WHILE:
-            return irgen_expr_while(state, (struct expr_while *)expr);
+            return irgen_expr_while(state, EXPR_AS_WHILE(expr));
 
         case EXPR_CONTINUE:
             return irgen_expr_continue(state, (struct expr *)expr);
@@ -1274,7 +1274,7 @@ irgen_hoist_decl(struct irgen *state, struct decl *decl)
 
     switch (decl->tag) {
         case DECL_VAR:
-            var = (struct decl_var *)decl;
+            var = DECL_AS_VAR(decl);
             if (var->sym != symbol_underscore) {
                 slot = irgen_emit_simple0(state, "alloca", var->type);
                 irgen_alloc_slot(state, var->slot, slot);
@@ -1283,7 +1283,7 @@ irgen_hoist_decl(struct irgen *state, struct decl *decl)
             break;
 
         case DECL_EXPR:
-            irgen_hoist_expr(state, ((struct decl_expr *)decl)->expr);
+            irgen_hoist_expr(state, DECL_AS_EXPR(decl)->expr);
             break;
 
         default:
@@ -1311,16 +1311,16 @@ irgen_hoist_expr(struct irgen *state, struct expr *expr)
             break;
 
         case EXPR_BINOP:
-            irgen_hoist_expr(state, ((struct expr_binop *)expr)->op_lhs);
-            irgen_hoist_expr(state, ((struct expr_binop *)expr)->op_rhs);
+            irgen_hoist_expr(state, EXPR_AS_BINOP(expr)->op_lhs);
+            irgen_hoist_expr(state, EXPR_AS_BINOP(expr)->op_rhs);
             break;
 
         case EXPR_UNOP:
-            irgen_hoist_expr(state, ((struct expr_unop *)expr)->op);
+            irgen_hoist_expr(state, EXPR_AS_UNOP(expr)->op);
             break;
 
         case EXPR_CALL:
-            call = (struct expr_call *)expr;
+            call = EXPR_AS_CALL(expr);
             irgen_hoist_expr(state, call->op);
             for (i = 0; i < call->args_count; i++) {
                 irgen_hoist_expr(state, call->args[i]);
@@ -1328,8 +1328,8 @@ irgen_hoist_expr(struct irgen *state, struct expr *expr)
             break;
 
         case EXPR_INDEX:
-            index = (struct expr_index *)expr;
-            if (index->op->type->tag == TYPE_ARRAY && !expr_is_mem(index->op)) {
+            index = EXPR_AS_INDEX(expr);
+            if (TYPE_IS_ARRAY(index->op->type) && !expr_is_mem(index->op)) {
                 index->slot = irgen_emit_simple0(state, "alloca",
                                                  index->op->type).reg;
             }
@@ -1338,11 +1338,11 @@ irgen_hoist_expr(struct irgen *state, struct expr *expr)
             break;
 
         case EXPR_ACCESS:
-            irgen_hoist_expr(state, ((struct expr_access *)expr)->op);
+            irgen_hoist_expr(state, EXPR_AS_ACCESS(expr)->op);
             break;
 
         case EXPR_ARRAY:
-            array = (struct expr_array *)expr;
+            array = EXPR_AS_ARRAY(expr);
             array->slot = irgen_emit_simple0(state, "alloca", expr->type).reg;
             for (i = 0; i < array->args_count; i++) {
                 irgen_hoist_expr(state, array->args[i]);
@@ -1350,7 +1350,7 @@ irgen_hoist_expr(struct irgen *state, struct expr *expr)
             break;
 
         case EXPR_STRUCT:
-            strukt = (struct expr_struct *)expr;
+            strukt = EXPR_AS_STRUCT(expr);
             strukt->slot = irgen_emit_simple0(state, "alloca", expr->type).reg;
             for (i = 0; i < strukt->fields_count; i++) {
                 irgen_hoist_expr(state, strukt->fields[i].value);
@@ -1358,7 +1358,7 @@ irgen_hoist_expr(struct irgen *state, struct expr *expr)
             break;
 
         case EXPR_MACRO:
-            macro = (struct expr_macro *)expr;
+            macro = EXPR_AS_MACRO(expr);
 
             if (macro->macro.tag == MACRO_EXPR) {
                 irgen_hoist_expr(state, macro->macro.expr);
@@ -1370,24 +1370,24 @@ irgen_hoist_expr(struct irgen *state, struct expr *expr)
             break;
 
         case EXPR_BLOCK:
-            block = (struct expr_block *)expr;
+            block = EXPR_AS_BLOCK(expr);
             for (i = 0; i < block->items_count; i++)
                 irgen_hoist_decl(state, block->items[i]);
             break;
 
         case EXPR_IF:
-            irgen_hoist_expr(state, ((struct expr_if *)expr)->cond);
-            irgen_hoist_expr(state, ((struct expr_if *)expr)->b_true);
-            irgen_hoist_expr(state, ((struct expr_if *)expr)->b_false);
+            irgen_hoist_expr(state, EXPR_AS_IF(expr)->cond);
+            irgen_hoist_expr(state, EXPR_AS_IF(expr)->b_true);
+            irgen_hoist_expr(state, EXPR_AS_IF(expr)->b_false);
             break;
 
         case EXPR_WHILE:
-            irgen_hoist_expr(state, ((struct expr_while *)expr)->cond);
-            irgen_hoist_expr(state, ((struct expr_while *)expr)->body);
+            irgen_hoist_expr(state, EXPR_AS_WHILE(expr)->cond);
+            irgen_hoist_expr(state, EXPR_AS_WHILE(expr)->body);
             break;
 
         case EXPR_RETURN:
-            irgen_hoist_expr(state, ((struct expr_return *)expr)->value);
+            irgen_hoist_expr(state, EXPR_AS_RETURN(expr)->value);
             break;
 
         case EXPR_CONTINUE:
@@ -1528,7 +1528,7 @@ irgen_decl_var(struct irgen *state, struct decl_var *decl)
     if (decl->value) {
         switch (decl->value->ctval.tag) {
             case VALUE_INTEGER:
-                if (decl->type->tag == TYPE_PTR) {
+                if (TYPE_IS_PTR(decl->type)) {
                     if (decl->value->ctval.integer == 0) {
                         IR_EMITF(state, " null\n");
                     } else {
@@ -1568,15 +1568,15 @@ irgen_decl_types(struct irgen *state, struct decl *decl)
 
     switch (decl->tag) {
         case DECL_STRUCT:
-            irgen_decl_struct(state, (struct decl_struct *)decl);
+            irgen_decl_struct(state, DECL_AS_STRUCT(decl));
             break;
 
         case DECL_MODULE:
-            mod = (struct decl_module *)decl;
+            mod = DECL_AS_MODULE(decl);
             if (mod->block) {
-                assert(mod->block->tag == EXPR_BLOCK);
+                assert(EXPR_IS_BLOCK(mod->block));
 
-                block = (struct expr_block *)mod->block;
+                block = EXPR_AS_BLOCK(mod->block);
                 for (i = 0; i < block->items_count; i++) {
                     irgen_decl_types(state, block->items[i]);
                 }
@@ -1598,15 +1598,15 @@ irgen_decl_bodies(struct irgen *state, struct decl *decl)
 
     switch (decl->tag) {
         case DECL_PROC:
-            irgen_decl_proc(state, (struct decl_proc *)decl);
+            irgen_decl_proc(state, DECL_AS_PROC(decl));
             break;
 
         case DECL_MODULE:
-            mod = (struct decl_module *)decl;
+            mod = DECL_AS_MODULE(decl);
             if (mod->block) {
-                assert(mod->block->tag == EXPR_BLOCK);
+                assert(EXPR_IS_BLOCK(mod->block));
 
-                block = (struct expr_block *)mod->block;
+                block = EXPR_AS_BLOCK(mod->block);
                 for (i = 0; i < block->items_count; i++) {
                     irgen_decl_bodies(state, block->items[i]);
                 }
@@ -1614,7 +1614,7 @@ irgen_decl_bodies(struct irgen *state, struct decl *decl)
             break;
 
         case DECL_VAR:
-            irgen_decl_var(state, (struct decl_var *)decl);
+            irgen_decl_var(state, DECL_AS_VAR(decl));
             break;
 
         default:

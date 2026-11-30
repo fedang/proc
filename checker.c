@@ -90,8 +90,8 @@ checker_cmp(struct checker *state, struct type *t1, struct type *t2)
     if (type_is_invalid(t1) || type_is_invalid(t2))
         return true;
 
-    assert(t1->tag != TYPE_RAW && "t1 invalid");
-    assert(t2->tag != TYPE_RAW && "t2 invalid");
+    assert(!TYPE_IS_RAW(t1) && "t1 invalid");
+    assert(!TYPE_IS_RAW(t2) && "t2 invalid");
     return t1 == t2;
 }
 
@@ -192,9 +192,9 @@ checker_binding_visible(struct checker *state, struct scope *scope,
     if (!BIND_IS_SEALED(bind) || scope_contained(state->curr_scope, scope))
         return true;
 
-    assert(scope->decl->tag == DECL_MODULE);
-    sig = ((struct decl_module *)scope->decl)->sig;
-    assert(sig->tag == TYPE_SIG);
+    assert(DECL_IS_MODULE(scope->decl));
+    sig = DECL_AS_MODULE(scope->decl)->sig;
+    assert(TYPE_IS_SIG(sig));
 
     TYCHK_ERROR(state, span,
                 "Symbol '%pS' is not exposed by signature '%pS' of module '%pS'\n",
@@ -287,10 +287,10 @@ checker_resolve_arrow(struct checker *state, struct expr *e_arg,
     args = &e_arg;
     args_count = 1;
 
-    if (e_arg->tag == EXPR_CALL) {
-        call = (struct expr_call *)e_arg;
-        if (call->op->tag == EXPR_IDENT &&
-            ((struct expr_ident *)call->op)->sym == symbol_proc) {
+    if (EXPR_IS_CALL(e_arg)) {
+        call = EXPR_AS_CALL(e_arg);
+        if (EXPR_IS_IDENT(call->op) &&
+            EXPR_AS_IDENT(call->op)->sym == symbol_proc) {
             args = call->args;
             args_count = call->args_count;
         }
@@ -359,7 +359,7 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
 
     switch (expr->tag) {
         case EXPR_IDENT:
-            ident = (struct expr_ident *)expr;
+            ident = EXPR_AS_IDENT(expr);
             if (ident->sym == symbol_underscore) {
                 TYCHK_ERROR(state, expr->span,
                             "Identifier '_' cannot be used as a type\n");
@@ -378,7 +378,7 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
             if (!type || type_is_invalid(type))
                 return type;
 
-            if (!BIND_IS_TYPE(bind) && type->tag != TYPE_MODULE) {
+            if (!BIND_IS_TYPE(bind) && !TYPE_IS_MODULE(type)) {
                 TYCHK_ERROR(state, expr->span, "'%pS' is not a type\n", ident->sym);
                 return NULL;
             }
@@ -386,7 +386,7 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
             return type;
 
         case EXPR_UNOP:
-            unop = (struct expr_unop *)expr;
+            unop = EXPR_AS_UNOP(expr);
             if (unop->unop != UNOP_DEREF) {
                 TYCHK_ERROR(state, expr->span,
                             "Invalid unary operator in type\n");
@@ -397,7 +397,7 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
             if (!type || type_is_invalid(type))
                 return type;
 
-            if (type->tag == TYPE_MODULE || type->tag == TYPE_SIG) {
+            if (TYPE_IS_MODULE(type) || TYPE_IS_SIG(type)) {
                 TYCHK_ERROR(state, expr->span,
                             "Cannot make a pointer type from '%pT'\n",
                             type);
@@ -407,7 +407,7 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
             return type_get_ptr(NULL, type);
 
         case EXPR_BINOP:
-            binop = (struct expr_binop *)expr;
+            binop = EXPR_AS_BINOP(expr);
             if (binop->binop != BINOP_ARROW) {
                 TYCHK_ERROR(state, expr->span,
                             "Invalid binary operator in type\n");
@@ -425,13 +425,13 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
             return NULL;
 
         case EXPR_ACCESS:
-            access = (struct expr_access *)expr;
+            access = EXPR_AS_ACCESS(expr);
 
             type = checker_resolve_raw(state, access->op);
             if (!type || type_is_invalid(type))
                 return type;
 
-            if (type->tag == TYPE_STRUCT) {
+            if (TYPE_IS_STRUCT(type)) {
                 if (type->strukt.decl) {
                     bind = type->strukt.decl->decl.bind;
                     if (bind && bind->status == RESOLVE_NONE &&
@@ -445,7 +445,7 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
                 for (i = 0; i < type->strukt.fields_count; i++) {
                     if (type->strukt.fields[i].name == access->field) {
                         // XXX
-                        if (type->strukt.fields[i].type->tag == TYPE_RAW) {
+                        if (TYPE_IS_RAW(type->strukt.fields[i].type)) {
                             TYCHK_ERROR(state, expr->span,
                                         "Cyclic definition involving field '%pS' of struct '%pT'\n",
                                         access->field, type);
@@ -461,7 +461,7 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
                 return NULL;
             }
 
-            if (type->tag == TYPE_SLICE) {
+            if (TYPE_IS_SLICE(type)) {
                 if (access->field == symbol_ptr)
                     return type_get_ptr(NULL, type->slice.item);
 
@@ -474,7 +474,7 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
                 return NULL;
             }
 
-            if (type->tag != TYPE_MODULE) {
+            if (!TYPE_IS_MODULE(type)) {
                 TYCHK_ERROR(state, expr->span,
                             "Expected a module or struct for member access, but got '%pT'\n",
                             type);
@@ -496,7 +496,7 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
             if (!type || type_is_invalid(type))
                 return type;
 
-            if (!BIND_IS_TYPE(bind) && type->tag != TYPE_MODULE) {
+            if (!BIND_IS_TYPE(bind) && !TYPE_IS_MODULE(type)) {
                 TYCHK_ERROR(state, expr->span, "'%pS' is not a type\n", access->field);
                 return NULL;
             }
@@ -504,7 +504,7 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
             return type;
 
         case EXPR_ARRAY:
-            array = (struct expr_array *)expr;
+            array = EXPR_AS_ARRAY(expr);
             if (array->args_count != 1 && array->args_count != 2) {
                 TYCHK_ERROR(state, expr->span,
                             "Expected '[type]' or '[type, count]' for array/slice\n");
@@ -556,7 +556,7 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
             return type_get_array(NULL, type, count);
 
         case EXPR_STRUCT:
-            strukt = (struct expr_struct *)expr;
+            strukt = EXPR_AS_STRUCT(expr);
             if (strukt->op != NULL) {
                 TYCHK_ERROR(state, expr->span,
                             "Named struct literal is not a type\n");
@@ -623,7 +623,7 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
             return type;
 
         case EXPR_MACRO:
-            macro = (struct expr_macro *)expr;
+            macro = EXPR_AS_MACRO(expr);
             if (macro->name == symbol_typeof) {
                 if (macro->body || macro->args_count != 1) {
                     TYCHK_ERROR(state, expr->span,
@@ -739,8 +739,8 @@ checker_eval_import(struct checker *state, struct scope *curr_scope,
     struct modfile *file;
     const char *workdir;
 
-    if (path->tag == EXPR_IDENT) {
-        segment = ((struct expr_ident *)path)->sym;
+    if (EXPR_IS_IDENT(path)) {
+        segment = EXPR_AS_IDENT(path)->sym;
 
         /*
          * Look for the segment in the current scope and its parents,
@@ -770,7 +770,7 @@ checker_eval_import(struct checker *state, struct scope *curr_scope,
             if (type_is_invalid(bind->type))
                 return NULL;
 
-            if (bind->type->tag != TYPE_MODULE) {
+            if (!TYPE_IS_MODULE(bind->type)) {
                 TYCHK_ERROR(state, path->span,
                             "'%pS' is not a module\n",
                             segment);
@@ -811,11 +811,11 @@ checker_eval_import(struct checker *state, struct scope *curr_scope,
         if (!checker_resolve_file(state, file))
             return NULL;
 
-        return ((struct decl_module *)file->decl)->type->module.scope;
+        return DECL_AS_MODULE(file->decl)->type->module.scope;
     }
 
-    if (path->tag == EXPR_ACCESS) {
-        access = (struct expr_access *)path;
+    if (EXPR_IS_ACCESS(path)) {
+        access = EXPR_AS_ACCESS(path);
 
         /*
          * Evaluate the parent scope down the chain
@@ -845,7 +845,7 @@ checker_eval_import(struct checker *state, struct scope *curr_scope,
         if (type_is_invalid(bind->type))
             return NULL;
 
-        if (bind->type->tag != TYPE_MODULE) {
+        if (!TYPE_IS_MODULE(bind->type)) {
             TYCHK_ERROR(state, path->span,
                         "'%pS' is not a module\n", access->field);
             return NULL;
@@ -867,12 +867,12 @@ checker_resolve_import(struct checker *state, struct binding *bind)
     struct expr *path;
     struct binding *orig_bind;
 
-    import = (struct decl_import *)bind->decl;
+    import = DECL_AS_IMPORT(bind->decl);
     if (!import->resolved) {
         import->resolved = true;
 
-        path = import->expr->tag == EXPR_STRUCT
-             ? ((struct expr_struct *)import->expr)->op
+        path = EXPR_IS_STRUCT(import->expr)
+             ? EXPR_AS_STRUCT(import->expr)->op
              : import->expr;
 
         import->target_scope = checker_eval_import(state, bind->scope, path,
@@ -1131,7 +1131,7 @@ checker_resolve_module(struct checker *state, struct decl_module *mod)
     if (mod->sig) {
         if (!checker_resolve_type(state, &mod->sig)) {
             ok = false;
-        } else if (mod->sig->tag != TYPE_SIG) {
+        } else if (!TYPE_IS_SIG(mod->sig)) {
             TYCHK_ERROR(state, mod->decl.span,
                         "Expected signature type to seal module '%pS', but got '%pT'\n",
                         mod->sym, mod->sig);
@@ -1157,8 +1157,8 @@ checker_resolve_module(struct checker *state, struct decl_module *mod)
             if (!BIND_IS_TYPE(sig_bind) || sig_bind->status != RESOLVE_DONE)
                 continue;
 
-            if (sig_bind->decl && sig_bind->decl->tag == DECL_TYPE) {
-                d_type = (struct decl_type *)sig_bind->decl;
+            if (sig_bind->decl && DECL_IS_TYPE(sig_bind->decl)) {
+                d_type = DECL_AS_TYPE(sig_bind->decl);
                 if (!d_type->type)
                     continue;
             }
@@ -1247,7 +1247,7 @@ checker_resolve_binding(struct checker *state, struct binding *bind)
 
     switch (bind->decl->tag) {
         case DECL_TYPE:
-            d_type = (struct decl_type *)bind->decl;
+            d_type = DECL_AS_TYPE(bind->decl);
             if (!d_type->type)
                 break;
 
@@ -1265,8 +1265,8 @@ checker_resolve_binding(struct checker *state, struct binding *bind)
 
             if (!checker_resolve_type(state, &d_type->type)) {
                 ok = false;
-            } else if (d_type->type->tag == TYPE_MODULE
-                    || d_type->type->tag == TYPE_SIG) {
+            } else if (TYPE_IS_MODULE(d_type->type)
+                    || TYPE_IS_SIG(d_type->type)) {
                 TYCHK_ERROR(state, bind->decl->span,
                             "Cannot alias type '%pS' to '%pT'\n",
                             bind->sym, d_type->type);
@@ -1319,7 +1319,7 @@ checker_resolve_binding(struct checker *state, struct binding *bind)
             break;
 
         case DECL_PROC:
-            proc = (struct decl_proc *)bind->decl;
+            proc = DECL_AS_PROC(bind->decl);
 
             if (!checker_resolve_type(state, &proc->out)) {
                 ok = false;
@@ -1373,7 +1373,7 @@ checker_resolve_binding(struct checker *state, struct binding *bind)
             break;
 
         case DECL_MODULE:
-            mod = (struct decl_module *)bind->decl;
+            mod = DECL_AS_MODULE(bind->decl);
             ok = checker_resolve_module(state, mod);
             break;
 
@@ -1391,7 +1391,7 @@ checker_resolve_binding(struct checker *state, struct binding *bind)
             break;
 
         case DECL_VAR:
-            var = (struct decl_var *)bind->decl;
+            var = DECL_AS_VAR(bind->decl);
 
             if (!var->type) {
                 TYCHK_ERROR(state, var->decl.span,
@@ -1456,7 +1456,7 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
     /*
      * Reject impossible coercion to non-integer type
      */
-    if (expr->type->tag == TYPE_ANY_INT && target && !type_is_integer(target))
+    if (TYPE_IS_ANY_INT(expr->type) && target && !type_is_integer(target))
         return false;
 
 #define COERCE_PROPAGATE(child, target) \
@@ -1470,7 +1470,7 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
 
     switch (expr->tag) {
         case EXPR_LITERAL:
-            if (expr->type->tag != TYPE_ANY_INT)
+            if (!TYPE_IS_ANY_INT(expr->type))
                 break;
 
             type = target ? target : type_get_int(NULL, 0);
@@ -1487,11 +1487,11 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
             break;
 
         case EXPR_UNOP:
-            unop = (struct expr_unop *)expr;
+            unop = EXPR_AS_UNOP(expr);
 
             type = target;
             if (target && unop->unop == UNOP_ADDROF) {
-                if (target->tag != TYPE_PTR)
+                if (!TYPE_IS_PTR(target))
                     break;
                 type = target->pointer;
             } else if (target && unop->unop == UNOP_DEREF) {
@@ -1500,7 +1500,7 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
 
             COERCE_PROPAGATE(unop->op, type);
 
-            if (expr->type->tag == TYPE_ANY_INT) {
+            if (TYPE_IS_ANY_INT(expr->type)) {
                 expr->type = target ? target : type_get_int(NULL, 0);
             } else if (unop->unop == UNOP_ADDROF) {
                 expr->type = type_get_ptr(NULL, unop->op->type);
@@ -1510,8 +1510,8 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
             break;
 
         case EXPR_BINOP:
-            binop = (struct expr_binop *)expr;
-            if (expr->type->tag == TYPE_ANY_INT) {
+            binop = EXPR_AS_BINOP(expr);
+            if (TYPE_IS_ANY_INT(expr->type)) {
                 COERCE_PROPAGATE(binop->op_lhs, target);
                 COERCE_PROPAGATE(binop->op_rhs, target);
                 expr->type = target ? target : type_get_int(NULL, 0);
@@ -1519,11 +1519,11 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
             break;
 
         case EXPR_ARRAY:
-            array = (struct expr_array *)expr;
+            array = EXPR_AS_ARRAY(expr);
 
             type = NULL;
             if (target) {
-                if (target->tag != TYPE_ARRAY)
+                if (!TYPE_IS_ARRAY(target))
                     break;
                 if (target->array.count != array->args_count)
                     break;
@@ -1541,31 +1541,31 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
             break;
 
         case EXPR_INDEX:
-            index = (struct expr_index *)expr;
+            index = EXPR_AS_INDEX(expr);
 
             type = NULL;
             // XXX: Simplify this case with the rest
-            if (index->index->type->tag == TYPE_RANGE) {
+            if (TYPE_IS_RANGE(index->index->type)) {
                 if (target) {
-                    if (target->tag != TYPE_SLICE)
+                    if (!TYPE_IS_SLICE(target))
                         break;
 
                     inner = index->op->type;
-                    if (inner->tag == TYPE_ARRAY) {
+                    if (TYPE_IS_ARRAY(inner)) {
                         type = type_get_array(NULL, target->slice.item,
                                               inner->array.count);
-                    } else if (inner->tag == TYPE_SLICE) {
+                    } else if (TYPE_IS_SLICE(inner)) {
                         type = target;
-                    } else if (inner->tag == TYPE_PTR) {
+                    } else if (TYPE_IS_PTR(inner)) {
                         type = type_get_ptr(NULL, target->slice.item);
                     }
                 }
 
                 COERCE_PROPAGATE(index->op, type);
 
-                if (index->op->type->tag == TYPE_ARRAY) {
+                if (TYPE_IS_ARRAY(index->op->type)) {
                     expr->type = type_get_slice(NULL, index->op->type->array.item);
-                } else if (index->op->type->tag == TYPE_SLICE) {
+                } else if (TYPE_IS_SLICE(index->op->type)) {
                     expr->type = index->op->type;
                 } else {
                     expr->type = type_get_slice(NULL, index->op->type->pointer);
@@ -1575,20 +1575,20 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
 
             if (target) {
                 inner = index->op->type;
-                if (inner->tag == TYPE_ARRAY) {
+                if (TYPE_IS_ARRAY(inner)) {
                     type = type_get_array(NULL, target, inner->array.count);
-                } else if (inner->tag == TYPE_SLICE) {
+                } else if (TYPE_IS_SLICE(inner)) {
                     type = type_get_slice(NULL, target);
-                } else if (inner->tag == TYPE_PTR) {
+                } else if (TYPE_IS_PTR(inner)) {
                     type = type_get_ptr(NULL, target);
                 }
             }
 
             COERCE_PROPAGATE(index->op, type);
 
-            if (index->op->type->tag == TYPE_ARRAY) {
+            if (TYPE_IS_ARRAY(index->op->type)) {
                 expr->type = index->op->type->array.item;
-            } else if (index->op->type->tag == TYPE_SLICE) {
+            } else if (TYPE_IS_SLICE(index->op->type)) {
                 expr->type = index->op->type->slice.item;
             } else {
                 expr->type = index->op->type->pointer;
@@ -1596,19 +1596,19 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
             break;
 
         case EXPR_ACCESS:
-            access = (struct expr_access *)expr;
+            access = EXPR_AS_ACCESS(expr);
 
             // XXX: Currently does not unify the inner type with target
             COERCE_PROPAGATE(access->op, NULL);
 
             inner = access->op->type;
-            while (inner->tag == TYPE_PTR)
+            while (TYPE_IS_PTR(inner))
                 inner = inner->pointer;
 
-            if (inner->tag == TYPE_STRUCT &&
+            if (TYPE_IS_STRUCT(inner) &&
                 access->index < inner->strukt.fields_count) {
                 expr->type = inner->strukt.fields[access->index].type;
-            } else if (inner->tag == TYPE_SLICE) {
+            } else if (TYPE_IS_SLICE(inner)) {
                 expr->type = access->index == 0
                            ? type_get_ptr(NULL, inner->slice.item)
                            : type_get_int(NULL, 0);
@@ -1616,7 +1616,7 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
             break;
 
         case EXPR_STRUCT:
-            strukt = (struct expr_struct *)expr;
+            strukt = EXPR_AS_STRUCT(expr);
 
             /*
              * Only try to coerce anonymous structs
@@ -1625,7 +1625,7 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
                 break;
 
             if (target) {
-                if (target->tag != TYPE_STRUCT || target->strukt.decl != NULL)
+                if (!TYPE_IS_STRUCT(target) || target->strukt.decl != NULL)
                     break;
 
                 if (target->strukt.fields_count != strukt->fields_count)
@@ -1679,20 +1679,20 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
             break;
 
         case EXPR_MACRO:
-            macro = (struct expr_macro *)expr;
+            macro = EXPR_AS_MACRO(expr);
 
             if (macro->macro.tag == MACRO_SLICE) {
                 inner = macro->args[0]->type;
-                if (inner->tag == TYPE_PTR) {
+                if (TYPE_IS_PTR(inner)) {
                     inner = inner->pointer;
                 }
 
-                if (inner->tag != TYPE_ARRAY)
+                if (!TYPE_IS_ARRAY(inner))
                     break;
 
                 type = NULL;
                 if (target) {
-                    if (target->tag != TYPE_SLICE)
+                    if (!TYPE_IS_SLICE(target))
                         break;
                     type = target->slice.item;
                 }
@@ -1700,14 +1700,14 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
                 coerce = type
                        ? type_get_array(NULL, type, inner->array.count)
                        : NULL;
-                if (coerce && macro->args[0]->type->tag == TYPE_PTR) {
+                if (coerce && TYPE_IS_PTR(macro->args[0]->type)) {
                     coerce = type_get_ptr(NULL, coerce);
                 }
 
                 COERCE_PROPAGATE(macro->args[0], coerce);
 
                 inner = macro->args[0]->type;
-                if (inner->tag == TYPE_PTR)
+                if (TYPE_IS_PTR(inner))
                     inner = inner->pointer;
 
                 expr->type = target
@@ -1716,14 +1716,14 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
             } else if (macro->macro.tag == MACRO_EXPR) {
                 COERCE_PROPAGATE(macro->macro.expr, target);
                 expr->type = macro->macro.expr->type;
-            } else if (expr->type->tag == TYPE_ANY_INT) {
+            } else if (TYPE_IS_ANY_INT(expr->type)) {
                 expr->type = target ? target : type_get_int(NULL, 0);
             }
             break;
 
         default:
             // XXX: Implement all expr checks
-            assert(expr->type->tag != TYPE_ANY_INT);
+            assert(!TYPE_IS_ANY_INT(expr->type));
             break;
     }
 
@@ -1838,8 +1838,8 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr)
     }
 
     // TODO: Maybe simplify this with the rest
-    if (expr->op_lhs->tag == EXPR_IDENT &&
-        ((struct expr_ident *)expr->op_lhs)->sym == symbol_underscore) {
+    if (EXPR_IS_IDENT(expr->op_lhs) &&
+        EXPR_AS_IDENT(expr->op_lhs)->sym == symbol_underscore) {
         if (expr->binop != BINOP_SET) {
             TYCHK_ERROR(state, expr->expr.span,
                         "Only simple assignment is allowed on '_'\n");
@@ -1919,7 +1919,7 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr)
     switch (expr->binop) {
         case BINOP_RANGE:
             if (!checker_expr_coerce(state, expr->op_lhs, type_get_int(NULL, 0))
-                    || expr->op_lhs->type->tag != TYPE_INT) {
+                    || !TYPE_IS_INT(expr->op_lhs->type)) {
                 TYCHK_ERROR(state, expr->expr.span,
                             "Range start and stop require 'int' values, but got '%pT'\n",
                             expr->op_lhs->type);
@@ -1931,7 +1931,7 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr)
 
         case BINOP_BOOL_OR:
         case BINOP_BOOL_AND:
-            if (expr->op_lhs->type->tag != TYPE_BOOL) {
+            if (!TYPE_IS_BOOL(expr->op_lhs->type)) {
                 TYCHK_ERROR(state, expr->expr.span,
                             "Logical operators require 'bool' operands, but got '%pT'\n",
                             expr->op_lhs->type);
@@ -1990,7 +1990,7 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr)
      * When the result is a concrete type we need to make sure
      * there are no lingering untyped sub-expressions
      */
-    if (expr->expr.type->tag != TYPE_ANY_INT) {
+    if (!TYPE_IS_ANY_INT(expr->expr.type)) {
         if (!checker_expr_coerce(state, expr->op_lhs, NULL)) {
             if (!type_is_invalid(expr->op_lhs->type)) {
                 TYCHK_ERROR(state, expr->op_lhs->span,
@@ -2025,8 +2025,8 @@ checker_expr_unop(struct checker *state, struct expr_unop *expr)
             return false;
         }
 
-        if (expr->op->type->tag == TYPE_MODULE ||
-            expr->op->type->tag == TYPE_SIG) {
+        if (TYPE_IS_MODULE(expr->op->type) ||
+            TYPE_IS_SIG(expr->op->type)) {
             TYCHK_ERROR(state, expr->expr.span,
                         "Address-of module is not implemented yet\n");
             return false;
@@ -2040,7 +2040,7 @@ checker_expr_unop(struct checker *state, struct expr_unop *expr)
 
     switch (expr->unop) {
         case UNOP_DEREF:
-            if (expr->op->type->tag != TYPE_PTR) {
+            if (!TYPE_IS_PTR(expr->op->type)) {
                 TYCHK_ERROR(state, expr->expr.span,
                             "Cannot dereference non-pointer type '%pT'\n",
                             expr->op->type);
@@ -2048,8 +2048,8 @@ checker_expr_unop(struct checker *state, struct expr_unop *expr)
             }
 
             if (!type_is_sized(expr->op->type->pointer) &&
-                expr->op->type->pointer->tag != TYPE_PROC &&
-                expr->op->type->pointer->tag != TYPE_ANY_INT) {
+                !TYPE_IS_PROC(expr->op->type->pointer) &&
+                !TYPE_IS_ANY_INT(expr->op->type->pointer)) {
                 TYCHK_ERROR(state, expr->expr.span,
                             "Cannot dereference pointer to unsized type '%pT'\n",
                             expr->op->type->pointer);
@@ -2064,7 +2064,7 @@ checker_expr_unop(struct checker *state, struct expr_unop *expr)
             break;
 
         case UNOP_NOT:
-            if (expr->op->type->tag != TYPE_BOOL &&
+            if (!TYPE_IS_BOOL(expr->op->type) &&
                 !type_is_integer(expr->op->type)) {
                 TYCHK_ERROR(state, expr->expr.span,
                             "Expected 'bool' or integer type, but got '%pT'\n",
@@ -2117,11 +2117,11 @@ checker_expr_call(struct checker *state, struct expr_call *expr)
     /*
      * Allow one level of automatic pointer dereference for proc pointers
      */
-    if (proc->tag == TYPE_PTR && proc->pointer->tag == TYPE_PROC) {
+    if (TYPE_IS_PTR(proc) && TYPE_IS_PROC(proc->pointer)) {
         proc = proc->pointer;
     }
 
-    if (proc->tag != TYPE_PROC) {
+    if (!TYPE_IS_PROC(proc)) {
         TYCHK_ERROR(state, expr->expr.span,
                     "Expected procedure type, but got '%pT'\n",
                     proc);
@@ -2170,8 +2170,8 @@ checker_expr_index(struct checker *state, struct expr_index *expr)
         return true;
     }
 
-    if (expr->index->type->tag == TYPE_RANGE) {
-        if (expr->op->type->tag == TYPE_ARRAY) {
+    if (TYPE_IS_RANGE(expr->index->type)) {
+        if (TYPE_IS_ARRAY(expr->op->type)) {
             if (!expr_is_mem(expr->op)) {
                 TYCHK_ERROR(state, expr->op->span,
                             "Cannot slice non-memory array value\n");
@@ -2181,14 +2181,14 @@ checker_expr_index(struct checker *state, struct expr_index *expr)
             return true;
         }
 
-        if (expr->op->type->tag == TYPE_SLICE) {
+        if (TYPE_IS_SLICE(expr->op->type)) {
             expr->expr.type = expr->op->type;
             return true;
         }
 
-        if (expr->op->type->tag == TYPE_PTR) {
+        if (TYPE_IS_PTR(expr->op->type)) {
             if (!type_is_sized(expr->op->type->pointer) &&
-                expr->op->type->pointer->tag != TYPE_ANY_INT) {
+                !TYPE_IS_ANY_INT(expr->op->type->pointer)) {
                 TYCHK_ERROR(state, expr->expr.span,
                             "Cannot slice pointer to unsized type '%pT'\n",
                             expr->op->type->pointer);
@@ -2211,7 +2211,7 @@ checker_expr_index(struct checker *state, struct expr_index *expr)
         return false;
     }
 
-    if (expr->index->type->tag == TYPE_ANY_INT) {
+    if (TYPE_IS_ANY_INT(expr->index->type)) {
         if (!checker_expr_coerce(state, expr->index, NULL)) {
             if (!type_is_invalid(expr->index->type)) {
                 TYCHK_ERROR(state, expr->index->span,
@@ -2221,19 +2221,19 @@ checker_expr_index(struct checker *state, struct expr_index *expr)
         }
     }
 
-    if (expr->op->type->tag == TYPE_ARRAY) {
+    if (TYPE_IS_ARRAY(expr->op->type)) {
         expr->expr.type = expr->op->type->array.item;
         return true;
     }
 
-    if (expr->op->type->tag == TYPE_SLICE) {
+    if (TYPE_IS_SLICE(expr->op->type)) {
         expr->expr.type = expr->op->type->slice.item;
         return true;
     }
 
-    if (expr->op->type->tag == TYPE_PTR) {
+    if (TYPE_IS_PTR(expr->op->type)) {
         if (!type_is_sized(expr->op->type->pointer) &&
-            expr->op->type->pointer->tag != TYPE_ANY_INT) {
+            !TYPE_IS_ANY_INT(expr->op->type->pointer)) {
             TYCHK_ERROR(state, expr->expr.span,
                         "Cannot index pointer to unsized type '%pT'\n",
                         expr->op->type->pointer);
@@ -2265,7 +2265,7 @@ checker_expr_access(struct checker *state, struct expr_access *expr)
         return true;
     }
 
-    if (type->tag == TYPE_MODULE) {
+    if (TYPE_IS_MODULE(type)) {
         bind = scope_lookup_local(type->module.scope, expr->field);
         if (!bind) {
             TYCHK_ERROR(state, expr->expr.span,
@@ -2306,14 +2306,14 @@ checker_expr_access(struct checker *state, struct expr_access *expr)
     /*
      * Automatically dereference struct and slice pointers
      */
-    while (type->tag == TYPE_PTR) {
+    while (TYPE_IS_PTR(type)) {
         type = type->pointer;
     }
 
     /*
      * Slices expose the fields 'ptr' and 'len'
      */
-    if (type->tag == TYPE_SLICE) {
+    if (TYPE_IS_SLICE(type)) {
         if (expr->field == symbol_ptr) {
             expr->expr.type = type_get_ptr(NULL, type->slice.item);
             expr->index = 0;
@@ -2335,7 +2335,7 @@ checker_expr_access(struct checker *state, struct expr_access *expr)
     /*
      * Ranges expose the fields 'start' and 'end'
      */
-    if (type->tag == TYPE_RANGE) {
+    if (TYPE_IS_RANGE(type)) {
         if (expr->field == symbol_start) {
             expr->expr.type = type_get_int(NULL, 0);
             expr->index = 0;
@@ -2354,7 +2354,7 @@ checker_expr_access(struct checker *state, struct expr_access *expr)
         return false;
     }
 
-    if (type->tag != TYPE_STRUCT) {
+    if (!TYPE_IS_STRUCT(type)) {
         TYCHK_ERROR(state, expr->expr.span,
                     "Cannot access field '%pS' on non-struct type '%pT'\n",
                     expr->field, type);
@@ -2400,7 +2400,7 @@ checker_expr_array(struct checker *state, struct expr_array *expr)
         return true;
     }
 
-    if (type->tag != TYPE_ANY_INT && !type_is_sized(type)) {
+    if (!TYPE_IS_ANY_INT(type) && !type_is_sized(type)) {
         TYCHK_ERROR(state, expr->args[0]->span,
                     "Array element has unsized type '%pT'\n",
                     type);
@@ -2495,7 +2495,7 @@ checker_expr_struct(struct checker *state, struct expr_struct *expr)
             if (!checker_expr(state, expr->fields[i].value)) {
                 expr->fields[i].value->type = type_get_invalid();
                 ok = false;
-            } else if (expr->fields[i].value->type->tag != TYPE_ANY_INT &&
+            } else if (!TYPE_IS_ANY_INT(expr->fields[i].value->type) &&
                        !type_is_invalid(expr->fields[i].value->type) &&
                        !type_is_sized(expr->fields[i].value->type)) {
                 TYCHK_ERROR(state, expr->fields[i].value->span,
@@ -2539,7 +2539,7 @@ checker_expr_struct(struct checker *state, struct expr_struct *expr)
         return true;
     }
 
-    if (type->tag != TYPE_STRUCT) {
+    if (!TYPE_IS_STRUCT(type)) {
         TYCHK_ERROR(state, expr->op->span,
                     "Expected struct type for literal, but got '%pT'\n",
                     type);
@@ -2684,9 +2684,9 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr)
             return true;
         }
 
-        if (type->tag == TYPE_PTR && type->pointer->tag == TYPE_ARRAY) {
+        if (TYPE_IS_PTR(type) && TYPE_IS_ARRAY(type->pointer)) {
             type = type->pointer;
-        } else if (type->tag != TYPE_ARRAY) {
+        } else if (!TYPE_IS_ARRAY(type)) {
             TYCHK_ERROR(state, expr->expr.span,
                         "Expected an array type, but got '%pT'\n",
                         type);
@@ -2718,15 +2718,15 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr)
             return true;
         }
 
-        if (expr->args[1]->type->tag == TYPE_ANY_INT) {
+        if (TYPE_IS_ANY_INT(expr->args[1]->type)) {
             /*
              * For concrete integers and pointers try to coerce them
              * to prevent errors on the overflow of large literals
              */
             target = NULL;
-            if (type->tag == TYPE_INT || type->tag == TYPE_UINT) {
+            if (TYPE_IS_INT(type) || TYPE_IS_UINT(type)) {
                 target = type_get_uint(NULL, 64);
-            } else if (type->tag == TYPE_PTR) {
+            } else if (TYPE_IS_PTR(type)) {
                 target = type_get_uint(NULL, type_ptr_size() * 8);
             }
 
@@ -2768,14 +2768,14 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr)
             return true;
         }
 
-        if (arg->tag == TYPE_ARRAY) {
+        if (TYPE_IS_ARRAY(arg)) {
             if (!expr_is_mem(expr->args[0])) {
                 TYCHK_ERROR(state, expr->args[0]->span,
                             "Cannot slice non-memory array value\n");
                 return false;
             }
             type = arg->array.item;
-        } else if (arg->tag == TYPE_PTR && arg->pointer->tag == TYPE_ARRAY) {
+        } else if (TYPE_IS_PTR(arg) && TYPE_IS_ARRAY(arg->pointer)) {
             type = arg->pointer->array.item;
         } else {
             TYCHK_ERROR(state, expr->expr.span,
@@ -2804,10 +2804,10 @@ checker_block_item(struct checker *state, struct decl *decl)
 
     switch (decl->tag) {
         case DECL_VAR:
-            return checker_decl_var(state, (struct decl_var *)decl);
+            return checker_decl_var(state, DECL_AS_VAR(decl));
 
         case DECL_EXPR:
-            expr = ((struct decl_expr *)decl)->expr;
+            expr = DECL_AS_EXPR(decl)->expr;
             if (!checker_expr_typed(state, expr, NULL)) {
                 if (!type_is_invalid(expr->type)) {
                     TYCHK_ERROR(state, expr->span,
@@ -2992,43 +2992,43 @@ checker_expr(struct checker *state, struct expr *expr)
             return checker_expr_literal(state, expr);
 
         case EXPR_IDENT:
-            return checker_expr_ident(state, (struct expr_ident *)expr);
+            return checker_expr_ident(state, EXPR_AS_IDENT(expr));
 
         case EXPR_BINOP:
-            return checker_expr_binop(state, (struct expr_binop *)expr);
+            return checker_expr_binop(state, EXPR_AS_BINOP(expr));
 
         case EXPR_UNOP:
-            return checker_expr_unop(state, (struct expr_unop *)expr);
+            return checker_expr_unop(state, EXPR_AS_UNOP(expr));
 
         case EXPR_CALL:
-            return checker_expr_call(state, (struct expr_call *)expr);
+            return checker_expr_call(state, EXPR_AS_CALL(expr));
 
         case EXPR_INDEX:
-            return checker_expr_index(state, (struct expr_index *)expr);
+            return checker_expr_index(state, EXPR_AS_INDEX(expr));
 
         case EXPR_ACCESS:
-            return checker_expr_access(state, (struct expr_access *)expr);
+            return checker_expr_access(state, EXPR_AS_ACCESS(expr));
 
         case EXPR_ARRAY:
-            return checker_expr_array(state, (struct expr_array *)expr);
+            return checker_expr_array(state, EXPR_AS_ARRAY(expr));
 
         case EXPR_STRUCT:
-            return checker_expr_struct(state, (struct expr_struct *)expr);
+            return checker_expr_struct(state, EXPR_AS_STRUCT(expr));
 
         case EXPR_MACRO:
-            return checker_expr_macro(state, (struct expr_macro *)expr);
+            return checker_expr_macro(state, EXPR_AS_MACRO(expr));
 
         case EXPR_BLOCK:
-            return checker_expr_block(state, (struct expr_block *)expr);
+            return checker_expr_block(state, EXPR_AS_BLOCK(expr));
 
         case EXPR_IF:
-            return checker_expr_if(state, (struct expr_if *)expr);
+            return checker_expr_if(state, EXPR_AS_IF(expr));
 
         case EXPR_RETURN:
-            return checker_expr_return(state, (struct expr_return *)expr);
+            return checker_expr_return(state, EXPR_AS_RETURN(expr));
 
         case EXPR_WHILE:
-            return checker_expr_while(state, (struct expr_while *)expr);
+            return checker_expr_while(state, EXPR_AS_WHILE(expr));
 
         case EXPR_BREAK:
             return checker_expr_break(state, expr);
@@ -3085,12 +3085,12 @@ checker_import_target(struct checker *state, struct expr *path)
 {
     struct expr_access *access;
 
-    if (path->tag == EXPR_IDENT) {
-        return ((struct expr_ident *)path)->sym;
+    if (EXPR_IS_IDENT(path)) {
+        return EXPR_AS_IDENT(path)->sym;
     }
 
-    if (path->tag == EXPR_ACCESS) {
-        access = (struct expr_access *)path;
+    if (EXPR_IS_ACCESS(path)) {
+        access = EXPR_AS_ACCESS(path);
 
         /*
          * Validate the rest of the subtree before returning
@@ -3116,8 +3116,8 @@ checker_decl_import(struct checker *state, struct decl_import *decl)
     size_t i;
     bool ok = true;
 
-    extract = decl->expr->tag == EXPR_STRUCT
-            ? (struct expr_struct *)decl->expr
+    extract = EXPR_IS_STRUCT(decl->expr)
+            ? EXPR_AS_STRUCT(decl->expr)
             : NULL;
 
     path = extract ? extract->op : decl->expr;
@@ -3163,13 +3163,13 @@ checker_decl_import(struct checker *state, struct decl_import *decl)
         }
 
         if (value) {
-            if (value->tag != EXPR_IDENT) {
+            if (!EXPR_IS_IDENT(value)) {
                 TYCHK_ERROR(state, value->span,
                             "Extraction alias must be a simple identifier\n");
                 ok = false;
                 continue;
             }
-            orig = ((struct expr_ident *)extract->fields[i].value)->sym;
+            orig = EXPR_AS_IDENT(extract->fields[i].value)->sym;
         }
 
         if (!checker_register_binding(state, &decl->decl, local)) {
@@ -3256,14 +3256,14 @@ checker_register_module(struct checker *state, struct decl_module *decl)
     size_t i;
     bool ok = true;
 
-    if (!decl->block || decl->block->tag != EXPR_BLOCK) {
+    if (!decl->block || !EXPR_IS_BLOCK(decl->block)) {
         TYCHK_ERROR(state, decl->decl.span,
                     "Module '%pS' has a malformed body\n",
                     decl->sym);
         return false;
     }
 
-    block = (struct expr_block *)decl->block;
+    block = EXPR_AS_BLOCK(decl->block);
     for (i = 0; i < block->items_count; i++) {
         if (!checker_register_decl(state, block->items[i])) {
             ok = false;
@@ -3283,20 +3283,20 @@ checker_register_sig(struct checker *state, struct decl_sig *decl)
     size_t i;
     bool ok = true;
 
-    if (!decl->block || decl->block->tag != EXPR_BLOCK) {
+    if (!decl->block || !EXPR_IS_BLOCK(decl->block)) {
         TYCHK_ERROR(state, decl->decl.span,
                     "Signature '%pS' has a malformed body\n",
                     decl->sym);
         return false;
     }
 
-    block = (struct expr_block *)decl->block;
+    block = EXPR_AS_BLOCK(decl->block);
     for (i = 0; i < block->items_count; i++) {
         item = block->items[i];
 
         switch (item->tag) {
             case DECL_PROC:
-                proc = (struct decl_proc *)item;
+                proc = DECL_AS_PROC(item);
                 if (proc->body) {
                     TYCHK_ERROR(state, item->span,
                                 "Procedure '%pS' in signature '%pS' cannot have a body\n",
@@ -3306,7 +3306,7 @@ checker_register_sig(struct checker *state, struct decl_sig *decl)
                 break;
 
             case DECL_VAR:
-                var = (struct decl_var *)item;
+                var = DECL_AS_VAR(item);
                 if (!var->type) {
                     TYCHK_ERROR(state, item->span,
                                 "Variable '%pS' in signature '%pS' must have a type\n",
@@ -3367,14 +3367,14 @@ checker_seal_file(struct checker *state, struct decl_module *mod)
      */
     if (!SCOPE_IS_FILE(state->curr_scope) ||
         !state->curr_scope->decl ||
-        state->curr_scope->decl->tag != DECL_MODULE) {
+        !DECL_IS_MODULE(state->curr_scope->decl)) {
         TYCHK_ERROR(state, mod->decl.span,
                     "Nested module '%pS' must have a body\n",
                     mod->sym);
         return false;
     }
 
-    file_mod = (struct decl_module *)state->curr_scope->decl;
+    file_mod = DECL_AS_MODULE(state->curr_scope->decl);
     if (mod->sym != file_mod->sym) {
         TYCHK_ERROR(state, mod->decl.span,
                     "Module header '%pS' does not match file module name '%pS'\n",
@@ -3421,7 +3421,7 @@ checker_register_decl(struct checker *state, struct decl *decl)
 
     switch (decl->tag) {
         case DECL_PROC:
-            proc = (struct decl_proc *)decl;
+            proc = DECL_AS_PROC(decl);
             if (!checker_register_binding(state, decl, proc->sym)) {
                 ok = false;
             }
@@ -3431,7 +3431,7 @@ checker_register_decl(struct checker *state, struct decl *decl)
             }
 
             if (state->curr_scope->decl &&
-                state->curr_scope->decl->tag == DECL_SIG) {
+                DECL_IS_SIG(state->curr_scope->decl)) {
                 /*
                  * Procs inside a signature should not be linked
                  */
@@ -3450,7 +3450,7 @@ checker_register_decl(struct checker *state, struct decl *decl)
             return ok;
 
         case DECL_STRUCT:
-            strukt = (struct decl_struct *)decl;
+            strukt = DECL_AS_STRUCT(decl);
             if (!checker_register_binding(state, decl, strukt->sym)) {
                 ok = false;
             }
@@ -3467,7 +3467,7 @@ checker_register_decl(struct checker *state, struct decl *decl)
             return ok;
 
         case DECL_TYPE:
-            d_type = (struct decl_type *)decl;
+            d_type = DECL_AS_TYPE(decl);
             if (!checker_register_binding(state, decl, d_type->sym)) {
                 ok = false;
             }
@@ -3482,7 +3482,7 @@ checker_register_decl(struct checker *state, struct decl *decl)
                 bind->type = type_get_opaque(decl->attr, bind);
 
                 if (state->curr_scope->decl &&
-                    state->curr_scope->decl->tag == DECL_SIG) {
+                    DECL_IS_SIG(state->curr_scope->decl)) {
                     SCOPE_SET_FLAG(state->curr_scope, SCOPE_OPAQUE);
                 }
             }
@@ -3490,7 +3490,7 @@ checker_register_decl(struct checker *state, struct decl *decl)
             return ok;
 
         case DECL_MODULE:
-            mod = (struct decl_module *)decl;
+            mod = DECL_AS_MODULE(decl);
 
             /*
              * Module declarations without a body get interpreted in a
@@ -3530,7 +3530,7 @@ checker_register_decl(struct checker *state, struct decl *decl)
             return ok;
 
         case DECL_SIG:
-            sig = (struct decl_sig *)decl;
+            sig = DECL_AS_SIG(decl);
             if (!checker_register_binding(state, decl, sig->sym)) {
                 ok = false;
             }
@@ -3562,16 +3562,16 @@ checker_register_decl(struct checker *state, struct decl *decl)
             return ok;
 
         case DECL_IMPORT:
-            return checker_decl_import(state, (struct decl_import *)decl);
+            return checker_decl_import(state, DECL_AS_IMPORT(decl));
 
         case DECL_VAR:
-            var = (struct decl_var *)decl;
+            var = DECL_AS_VAR(decl);
             if (!checker_register_binding(state, decl, var->sym)) {
                 ok = false;
             }
 
             if (state->curr_scope->decl &&
-                state->curr_scope->decl->tag == DECL_SIG) {
+                DECL_IS_SIG(state->curr_scope->decl)) {
                 /*
                  * Globals inside a signature should not be linked
                  */
@@ -3607,7 +3607,7 @@ checker_register_file(struct checker *state, struct modfile *file)
 
     file->registered = true;
 
-    mod = (struct decl_module *)file->decl;
+    mod = DECL_AS_MODULE(file->decl);
     if (!mod->type) {
         /*
          * Principal modules calculate their prefix from their file path
@@ -3639,8 +3639,8 @@ checker_validate_decl(struct checker *state, struct decl *decl)
     size_t i;
     bool ok = true;
 
-    if (decl->tag == DECL_MODULE) {
-        mod = (struct decl_module *)decl;
+    if (DECL_IS_MODULE(decl)) {
+        mod = DECL_AS_MODULE(decl);
         if (!mod->block) {
             /*
              * Should be already reported by register at this point
@@ -3650,7 +3650,7 @@ checker_validate_decl(struct checker *state, struct decl *decl)
 
         assert(mod->type && "impossible for nested modules");
 
-        if (mod->type->tag != TYPE_MODULE) {
+        if (!TYPE_IS_MODULE(mod->type)) {
             TYCHK_ERROR(state, decl->span,
                         "Module '%pS' was not registered\n",
                         mod->sym);
@@ -3660,7 +3660,7 @@ checker_validate_decl(struct checker *state, struct decl *decl)
         saved = state->curr_scope;
         state->curr_scope = mod->type->module.scope;
 
-        block = (struct expr_block *)mod->block;
+        block = EXPR_AS_BLOCK(mod->block);
         for (i = 0; i < block->items_count; i++) {
             if (!checker_validate_decl(state, block->items[i]))
                 ok = false;
@@ -3670,8 +3670,8 @@ checker_validate_decl(struct checker *state, struct decl *decl)
         return ok;
     }
 
-    if (decl->tag == DECL_VAR) {
-        var = (struct decl_var *)decl;
+    if (DECL_IS_VAR(decl)) {
+        var = DECL_AS_VAR(decl);
         if (type_is_invalid(var->type))
             return false;
 
@@ -3718,10 +3718,10 @@ checker_validate_decl(struct checker *state, struct decl *decl)
         return false;
     }
 
-    if (decl->tag != DECL_PROC)
+    if (!DECL_IS_PROC(decl))
         return true;
 
-    proc = (struct decl_proc *)decl;
+    proc = DECL_AS_PROC(decl);
     assert(proc->out && "impossible return type");
 
     if (!proc->body)
@@ -3741,7 +3741,7 @@ checker_validate_decl(struct checker *state, struct decl *decl)
     state->ret_type = NULL;
     checker_local_clear(state);
 
-    if (ok && !type_is_invalid(proc->out) && proc->out->tag != TYPE_VOID
+    if (ok && !type_is_invalid(proc->out) && !TYPE_IS_VOID(proc->out)
            && !expr_returns(proc->body)) {
         TYCHK_ERROR(state, decl->span,
                     "Procedure '%pS' does not return a value on all branches\n",
@@ -3768,7 +3768,7 @@ checker_resolve_file(struct checker *state, struct modfile *file)
 
     file->resolved = true;
 
-    mod = (struct decl_module *)file->decl;
+    mod = DECL_AS_MODULE(file->decl);
     if (!mod->type) {
         TYCHK_ERROR(state, mod->decl.span,
                      "Module '%s' was not registered before resolution\n",

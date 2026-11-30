@@ -197,17 +197,17 @@ expr_is_lvalue(const struct expr *expr)
 
         case EXPR_INDEX:
             index = (const struct expr_index *)expr;
-            if (index->index->type && index->index->type->tag == TYPE_RANGE)
+            if (index->index->type && TYPE_IS_RANGE(index->index->type))
                 return false;
             if (index->op->type &&
-                (index->op->type->tag == TYPE_PTR ||
-                 index->op->type->tag == TYPE_SLICE))
+                (TYPE_IS_PTR(index->op->type) ||
+                 TYPE_IS_SLICE(index->op->type)))
                 return true;
             return expr_is_lvalue(index->op);
 
         case EXPR_ACCESS:
             access = (const struct expr_access *)expr;
-            if (access->op->type && access->op->type->tag == TYPE_PTR)
+            if (access->op->type && TYPE_IS_PTR(access->op->type))
                 return true;
             return expr_is_lvalue(access->op);
 
@@ -243,17 +243,17 @@ expr_is_mem(const struct expr *expr)
 
         case EXPR_INDEX:
             index = (const struct expr_index *)expr;
-            if (index->index->type && index->index->type->tag == TYPE_RANGE)
+            if (index->index->type && TYPE_IS_RANGE(index->index->type))
                 return false;
             if (index->op->type &&
-                (index->op->type->tag == TYPE_PTR ||
-                 index->op->type->tag == TYPE_SLICE))
+                (TYPE_IS_PTR(index->op->type) ||
+                 TYPE_IS_SLICE(index->op->type)))
                 return true;
             return expr_is_mem(index->op);
 
         case EXPR_ACCESS:
             access = (const struct expr_access *)expr;
-            if (access->op->type && access->op->type->tag == TYPE_PTR)
+            if (access->op->type && TYPE_IS_PTR(access->op->type))
                 return true;
             return expr_is_mem(access->op);
 
@@ -293,10 +293,10 @@ expr_returns(const struct expr *expr)
             return false;
 
         case EXPR_WHILE:
-            return expr_returns(((struct expr_while *)expr)->cond);
+            return expr_returns(EXPR_AS_WHILE(expr)->cond);
 
         case EXPR_BINOP:
-            binop = (struct expr_binop *)expr;
+            binop = EXPR_AS_BINOP(expr);
             if (binop->binop == BINOP_BOOL_AND ||
                 binop->binop == BINOP_BOOL_OR) {
                 /*
@@ -308,10 +308,10 @@ expr_returns(const struct expr *expr)
                 || expr_returns(binop->op_rhs);
 
         case EXPR_UNOP:
-            return expr_returns(((struct expr_unop *)expr)->op);
+            return expr_returns(EXPR_AS_UNOP(expr)->op);
 
         case EXPR_CALL:
-            call = (struct expr_call *)expr;
+            call = EXPR_AS_CALL(expr);
             if (expr_returns(call->op))
                 return true;
 
@@ -322,14 +322,14 @@ expr_returns(const struct expr *expr)
             return false;
 
         case EXPR_INDEX:
-            return expr_returns(((struct expr_index *)expr)->op)
-                || expr_returns(((struct expr_index *)expr)->index);
+            return expr_returns(EXPR_AS_INDEX(expr)->op)
+                || expr_returns(EXPR_AS_INDEX(expr)->index);
 
         case EXPR_ACCESS:
-            return expr_returns(((struct expr_access *)expr)->op);
+            return expr_returns(EXPR_AS_ACCESS(expr)->op);
 
         case EXPR_ARRAY:
-            array = (struct expr_array *)expr;
+            array = EXPR_AS_ARRAY(expr);
             for (i = 0; i < array->args_count; i++) {
                 if (expr_returns(array->args[i]))
                     return true;
@@ -337,7 +337,7 @@ expr_returns(const struct expr *expr)
             return false;
 
         case EXPR_STRUCT:
-            strukt = (struct expr_struct *)expr;
+            strukt = EXPR_AS_STRUCT(expr);
             for (i = 0; i < strukt->fields_count; i++) {
                 if (expr_returns(strukt->fields[i].value))
                     return true;
@@ -345,7 +345,7 @@ expr_returns(const struct expr *expr)
             return false;
 
         case EXPR_MACRO:
-            macro = (struct expr_macro *)expr;
+            macro = EXPR_AS_MACRO(expr);
             if (macro->macro.tag == MACRO_EXPR)
                 return expr_returns(macro->macro.expr);
             if (macro->macro.tag == MACRO_CAST)
@@ -359,16 +359,14 @@ expr_returns(const struct expr *expr)
             return false;
 
         case EXPR_BLOCK:
-            block = (struct expr_block *)expr;
+            block = EXPR_AS_BLOCK(expr);
             for (i = 0; i < block->items_count; i++) {
-                if (block->items[i]->tag == DECL_EXPR) {
-                    d_expr = (struct decl_expr *)block->items[i];
-
+                if (DECL_IS_EXPR(block->items[i])) {
+                    d_expr = DECL_AS_EXPR(block->items[i]);
                     if (expr_returns(d_expr->expr))
                         return true;
-                } else if (block->items[i]->tag == DECL_VAR) {
-                    d_var = (struct decl_var *)block->items[i];
-
+                } else if (DECL_IS_VAR(block->items[i])) {
+                    d_var = DECL_AS_VAR(block->items[i]);
                     if (d_var->value && expr_returns(d_var->value))
                         return true;
                 }
@@ -376,7 +374,7 @@ expr_returns(const struct expr *expr)
             return false;
 
         case EXPR_IF:
-            e_if = (struct expr_if *)expr;
+            e_if = EXPR_AS_IF(expr);
             if (expr_returns(e_if->cond))
                 return true;
             return expr_returns(e_if->b_false)

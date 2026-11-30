@@ -315,7 +315,7 @@ parser_expr_block(struct parser *state, struct expr **expr)
 
     *expr = expr_make_block(items_count);
     if (items_count > 0) {
-        memcpy(((struct expr_block *)*expr)->items, scratch_data(&scratch),
+        memcpy(EXPR_AS_BLOCK(*expr)->items, scratch_data(&scratch),
                items_count * sizeof(struct decl *));
     }
     expr_set_span(*expr, span_merge(start, parser_prev(state)->span));
@@ -592,7 +592,7 @@ parser_expr_struct(struct parser *state, struct expr *op, struct expr **expr)
         }
 
         slot = scratch_append(&scratch, sizeof(struct struct_init));
-        slot->field = (struct expr_ident *)lhs;
+        slot->field = EXPR_AS_IDENT(lhs);
         slot->value = rhs;
         slot->colon = colon;
         fields_count++;
@@ -603,7 +603,7 @@ parser_expr_struct(struct parser *state, struct expr *op, struct expr **expr)
 
     *expr = expr_make_struct(op, fields_count);
     if (fields_count > 0) {
-        memcpy(((struct expr_struct *)*expr)->fields, scratch_data(&scratch),
+        memcpy(EXPR_AS_STRUCT(*expr)->fields, scratch_data(&scratch),
                fields_count * sizeof(struct struct_init));
     }
     scratch_end(&scratch);
@@ -656,7 +656,7 @@ parser_expr_array(struct parser *state, struct expr **expr)
 
     *expr = expr_make_array(items_count);
     if (items_count > 0) {
-        memcpy(((struct expr_array *)*expr)->args, scratch_data(&scratch),
+        memcpy(EXPR_AS_ARRAY(*expr)->args, scratch_data(&scratch),
                items_count * sizeof(struct expr *));
     }
 
@@ -721,7 +721,7 @@ parser_expr_macro(struct parser *state, struct expr **expr)
 
     *expr = expr_make_macro(sym, body, args_count);
     if (args_count > 0) {
-        memcpy(((struct expr_macro *)*expr)->args, scratch_data(&scratch),
+        memcpy(EXPR_AS_MACRO(*expr)->args, scratch_data(&scratch),
                args_count * sizeof(struct expr *));
     }
     scratch_end(&scratch);
@@ -927,7 +927,7 @@ parser_expr_call(struct parser *state, struct expr *op, struct expr **expr)
 
     *expr = expr_make_call(op, args_count);
     if (args_count > 0) {
-        memcpy(((struct expr_call *)*expr)->args, scratch_data(&scratch),
+        memcpy(EXPR_AS_CALL(*expr)->args, scratch_data(&scratch),
                args_count * sizeof(struct expr *));
     }
 
@@ -1512,7 +1512,7 @@ parser_module(struct parser *state, struct decl **decl)
      */
     block = expr_make_block(items_count);
     if (items_count > 0) {
-        memcpy(((struct expr_block *)block)->items, scratch_data(&scratch),
+        memcpy(EXPR_AS_BLOCK(block)->items, scratch_data(&scratch),
                items_count * sizeof(struct decl *));
     }
     scratch_end(&scratch);

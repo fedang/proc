@@ -91,7 +91,7 @@ eval_normalize(struct type *type, int64_t val)
     mask = (1ULL << bits) - 1;
     tmp = (uint64_t)val & mask;
 
-    if (type->tag == TYPE_INT && (tmp & (1ULL << (bits - 1))))
+    if (TYPE_IS_INT(type) && (tmp & (1ULL << (bits - 1))))
         return (int64_t)(tmp | ~mask);
 
     return (int64_t)tmp;
@@ -112,8 +112,8 @@ eval_expr_unop(struct eval *state, struct expr_unop *expr, struct value *out)
     switch (expr->unop) {
         case UNOP_NEG:
             assert(out->tag == VALUE_INTEGER);
-            if (expr->expr.type->tag == TYPE_UINT ||
-                expr->expr.type->tag == TYPE_PTR) {
+            if (TYPE_IS_UINT(expr->expr.type) ||
+                TYPE_IS_PTR(expr->expr.type)) {
                 out->integer = eval_normalize(expr->expr.type,
                                               (int64_t)(0ULL - (uint64_t)out->integer));
                 return EVAL_OK;
@@ -150,12 +150,12 @@ eval_binop_arith(struct eval *state, struct expr_binop *expr,
     uint64_t u_lhs, u_rhs;
     bool unsigned_op;
 
-    width = expr->expr.type->tag != TYPE_ANY_INT
+    width = !TYPE_IS_ANY_INT(expr->expr.type)
           ? type_bit_width(expr->expr.type)
           : type_int_size() * 8;
 
-    unsigned_op = expr->expr.type->tag == TYPE_UINT
-               || expr->expr.type->tag == TYPE_PTR;
+    unsigned_op = TYPE_IS_UINT(expr->expr.type)
+               || TYPE_IS_PTR(expr->expr.type);
 
     min_val = width >= 64 ? INT64_MIN : -(1LL << (width - 1));
     u_lhs = (uint64_t)lhs;
@@ -247,8 +247,8 @@ eval_binop_compare(struct eval *state, struct expr_binop *expr,
     uint64_t u_lhs, u_rhs;
     bool unsigned_op;
 
-    unsigned_op = expr->op_lhs->type->tag == TYPE_UINT
-               || expr->op_lhs->type->tag == TYPE_PTR;
+    unsigned_op = TYPE_IS_UINT(expr->op_lhs->type)
+               || TYPE_IS_PTR(expr->op_lhs->type);
 
     u_lhs = (uint64_t)lhs;
     u_rhs = (uint64_t)rhs;
@@ -394,13 +394,13 @@ eval_expr(struct eval *state, struct expr *expr, struct value *out)
             return EVAL_OK;
 
         case EXPR_UNOP:
-            return eval_expr_unop(state, (struct expr_unop *)expr, out);
+            return eval_expr_unop(state, EXPR_AS_UNOP(expr), out);
 
         case EXPR_BINOP:
-            return eval_expr_binop(state, (struct expr_binop *)expr, out);
+            return eval_expr_binop(state, EXPR_AS_BINOP(expr), out);
 
         case EXPR_MACRO:
-            return eval_expr_macro(state, (struct expr_macro *)expr, out);
+            return eval_expr_macro(state, EXPR_AS_MACRO(expr), out);
 
         default:
             return EVAL_NOT_CONST;

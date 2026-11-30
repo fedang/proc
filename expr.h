@@ -10,7 +10,46 @@
 #include "span.h"
 #include "value.h"
 
+#define EXPR_IS_T(x, t)     (((const struct expr *)(x))->tag == (t))
+#define EXPR_AS_T(x, t)     ((struct t *)(x))
+#define EXPR_IS_INVALID(x)  EXPR_IS_T(x, EXPR_INVALID)
+#define EXPR_AS_INVALID(x)  EXPR_AS_T(x, x)
+#define EXPR_IS_LITERAL(x)  EXPR_IS_T(x, EXPR_LITERAL)
+#define EXPR_AS_LITERAL(x)  EXPR_AS_T(x, expr)
+#define EXPR_IS_IDENT(x)    EXPR_IS_T(x, EXPR_IDENT)
+#define EXPR_AS_IDENT(x)    EXPR_AS_T(x, expr_ident)
+#define EXPR_IS_BINOP(x)    EXPR_IS_T(x, EXPR_BINOP)
+#define EXPR_AS_BINOP(x)    EXPR_AS_T(x, expr_binop)
+#define EXPR_IS_UNOP(x)     EXPR_IS_T(x, EXPR_UNOP)
+#define EXPR_AS_UNOP(x)     EXPR_AS_T(x, expr_unop)
+#define EXPR_IS_CALL(x)     EXPR_IS_T(x, EXPR_CALL)
+#define EXPR_AS_CALL(x)     EXPR_AS_T(x, expr_call)
+#define EXPR_IS_INDEX(x)    EXPR_IS_T(x, EXPR_INDEX)
+#define EXPR_AS_INDEX(x)    EXPR_AS_T(x, expr_index)
+#define EXPR_IS_ACCESS(x)   EXPR_IS_T(x, EXPR_ACCESS)
+#define EXPR_AS_ACCESS(x)   EXPR_AS_T(x, expr_access)
+#define EXPR_IS_ARRAY(x)    EXPR_IS_T(x, EXPR_ARRAY)
+#define EXPR_AS_ARRAY(x)    EXPR_AS_T(x, expr_array)
+#define EXPR_IS_STRUCT(x)   EXPR_IS_T(x, EXPR_STRUCT)
+#define EXPR_AS_STRUCT(x)   EXPR_AS_T(x, expr_struct)
+#define EXPR_IS_MACRO(x)    EXPR_IS_T(x, EXPR_MACRO)
+#define EXPR_AS_MACRO(x)    EXPR_AS_T(x, expr_macro)
+#define EXPR_IS_BLOCK(x)    EXPR_IS_T(x, EXPR_BLOCK)
+#define EXPR_AS_BLOCK(x)    EXPR_AS_T(x, expr_block)
+#define EXPR_IS_IF(x)       EXPR_IS_T(x, EXPR_IF)
+#define EXPR_AS_IF(x)       EXPR_AS_T(x, expr_if)
+#define EXPR_IS_WHILE(x)    EXPR_IS_T(x, EXPR_WHILE)
+#define EXPR_AS_WHILE(x)    EXPR_AS_T(x, expr_while)
+#define EXPR_IS_RETURN(x)   EXPR_IS_T(x, EXPR_RETURN)
+#define EXPR_AS_RETURN(x)   EXPR_AS_T(x, expr_return)
+#define EXPR_IS_BREAK(x)    EXPR_IS_T(x, EXPR_BREAK)
+#define EXPR_AS_BREAK(x)    EXPR_AS_T(x, expr)
+#define EXPR_IS_CONTINUE(x) EXPR_IS_T(x, EXPR_CONTINUE)
+#define EXPR_AS_CONTINUE(x) EXPR_AS_T(x, expr)
+
 struct binding;
+
+struct decl;
 
 enum expr_tag {
     EXPR_INVALID,
@@ -174,8 +213,6 @@ struct expr_macro {
     struct expr *args[];
 };
 
-struct decl;
-
 struct expr_block {
     struct expr expr;
     size_t items_count;
@@ -203,10 +240,10 @@ struct expr_return {
 static inline struct binding *
 expr_get_binding(struct expr *expr)
 {
-    if (expr->tag == EXPR_IDENT)
-        return ((struct expr_ident *)expr)->bind;
-    if (expr->tag == EXPR_ACCESS)
-        return ((struct expr_access *)expr)->bind;
+    if (EXPR_IS_IDENT(expr))
+        return EXPR_AS_IDENT(expr)->bind;
+    if (EXPR_IS_ACCESS(expr))
+        return EXPR_AS_ACCESS(expr)->bind;
     return NULL;
 }
 
