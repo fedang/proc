@@ -1,0 +1,17 @@
+module M {
+    proc f() {}
+}
+
+var _: i32 = 1
+proc _() {}
+struct _ { x: i32 }
+type _ = i32
+
+proc main() {
+    var x: _
+    var y = _
+    var p = &_
+    _ += 1
+    _ = M
+    _ = main
+}

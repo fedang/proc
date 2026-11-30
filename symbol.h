@@ -26,6 +26,7 @@
     X(ptr, ptr) \
     X(start, start) \
     X(end, end) \
+    X(underscore, _) \
     /* Builtins */ \
     X(sizeof, size_of) \
     X(alignof, align_of) \

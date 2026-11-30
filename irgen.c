@@ -741,6 +741,12 @@ irgen_expr_binop(struct irgen *state, struct expr_binop *expr)
      * Assignments require lvalue handling
      */
     if (expr->binop >= BINOP_SET && expr->binop <= BINOP_MOD_SET) {
+        if (expr->op_lhs->tag == EXPR_IDENT &&
+            ((struct expr_ident *)expr->op_lhs)->sym == symbol_underscore) {
+            irgen_expr(state, expr->op_rhs);
+            return IRVAL_POISON();
+        }
+
         lhs = irgen_expr_addr(state, expr->op_lhs);
         rhs = irgen_expr(state, expr->op_rhs);
 
@@ -1034,9 +1040,14 @@ irgen_block_item(struct irgen *state, struct decl *decl)
     switch (decl->tag) {
         case DECL_VAR:
             var = (struct decl_var *)decl;
+            if (var->sym == symbol_underscore) {
+                if (var->value)
+                    irgen_expr(state, var->value);
+                break;
+            }
+
             slot = state->slots[var->slot];
             assert(slot.tag != IRVAL_INVALID && "invalid local slot!");
-
             if (var->value) {
                 val = irgen_expr(state, var->value);
                 irgen_emit_store(state, var->value->type, slot, val);
@@ -1264,8 +1275,10 @@ irgen_hoist_decl(struct irgen *state, struct decl *decl)
     switch (decl->tag) {
         case DECL_VAR:
             var = (struct decl_var *)decl;
-            slot = irgen_emit_simple0(state, "alloca", var->type);
-            irgen_alloc_slot(state, var->slot, slot);
+            if (var->sym != symbol_underscore) {
+                slot = irgen_emit_simple0(state, "alloca", var->type);
+                irgen_alloc_slot(state, var->slot, slot);
+            }
             irgen_hoist_expr(state, var->value);
             break;
 
@@ -1456,6 +1469,11 @@ irgen_decl_proc(struct irgen *state, struct decl_proc *decl)
 
     for (i = 0; i < decl->args_count; i++) {
         ptr = &decl->args[i];
+        if (ptr->sym == symbol_underscore) {
+            if (!type_is_zst(ptr->type))
+                reg++;
+            continue;
+        }
 
         slot = irgen_emit_simple0(state, "alloca", ptr->type);
         if (!type_is_zst(ptr->type))

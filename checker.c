@@ -360,6 +360,11 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
     switch (expr->tag) {
         case EXPR_IDENT:
             ident = (struct expr_ident *)expr;
+            if (ident->sym == symbol_underscore) {
+                TYCHK_ERROR(state, expr->span,
+                            "Identifier '_' cannot be used as a type\n");
+                return NULL;
+            }
 
             bind = scope_lookup(state->curr_scope, ident->sym);
             if (!bind) {
@@ -1328,14 +1333,17 @@ checker_resolve_binding(struct checker *state, struct binding *bind)
 
             for (i = 0; i < proc->args_count; i++) {
                 ptr = &proc->args[i];
-                for (j = 0; j < i; j++) {
-                    prev = &proc->args[j];
-                    if (prev->sym == ptr->sym) {
-                        TYCHK_ERROR(state, proc->decl.span,
-                                    "Procedure '%pS' has duplicate parameter '%pS'\n",
-                                    proc->sym, ptr->sym);
-                        ok = false;
-                        break;
+
+                if (ptr->sym != symbol_underscore) {
+                    for (j = 0; j < i; j++) {
+                        prev = &proc->args[j];
+                        if (prev->sym == ptr->sym) {
+                            TYCHK_ERROR(state, proc->decl.span,
+                                        "Procedure '%pS' has duplicate parameter '%pS'\n",
+                                        proc->sym, ptr->sym);
+                            ok = false;
+                            break;
+                        }
                     }
                 }
 
@@ -1773,6 +1781,13 @@ checker_expr_ident(struct checker *state, struct expr_ident *expr)
     struct type *type;
     int i;
 
+    if (expr->sym == symbol_underscore) {
+        TYCHK_ERROR(state, expr->expr.span,
+                    "Identifier '_' cannot be used as a value\n");
+        expr->expr.type = type_get_invalid();
+        return false;
+    }
+
     for (i = state->locals_count - 1; i >= 0; i--) {
         if (state->locals[i].sym == expr->sym) {
             expr->expr.type = state->locals[i].type;
@@ -1820,6 +1835,39 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr)
                     "Operator '->' can only be used in procedure types\n");
         expr->expr.type = type_get_invalid();
         return false;
+    }
+
+    // TODO: Maybe simplify this with the rest
+    if (expr->op_lhs->tag == EXPR_IDENT &&
+        ((struct expr_ident *)expr->op_lhs)->sym == symbol_underscore) {
+        if (expr->binop != BINOP_SET) {
+            TYCHK_ERROR(state, expr->expr.span,
+                        "Only simple assignment is allowed on '_'\n");
+            expr->expr.type = type_get_invalid();
+            return false;
+        }
+
+        if (!checker_expr_typed(state, expr->op_rhs, NULL)) {
+            if (!type_is_invalid(expr->op_rhs->type)) {
+                TYCHK_ERROR(state, expr->op_rhs->span,
+                            "Cannot infer type of discarded expression\n");
+            }
+            expr->expr.type = type_get_invalid();
+            return false;
+        }
+
+        if (!type_is_invalid(expr->op_rhs->type) &&
+            !type_is_sized(expr->op_rhs->type)) {
+            TYCHK_ERROR(state, expr->op_rhs->span,
+                        "Cannot discard unsized type '%pT'\n",
+                        expr->op_rhs->type);
+            expr->expr.type = type_get_invalid();
+            return false;
+        }
+
+        expr->op_lhs->type = expr->op_rhs->type;
+        expr->expr.type = type_get_void(NULL);
+        return true;
     }
 
     if (!checker_expr(state, expr->op_lhs) ||
@@ -3006,6 +3054,12 @@ checker_register_binding(struct checker *state, struct decl *decl,
 {
     struct binding *bind;
 
+    if (sym == symbol_underscore) {
+        TYCHK_ERROR(state, decl->span,
+                    "Identifier '_' cannot be used as a declaration name\n");
+        return false;
+    }
+
     /*
      * Duplicates are reported, but then we push them anyway
      * This way, we can check their inner nodes in the validate step
@@ -3188,7 +3242,10 @@ checker_decl_var(struct checker *state, struct decl_var *decl)
         decl->type = type_get_invalid();
     }
 
-    decl->slot = checker_local_push(state, decl->sym, decl->type);
+    // TODO: Allow underscore redefinition? (var _ = ...)
+    if (decl->sym != symbol_underscore) {
+        decl->slot = checker_local_push(state, decl->sym, decl->type);
+    }
     return ok;
 }
 
@@ -3673,7 +3730,9 @@ checker_validate_decl(struct checker *state, struct decl *decl)
     assert(state->locals_count == 0 && "leftover locals!");
     for (i = 0; i < proc->args_count; i++) {
         ptr = &proc->args[i];
-        ptr->slot = checker_local_push(state, ptr->sym, ptr->type);
+        if (ptr->sym != symbol_underscore) {
+            ptr->slot = checker_local_push(state, ptr->sym, ptr->type);
+        }
     }
 
     state->loop_depth = 0;

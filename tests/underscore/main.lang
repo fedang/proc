@@ -1,0 +1,45 @@
+var ticks: i32 = 0
+
+proc bump(delta: i32): i32 {
+    ticks = ticks + delta
+    return ticks
+}
+
+proc noop() {
+    ticks = ticks + 10
+}
+
+proc pick_middle(_: i32, mid: i32, _: bool, _: void, _: *i32): i32 {
+    return mid
+}
+
+proc main(): i32 {
+    _ = 1
+    _ = true
+    _ = "hello"
+    _ = bump(3)
+    _ = noop()
+    _ = [1, 2, 3]
+    _ = struct { a = 1; b = true }
+
+    if ticks != 13 {
+        return 1
+    }
+
+    var x: i32 = 99
+    if pick_middle(1, 42, false, noop(), &x) != 42 {
+        return 2
+    }
+    if ticks != 23 {
+        return 3
+    }
+
+    var _ = bump(4)
+    var _: i32 = bump(5)
+    var _: bool
+    if ticks != 32 {
+        return 4
+    }
+
+    return 0
+}

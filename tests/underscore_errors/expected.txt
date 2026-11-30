@@ -1,0 +1,32 @@
+=== COMPILE EXIT: 1 ===
+main.lang:5: error: Identifier '_' cannot be used as a declaration name
+    5 | var _: i32 = 1
+      | ^~~~~~~~~~~~~~
+main.lang:6: error: Identifier '_' cannot be used as a declaration name
+    6 | proc _() {}
+      | ^~~~~~~~~~~
+main.lang:7: error: Identifier '_' cannot be used as a declaration name
+    7 | struct _ { x: i32 }
+      | ^~~~~~~~~~~~~~~~~~~
+main.lang:8: error: Identifier '_' cannot be used as a declaration name
+    8 | type _ = i32
+      | ^~~~~~~~~~~~
+main.lang:11: error: Identifier '_' cannot be used as a type
+   11 |     var x: _
+      |            ^
+main.lang:12: error: Identifier '_' cannot be used as a value
+   12 |     var y = _
+      |             ^
+main.lang:13: error: Identifier '_' cannot be used as a value
+   13 |     var p = &_
+      |              ^
+main.lang:14: error: Only simple assignment is allowed on '_'
+   14 |     _ += 1
+      |     ^~~~~~
+main.lang:15: error: Cannot discard unsized type '<module>'
+   15 |     _ = M
+      |         ^
+main.lang:16: error: Cannot discard unsized type 'proc() -> void'
+   16 |     _ = main
+      |         ^~~~
+info: Failed semantic analysis
