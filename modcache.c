@@ -20,7 +20,10 @@ modcache_init(struct modcache *cache, const char *rootdir)
     char abs_buf[PATH_MAX];
 
     memset(cache, 0, sizeof(struct modcache));
-    assert(realpath(rootdir ? rootdir : ".", abs_buf));
+    if (!realpath(rootdir ? rootdir : ".", abs_buf)) {
+        report_error(NULL, "Failed to identify compiler root folder\n");
+        abort();
+    }
     cache->rootdir = arena_strdup(&arena_blob, abs_buf);
     arena_setup(&cache->arena, MODCACHE_SIZE);
     cache->mods = (struct modfile *)cache->arena.base;

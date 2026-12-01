@@ -1,0 +1,5 @@
+import lib { _ }
+
+proc main(): int {
+    return a() + b()
+}

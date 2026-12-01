@@ -53,6 +53,22 @@ static const struct target targets[] = {
         .freestanding  = true,
     },
     {
+        .name          = "i486-elf",
+        .triple        = "i486-unknown-none-elf",
+        .fn_attrs      = "nounwind \"no-builtins\" \"target-features\"=\"-mmx,-sse,-sse2\"",
+        .word_size     = 4,
+        .max_int_align = 4,
+        .freestanding  = true,
+    },
+    {
+        .name          = "i386-elf",
+        .triple        = "i386-unknown-none-elf",
+        .fn_attrs      = "nounwind \"no-builtins\" \"target-features\"=\"-mmx,-sse,-sse2\"",
+        .word_size     = 4,
+        .max_int_align = 4,
+        .freestanding  = true,
+    },
+    {
         .name          = "aarch64-elf",
         .triple        = "aarch64-unknown-none-elf",
         .fn_attrs      = "nounwind \"no-builtins\" \"target-features\"=\"-fp-armv8,-neon\"",

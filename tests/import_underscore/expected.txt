@@ -1,0 +1,8 @@
+=== COMPILE EXIT: 1 ===
+main.lang:1: error: Identifier '_' cannot be used as a declaration name
+    1 | import lib { _ }
+      | ^~~~~~~~~~~~~~~~
+main.lang:4: error: Undefined variable 'a'
+    4 |     return a() + b()
+      |            ^
+info: Failed semantic analysis

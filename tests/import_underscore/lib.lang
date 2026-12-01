@@ -1,0 +1,7 @@
+proc a(): int {
+    return 1
+}
+
+proc b(): int {
+    return 2
+}
