@@ -93,7 +93,7 @@ checker_cmp(struct checker *state, struct type *t1, struct type *t2)
 
     assert(!TYPE_IS_RAW(t1) && "t1 invalid");
     assert(!TYPE_IS_RAW(t2) && "t2 invalid");
-    return t1 == t2;
+    return type_same(t1, t2);
 }
 
 /*
@@ -1070,8 +1070,8 @@ checker_resolve_binding(struct checker *state, struct binding *bind)
     struct scratch_frame scratch;
     struct proc_arg *ptr, *prev;
     struct scope *saved, *scope;
-    struct binding *inner;
-    size_t i, j;
+    struct binding *inner, **deps;
+    size_t i, j, count;
     bool ok = true;
 
     if (bind->status == RESOLVE_DONE)
@@ -1119,6 +1119,17 @@ checker_resolve_binding(struct checker *state, struct binding *bind)
              * rebind any opaque signature types in it to this module's scope
              */
             if (bind->decl->bind && bind->decl->bind != bind) {
+                scratch_begin(&scratch);
+                count = sig_collect_unresolved(&scratch,
+                                                    bind->decl->bind->type,
+                                                    bind->scope,
+                                                    bind->decl->bind->scope);
+                deps = scratch_data(&scratch);
+                for (i = 0; i < count; i++) {
+                    checker_resolve_binding(state, deps[i]);
+                }
+                scratch_end(&scratch);
+
                 bind->type = sig_rebind_type(bind->decl->bind->type,
                                              bind->scope,
                                              bind->decl->bind->scope,

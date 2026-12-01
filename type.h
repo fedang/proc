@@ -183,6 +183,15 @@ type_bit_width(const struct type *type)
          : type_int_size() * 8;
 }
 
+static inline bool
+type_same(const struct type *t1, const struct type *t2)
+{
+    /*
+     * Types are interned!
+     */
+    return t1 == t2;
+}
+
 struct type *type_make_raw(struct expr *raw);
 
 struct type *type_get_invalid(void);

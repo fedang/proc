@@ -1,6 +1,5 @@
 #include "sig.h"
 #include "report.h"
-#include "scratch.h"
 
 bool
 sig_binding_visible(const struct scope *scope, struct binding *bind,
@@ -77,6 +76,65 @@ sig_forward_types(struct scope *scope, struct scope *sig_scope)
     return true;
 }
 
+size_t
+sig_collect_unresolved(struct scratch_frame *frame, struct type *type,
+                       struct scope *scope, struct scope *sig_scope)
+{
+    struct binding *bind, **slot;
+    size_t i, count = 0;
+
+    if (!type || !SCOPE_IS_OPAQUE(sig_scope))
+        return 0;
+
+    switch (type->tag) {
+        case TYPE_OPAQUE:
+            if (type->opaque.bind->scope != sig_scope)
+                return 0;
+
+            bind = scope_lookup_local(scope, type->opaque.bind->sym);
+            if (bind && bind->status == RESOLVE_NONE) {
+                slot = scratch_append(frame, sizeof(struct binding *));
+                *slot = bind;
+                return 1;
+            }
+            return 0;
+
+        case TYPE_PTR:
+            return sig_collect_unresolved(frame, type->pointer, scope,
+                                          sig_scope);
+
+        case TYPE_ARRAY:
+            return sig_collect_unresolved(frame, type->array.item, scope,
+                                          sig_scope);
+
+        case TYPE_SLICE:
+            return sig_collect_unresolved(frame, type->slice.item, scope,
+                                          sig_scope);
+
+        case TYPE_PROC:
+            count += sig_collect_unresolved(frame, type->proc.out, scope,
+                                            sig_scope);
+            for (i = 0; i < type->proc.args_count; i++) {
+                count += sig_collect_unresolved(frame, type->proc.args[i],
+                                                scope, sig_scope);
+            }
+            return count;
+
+        case TYPE_STRUCT:
+            if (type->strukt.decl)
+                return 0;
+            for (i = 0; i < type->strukt.fields_count; i++) {
+                count += sig_collect_unresolved(frame,
+                                                type->strukt.fields[i].type,
+                                                scope, sig_scope);
+            }
+            return count;
+
+        default:
+            return 0;
+    }
+}
+
 struct type *
 sig_rebind_type(struct type *type, struct scope *scope,
                 struct scope *sig_scope, bool seal)
@@ -85,10 +143,10 @@ sig_rebind_type(struct type *type, struct scope *scope,
     struct type *item, *arg, *out, **slot;
     struct struct_field *field_slot;
     struct scratch_frame scratch;
-    size_t i;
+    size_t i, j;
+    bool changed;
 
-    assert(SCOPE_IS_OPAQUE(sig_scope) && "impossible");
-    if (!type)
+    if (!type || !SCOPE_IS_OPAQUE(sig_scope))
         return NULL;
 
     switch (type->tag) {
@@ -97,7 +155,8 @@ sig_rebind_type(struct type *type, struct scope *scope,
                 return type;
 
             bind = scope_lookup_local(scope, type->opaque.bind->sym);
-            if (!bind || !BIND_IS_TYPE(bind) || !bind->type)
+            if (!bind || !BIND_IS_TYPE(bind) || !bind->type ||
+                type_is_invalid(bind->type))
                 return type;
 
             if (!seal)
@@ -110,25 +169,51 @@ sig_rebind_type(struct type *type, struct scope *scope,
 
         case TYPE_PTR:
             item = sig_rebind_type(type->pointer, scope, sig_scope, seal);
+            if (type_same(item, type->pointer))
+                return type;
             return type_get_ptr(type->attr, item);
 
         case TYPE_ARRAY:
             item = sig_rebind_type(type->array.item, scope, sig_scope, seal);
+            if (type_same(item, type->array.item))
+                return type;
             return type_get_array(type->attr, item, type->array.count);
 
         case TYPE_SLICE:
             item = sig_rebind_type(type->slice.item, scope, sig_scope, seal);
+            if (type_same(item, type->slice.item))
+                return type;
             return type_get_slice(type->attr, item);
 
         case TYPE_PROC:
-            scratch_begin(&scratch);
+            item = sig_rebind_type(type->proc.out, scope, sig_scope, seal);
+
+            changed = false;
+            if (!type_same(item, type->proc.out)) {
+                changed = true;
+                scratch_begin(&scratch);
+            }
+
             for (i = 0; i < type->proc.args_count; i++) {
                 arg = sig_rebind_type(type->proc.args[i], scope,
-                                         sig_scope, seal);
-                slot = scratch_append(&scratch, sizeof(struct type *));
-                *slot = arg;
+                                      sig_scope, seal);
+                if (!changed && !type_same(arg, type->proc.args[i])) {
+                    changed = true;
+                    scratch_begin(&scratch);
+                    for (j = 0; j < i; j++) {
+                        slot = scratch_append(&scratch, sizeof(struct type *));
+                        *slot = type->proc.args[j];
+                    }
+                }
+                if (changed) {
+                    slot = scratch_append(&scratch, sizeof(struct type *));
+                    *slot = arg;
+                }
             }
-            item = sig_rebind_type(type->proc.out, scope, sig_scope, seal);
+
+            if (!changed)
+                return type;
+
             out = type_get_proc(type->attr, item, scratch_data(&scratch),
                                 type->proc.args_count);
             scratch_end(&scratch);
@@ -138,14 +223,27 @@ sig_rebind_type(struct type *type, struct scope *scope,
             if (type->strukt.decl)
                 return type;
 
-            scratch_begin(&scratch);
+            changed = false;
             for (i = 0; i < type->strukt.fields_count; i++) {
                 item = sig_rebind_type(type->strukt.fields[i].type,
-                                          scope, sig_scope, seal);
-                field_slot = scratch_append(&scratch, sizeof(struct struct_field));
-                *field_slot = type->strukt.fields[i];
-                field_slot->type = item;
+                                       scope, sig_scope, seal);
+                if (!changed && !type_same(item, type->strukt.fields[i].type)) {
+                    changed = true;
+                    scratch_begin(&scratch);
+                    for (j = 0; j < i; j++) {
+                        field_slot = scratch_append(&scratch, sizeof(struct struct_field));
+                        *field_slot = type->strukt.fields[j];
+                    }
+                }
+                if (changed) {
+                    field_slot = scratch_append(&scratch, sizeof(struct struct_field));
+                    *field_slot = type->strukt.fields[i];
+                    field_slot->type = item;
+                }
             }
+
+            if (!changed)
+                return type;
 
             out = type_get_struct(type->attr, NULL, NULL,
                                   scratch_data(&scratch),
