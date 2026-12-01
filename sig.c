@@ -3,34 +3,32 @@
 #include "scratch.h"
 
 bool
-sig_binding_visible(const struct scope *curr_scope,
-                    struct scope *scope,
-                    struct binding *bind,
+sig_binding_visible(const struct scope *scope, struct binding *bind,
                     struct span span)
 {
     struct type *sig;
     struct decl *orig;
 
-    if (!BIND_IS_SEALED(bind) || scope_contained(curr_scope, scope))
+    if (!BIND_IS_SEALED(bind) || scope_contained(scope, bind->scope))
         return true;
 
-    assert(DECL_IS_MODULE(scope->decl));
-    sig = DECL_AS_MODULE(scope->decl)->sig;
+    assert(DECL_IS_MODULE(bind->scope->decl));
+    sig = DECL_AS_MODULE(bind->scope->decl)->sig;
     assert(TYPE_IS_SIG(sig));
 
     report_error(&span,
                 "Symbol '%pS' is not exposed by signature '%pS' of module '%pS'\n",
-                bind->sym, sig->sig.scope->name, scope->name);
+                bind->sym, sig->sig.scope->name, bind->scope->name);
 
     report_info(&sig->sig.scope->decl->span,
                "Module '%pS' is sealed by signature '%pS' declared here\n",
-               scope->name, sig->sig.scope->name);
+               bind->scope->name, sig->sig.scope->name);
 
     orig = bind->orig_decl ? bind->orig_decl : bind->decl;
     if (orig) {
         report_info(&orig->span,
                    "Symbol '%pS' was declared in module '%pS' here\n",
-                   bind->sym, scope->name);
+                   bind->sym, bind->scope->name);
     }
 
     return false;
@@ -89,10 +87,9 @@ sig_rebind_type(struct type *type, struct scope *scope,
     struct scratch_frame scratch;
     size_t i;
 
+    assert(SCOPE_IS_OPAQUE(sig_scope) && "impossible");
     if (!type)
         return NULL;
-
-    assert(SCOPE_IS_OPAQUE(sig_scope) && "impossible");
 
     switch (type->tag) {
         case TYPE_OPAQUE:

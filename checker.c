@@ -184,10 +184,13 @@ checker_binding_type(struct checker *state, struct binding *bind,
 }
 
 static bool
-checker_binding_visible(struct checker *state, struct scope *scope,
-                        struct binding *bind, struct span span)
+checker_binding_visible(struct checker *state, struct binding *bind,
+                        struct span span)
 {
-    return sig_binding_visible(state->curr_scope, scope, bind, span);
+    /*
+     * Check if the binding is visible from the current scope
+     */
+    return sig_binding_visible(state->curr_scope, bind, span);
 }
 
 /*
@@ -465,7 +468,7 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
                 return NULL;
             }
 
-            if (!checker_binding_visible(state, type->module.scope, bind, expr->span))
+            if (!checker_binding_visible(state, bind, expr->span))
                return NULL;
 
             type = checker_binding_type(state, bind, expr->span);
@@ -812,7 +815,7 @@ checker_eval_import(struct checker *state, struct scope *curr_scope,
             return NULL;
         }
 
-        if (!checker_binding_visible(state, scope, bind, path->span))
+        if (!checker_binding_visible(state, bind, path->span))
             return NULL;
 
         if (!checker_resolve_binding(state, bind))
@@ -882,8 +885,7 @@ checker_resolve_import(struct checker *state, struct binding *bind)
         return false;
     }
 
-    if (!checker_binding_visible(state, import->target_scope, orig_bind,
-                                 bind->decl->span)) {
+    if (!checker_binding_visible(state, orig_bind, bind->decl->span)) {
         bind->type = type_get_invalid();
         return false;
     }
@@ -2135,8 +2137,7 @@ checker_expr_access(struct checker *state, struct expr_access *expr)
             return false;
         }
 
-        if (!checker_binding_visible(state, type->module.scope, bind,
-                                     expr->expr.span)) {
+        if (!checker_binding_visible(state, bind, expr->expr.span)) {
             expr->expr.type = type_get_invalid();
             return false;
         }

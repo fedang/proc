@@ -7,9 +7,7 @@
 #include "scope.h"
 #include "span.h"
 
-bool sig_binding_visible(const struct scope *curr_scope,
-                         struct scope *scope,
-                         struct binding *bind,
+bool sig_binding_visible(const struct scope *scope, struct binding *bind,
                          struct span span);
 
 bool sig_forward_types(struct scope *scope, struct scope *sig_scope);
