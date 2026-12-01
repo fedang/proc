@@ -5,6 +5,7 @@
 #include "checker.h"
 #include "report.h"
 #include "scratch.h"
+#include "sig.h"
 
 #define TYCHK_ERROR(state, span, ...) \
     report_error(&(span), __VA_ARGS__)
@@ -186,32 +187,7 @@ static bool
 checker_binding_visible(struct checker *state, struct scope *scope,
                         struct binding *bind, struct span span)
 {
-    struct type *sig;
-    struct decl *orig;
-
-    if (!BIND_IS_SEALED(bind) || scope_contained(state->curr_scope, scope))
-        return true;
-
-    assert(DECL_IS_MODULE(scope->decl));
-    sig = DECL_AS_MODULE(scope->decl)->sig;
-    assert(TYPE_IS_SIG(sig));
-
-    TYCHK_ERROR(state, span,
-                "Symbol '%pS' is not exposed by signature '%pS' of module '%pS'\n",
-                bind->sym, sig->sig.scope->name, scope->name);
-
-    TYCHK_INFO(state, sig->sig.scope->decl->span,
-               "Module '%pS' is sealed by signature '%pS' declared here\n",
-               scope->name, sig->sig.scope->name);
-
-    orig = bind->orig_decl ? bind->orig_decl : bind->decl;
-    if (orig) {
-        TYCHK_INFO(state, orig->span,
-                   "Symbol '%pS' was declared in module '%pS' here\n",
-                   bind->sym, scope->name);
-    }
-
-    return false;
+    return sig_binding_visible(state->curr_scope, scope, bind, span);
 }
 
 /*
@@ -937,88 +913,6 @@ checker_resolve_import(struct checker *state, struct binding *bind)
     return !type_is_invalid(bind->type);
 }
 
-static struct type *
-checker_rebind_sig(struct type *type, struct scope *scope,
-                   struct scope *sig_scope, bool seal)
-{
-    struct binding *bind;
-    struct type *item, *arg, *out, **slot;
-    struct struct_field *field_slot;
-    struct scratch_frame scratch;
-    size_t i;
-
-    if (!type)
-        return NULL;
-
-    assert(SCOPE_IS_OPAQUE(sig_scope) && "impossible");
-
-    switch (type->tag) {
-        case TYPE_OPAQUE:
-            if (type->opaque.bind->scope != sig_scope)
-                return type;
-
-            bind = scope_lookup_local(scope, type->opaque.bind->sym);
-            if (!bind || !BIND_IS_TYPE(bind) || !bind->type)
-                return type;
-
-            if (!seal)
-                return bind->type;
-
-            if (!bind->seal_type) {
-                bind->seal_type = type_get_opaque(type->attr, bind);
-            }
-            return bind->seal_type;
-
-        case TYPE_PTR:
-            item = checker_rebind_sig(type->pointer, scope, sig_scope, seal);
-            return type_get_ptr(type->attr, item);
-
-        case TYPE_ARRAY:
-            item = checker_rebind_sig(type->array.item, scope, sig_scope, seal);
-            return type_get_array(type->attr, item, type->array.count);
-
-        case TYPE_SLICE:
-            item = checker_rebind_sig(type->slice.item, scope, sig_scope, seal);
-            return type_get_slice(type->attr, item);
-
-        case TYPE_PROC:
-            scratch_begin(&scratch);
-            for (i = 0; i < type->proc.args_count; i++) {
-                arg = checker_rebind_sig(type->proc.args[i], scope,
-                                         sig_scope, seal);
-                slot = scratch_append(&scratch, sizeof(struct type *));
-                *slot = arg;
-            }
-            item = checker_rebind_sig(type->proc.out, scope, sig_scope, seal);
-            out = type_get_proc(type->attr, item, scratch_data(&scratch),
-                                type->proc.args_count);
-            scratch_end(&scratch);
-            return out;
-
-        case TYPE_STRUCT:
-            if (type->strukt.decl)
-                return type;
-
-            scratch_begin(&scratch);
-            for (i = 0; i < type->strukt.fields_count; i++) {
-                item = checker_rebind_sig(type->strukt.fields[i].type,
-                                          scope, sig_scope, seal);
-                field_slot = scratch_append(&scratch, sizeof(struct struct_field));
-                *field_slot = type->strukt.fields[i];
-                field_slot->type = item;
-            }
-
-            out = type_get_struct(type->attr, NULL, NULL,
-                                  scratch_data(&scratch),
-                                  type->strukt.fields_count);
-            scratch_end(&scratch);
-            return out;
-
-        default:
-            return type;
-    }
-}
-
 static bool
 checker_seal_module(struct checker *state, struct decl_module *mod)
 {
@@ -1082,7 +976,7 @@ checker_seal_module(struct checker *state, struct decl_module *mod)
         BIND_CLEAR_FLAG(bind, BIND_SEALED);
 
         type = SCOPE_IS_OPAQUE(sig_scope)
-             ? checker_rebind_sig(sig_bind->type, scope, sig_scope, false)
+             ? sig_rebind_type(sig_bind->type, scope, sig_scope, false)
              : sig_bind->type;
 
         if (!checker_cmp(state, bind->type, type)) {
@@ -1102,7 +996,7 @@ checker_seal_module(struct checker *state, struct decl_module *mod)
         if (!SCOPE_IS_OPAQUE(sig_scope))
             continue;
 
-        seal_type = checker_rebind_sig(sig_bind->type, scope, sig_scope, true);
+        seal_type = sig_rebind_type(sig_bind->type, scope, sig_scope, true);
         if (!checker_cmp(state, bind->type, seal_type)) {
             bind->seal_type = seal_type;
         }
@@ -1114,9 +1008,8 @@ checker_seal_module(struct checker *state, struct decl_module *mod)
 static bool
 checker_resolve_module(struct checker *state, struct decl_module *mod)
 {
-    struct scope *scope, *sig_scope, *saved;
-    struct binding *bind, *sig_bind;
-    struct decl_type *d_type;
+    struct scope *scope, *saved;
+    struct binding *bind;
     bool seal, ok = true;
 
     scope = mod->type->module.scope;
@@ -1147,39 +1040,7 @@ checker_resolve_module(struct checker *state, struct decl_module *mod)
     }
 
     if (seal) {
-        sig_scope = mod->sig->sig.scope;
-
-        /*
-         * Forward complete types from the signature into the module scope
-         * if they were not explicitly redeclared
-         */
-        for (sig_bind = sig_scope->head; sig_bind != NULL; sig_bind = sig_bind->next) {
-            if (!BIND_IS_TYPE(sig_bind) || sig_bind->status != RESOLVE_DONE)
-                continue;
-
-            if (sig_bind->decl && DECL_IS_TYPE(sig_bind->decl)) {
-                d_type = DECL_AS_TYPE(sig_bind->decl);
-                if (!d_type->type)
-                    continue;
-            }
-
-            if (scope_lookup_local(scope, sig_bind->sym))
-                continue;
-
-            /*
-             * When the signature has no opaque types, forwarded types can be
-             * bound directly, otherwise delay resolution to rebind opaques
-             */
-            bind = scope_push(scope, sig_bind->sym,
-                              SCOPE_IS_OPAQUE(sig_scope) ? NULL : sig_bind->type,
-                              sig_bind->decl, sig_bind->flags);
-            if (!SCOPE_IS_OPAQUE(sig_scope))
-                bind->status = RESOLVE_DONE;
-            bind->link_sym = sig_bind->link_sym;
-            bind->orig_decl = sig_bind->orig_decl
-                            ? sig_bind->orig_decl
-                            : sig_bind->decl;
-        }
+        ok = sig_forward_types(scope, mod->sig->sig.scope);
     }
 
     for (bind = scope->head; bind != NULL; bind = bind->next) {
@@ -1256,10 +1117,10 @@ checker_resolve_binding(struct checker *state, struct binding *bind)
              * rebind any opaque signature types in it to this module's scope
              */
             if (bind->decl->bind && bind->decl->bind != bind) {
-                bind->type = checker_rebind_sig(bind->decl->bind->type,
-                                                bind->scope,
-                                                bind->decl->bind->scope,
-                                                false);
+                bind->type = sig_rebind_type(bind->decl->bind->type,
+                                             bind->scope,
+                                             bind->decl->bind->scope,
+                                             false);
                 break;
             }
 
