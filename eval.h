@@ -28,12 +28,11 @@ struct environ {
 };
 
 struct eval {
-    struct source_map *src_map;
     struct environ *env;
     unsigned fuel;
 };
 
-void eval_init(struct eval *state, struct source_map *src_map);
+void eval_init(struct eval *state);
 
 void eval_env_push(struct eval *state, struct environ *env);
 

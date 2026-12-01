@@ -26,7 +26,6 @@ struct modfile {
 
 struct modcache {
     const char *rootdir;
-    struct source_map src_map;
     struct arena arena;
     struct modfile *mods;
     size_t mods_count;

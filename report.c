@@ -21,8 +21,7 @@
 #define TERM_BGRED  (opts.color > 0 ? "\033[1;41m" : "")
 
 static void
-report_format(FILE *out, const struct source_map *map,
-              const char *fmt, va_list args)
+report_format(FILE *out, const char *fmt, va_list args)
 {
     const struct source *src;
     struct symbol *sym;
@@ -69,8 +68,8 @@ report_format(FILE *out, const struct source_map *map,
             if (fmt[1] == 'L') {
                 span = va_arg(args, struct span *);
                 if (span) {
-                    src = source_map_get(map, span->src_id);
-                    assert(map && src && "expected valid src");
+                    src = source_get(span->src_id);
+                    assert(src && "expected valid src");
 
                     fprintf(out, "%.*s",
                             (int)(span->end - span->start),
@@ -230,16 +229,14 @@ done:
 }
 
 static void
-report_message(const struct source_map *map, const struct span *span,
-               int level, const char *fmt, va_list args)
+report_message(const struct span *span, int level,
+               const char *fmt, va_list args)
 {
     const char *color, *label;
     const struct source *src;
 
-    assert(((span && map) || (!span && !map)) && "either both or neither");
-
     if (span) {
-        src = source_map_get(map, span->src_id);
+        src = source_get(span->src_id);
 
         fprintf(stderr, "%s%s:", TERM_BOLD, src->path);
 
@@ -266,49 +263,45 @@ report_message(const struct source_map *map, const struct span *span,
     }
 
     fprintf(stderr, "%s%s%s:%s ", TERM_NORM, color, label, TERM_NORM);
-    report_format(stderr, map, fmt, args);
+    report_format(stderr, fmt, args);
 
     if (span && span->line > 0)
         report_source_span(src, span, color);
 }
 
 void
-report_error(const struct source_map *map, const struct span *span,
-             const char *fmt, ...)
+report_error(const struct span *span, const char *fmt, ...)
 {
     va_list args;
     va_start(args, fmt);
-    report_message(map, span, REPORT_ERROR, fmt, args);
+    report_message(span, REPORT_ERROR, fmt, args);
     va_end(args);
 }
 
 void
-report_warning(const struct source_map *map, const struct span *span,
-               const char *fmt, ...)
+report_warning(const struct span *span, const char *fmt, ...)
 {
     va_list args;
     va_start(args, fmt);
-    report_message(map, span, REPORT_WARNING, fmt, args);
+    report_message(span, REPORT_WARNING, fmt, args);
     va_end(args);
 }
 
 void
-report_info(const struct source_map *map, const struct span *span,
-            const char *fmt, ...)
+report_info(const struct span *span, const char *fmt, ...)
 {
     va_list args;
     va_start(args, fmt);
-    report_message(map, span, REPORT_INFO, fmt, args);
+    report_message(span, REPORT_INFO, fmt, args);
     va_end(args);
 }
 
 void
-report_blunder(const struct source_map *map, const struct span *span,
-               const char *fmt, ...)
+report_blunder(const struct span *span, const char *fmt, ...)
 {
     va_list args;
     va_start(args, fmt);
-    report_message(map, span, REPORT_BLUNDER, fmt, args);
+    report_message(span, REPORT_BLUNDER, fmt, args);
     va_end(args);
     abort();
 }

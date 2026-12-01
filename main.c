@@ -6,6 +6,7 @@
 #include <stdbool.h>
 
 #include "arena.h"
+#include "source.h"
 #include "scratch.h"
 #include "modcache.h"
 #include "checker.h"
@@ -61,6 +62,7 @@ main(int argc, const char **argv)
     scratch_init();
     symbol_init();
     type_init();
+    source_init();
 
     /*
      * Load all the root modules asked by the user
@@ -81,7 +83,7 @@ main(int argc, const char **argv)
      */
     checker_init(&check, &cache);
     if (!checker_modcache(&check)) {
-        report_info(NULL, NULL, "Failed semantic analysis\n");
+        report_info(NULL, "Failed semantic analysis\n");
         return 1;
     }
 
@@ -90,7 +92,7 @@ main(int argc, const char **argv)
     }
 
     if (!open_ir_file(&ir_file, &ir_out)) {
-        report_info(NULL, NULL, "Failed to open IR output file\n");
+        report_info(NULL, "Failed to open IR output file\n");
         return 1;
     }
 
@@ -101,7 +103,7 @@ main(int argc, const char **argv)
     ok = irgen_modcache(&irgen, &cache);
     fclose(ir_out);
     if (!ok) {
-        report_info(NULL, NULL, "Failed to generate IR\n");
+        report_info(NULL, "Failed to generate IR\n");
         if (!opts.emit_ir)
             unlink(ir_file);
         return 1;
@@ -113,7 +115,7 @@ main(int argc, const char **argv)
     ok = options_run_clang(ir_file);
     unlink(ir_file);
     if (!ok) {
-        report_info(NULL, NULL, "Failed to compile IR\n");
+        report_info(NULL, "Failed to compile IR\n");
         return 1;
     }
 

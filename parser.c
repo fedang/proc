@@ -13,10 +13,9 @@
 // TODO: Improve flag tracking for recovery
 
 void
-parser_init(struct parser *state, struct source_map *src_map,
-            struct source *src,  struct token *tokens)
+parser_init(struct parser *state, struct source *src,
+            struct token *tokens)
 {
-    state->src_map = src_map;
     state->src = src;
     state->tokens = tokens;
     state->curr = 0;
@@ -80,7 +79,7 @@ parser_match(struct parser *state, enum token_tag tag)
 static void
 parser_error(struct parser *state, const char *msg)
 {
-    report_error(state->src_map, &parser_curr(state)->span, "%s\n", msg);
+    report_error(&parser_curr(state)->span, "%s\n", msg);
 
     state->error = true;
     state->perfect = false;
@@ -89,7 +88,7 @@ parser_error(struct parser *state, const char *msg)
 static void
 parser_error_prev(struct parser *state, const char *msg)
 {
-    report_error(state->src_map, &parser_prev(state)->span, "%s\n", msg);
+    report_error(&parser_prev(state)->span, "%s\n", msg);
 
     state->error = true;
     state->perfect = false;

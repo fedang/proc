@@ -7,13 +7,13 @@
 #include "scratch.h"
 
 #define TYCHK_ERROR(state, span, ...) \
-    report_error(&(state)->cache->src_map, &(span), __VA_ARGS__)
+    report_error(&(span), __VA_ARGS__)
 
 #define TYCHK_WARN(state, span, ...) \
-    report_warning(&(state)->cache->src_map, &(span), __VA_ARGS__)
+    report_warning(&(span), __VA_ARGS__)
 
 #define TYCHK_INFO(state, span, ...) \
-    report_info(&(state)->cache->src_map, &(span), __VA_ARGS__)
+    report_info(&(span), __VA_ARGS__)
 
 static void
 checker_root_push(struct checker *state, const char *name, struct type *type)
@@ -78,7 +78,7 @@ checker_init(struct checker *state, struct modcache *cache)
     TYPE_LIST(X)
 #undef X
 
-    eval_init(&state->eval, &cache->src_map);
+    eval_init(&state->eval);
 }
 
 static bool

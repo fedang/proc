@@ -7,7 +7,7 @@
 #include "span.h"
 
 #define unreachable() \
-    report_blunder(NULL, NULL, "unreachable reached at %s:%d\n", __FILE__, __LINE__)
+    report_blunder(NULL, "unreachable reached at %s:%d\n", __FILE__, __LINE__)
 
 #if defined(__GNUC__) || defined(__clang__)
 #define CHECK_FMT(...) \
@@ -19,20 +19,16 @@
 #define NORETURN
 #endif
 
-CHECK_FMT(3, 4)
-void report_error(const struct source_map *map, const struct span *span,
-                  const char *fmt, ...);
+CHECK_FMT(2, 3)
+void report_error(const struct span *span, const char *fmt, ...);
 
-CHECK_FMT(3, 4)
-void report_warning(const struct source_map *map, const struct span *span,
-                    const char *fmt, ...);
+CHECK_FMT(2, 3)
+void report_warning(const struct span *span, const char *fmt, ...);
 
-CHECK_FMT(3, 4)
-void report_info(const struct source_map *map, const struct span *span,
-                 const char *fmt, ...);
+CHECK_FMT(2, 3)
+void report_info(const struct span *span, const char *fmt, ...);
 
-CHECK_FMT(3, 4) NORETURN
-void report_blunder(const struct source_map *map, const struct span *span,
-                    const char *fmt, ...);
+CHECK_FMT(2, 3) NORETURN
+void report_blunder(const struct span *span, const char *fmt, ...);
 
 #endif

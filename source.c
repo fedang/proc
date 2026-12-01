@@ -11,6 +11,44 @@
 #include "source.h"
 #include "report.h"
 
+static struct source **src_table;
+static size_t src_count;
+static size_t src_size;
+
+static void
+source_grow(size_t size)
+{
+    struct source **table;
+    size_t i;
+
+    table = calloc(size, sizeof(struct source *));
+    assert(table && "out of memory");
+
+    for (i = 0; i < src_count; i++) {
+        table[i] = src_table[i];
+    }
+
+    free(src_table);
+    src_table = table;
+    src_size = size;
+}
+
+struct source *
+source_append(const char *path)
+{
+    struct source *src;
+
+    assert(src_table && "not initialized");
+    if (src_count >= src_size)
+        source_grow(src_size * 2);
+
+    src = arena_alloc_zero(&arena_blob, sizeof(struct source));
+    src->src_id = src_count;
+    src->path = arena_strdup(&arena_blob, path);
+    src_table[src_count++] = src;
+    return src;
+}
+
 bool
 source_load(struct source *src, const char *abs_path)
 {
@@ -48,43 +86,26 @@ source_load(struct source *src, const char *abs_path)
     return true;
 }
 
-void
-source_map_init(struct source_map *map)
+const struct source *
+source_get(unsigned src_id)
 {
-    memset(map, 0, sizeof(struct source_map));
+    assert(src_table && "not initialized");
+    if (src_id >= src_count)
+        return src_table[0];
+
+    return src_table[src_id];
+}
+
+void
+source_init(void)
+{
+    /*
+     * Allocate a sensible size for the source table
+     */
+    source_grow(512);
 
     /*
-     * Let the first source be a sentinel for invalid spans
+     * The first source is a sentinel for invalid spans
      */
-    source_map_push(map, "<unknown>");
-}
-
-struct source *
-source_map_push(struct source_map *map, const char *path)
-{
-    struct source *src, **srcs;
-    unsigned new_size;
-
-    if (map->count >= map->size) {
-        new_size = map->size ? map->size * 2 : 64;
-        srcs = realloc(map->srcs, (size_t)new_size * sizeof(struct source *));
-        assert(srcs && "out of memory");
-        map->srcs = srcs;
-        map->size = new_size;
-    }
-
-    src = arena_alloc_zero(&arena_blob, sizeof(struct source));
-    src->src_id = map->count;
-    src->path = arena_strdup(&arena_blob, path);
-    map->srcs[map->count++] = src;
-    return src;
-}
-
-const struct source *
-source_map_get(const struct source_map *map, unsigned src_id)
-{
-    if (src_id >= map->count)
-        return map->srcs[0];
-
-    return map->srcs[src_id];
+    source_append("<unknown>");
 }

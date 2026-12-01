@@ -6,7 +6,7 @@
 #define DEFAULT_FUEL    1000
 
 #define EVAL_REPORT(state, span, ...) \
-    report_error((state)->src_map, &(span), __VA_ARGS__)
+    report_error(&(span), __VA_ARGS__)
 
 #define EVAL_BURN(state) \
     do { \
@@ -16,9 +16,8 @@
     } while (false)
 
 void
-eval_init(struct eval *state, struct source_map *src_map)
+eval_init(struct eval *state)
 {
-    state->src_map = src_map;
     state->env = NULL;
     state->fuel = 0;
 }
