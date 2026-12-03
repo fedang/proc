@@ -155,12 +155,16 @@ sig_rebind_type(struct type *type, struct scope *scope,
                 return type;
 
             bind = scope_lookup_local(scope, type->opaque.bind->sym);
-            if (!bind || !BIND_IS_TYPE(bind) || !bind->type ||
-                type_is_invalid(bind->type))
+            if (!bind)
                 return type;
 
-            if (!seal)
+            if (!seal) {
+                if (!BIND_IS_TYPE(bind) || !bind->type ||
+                    type_is_invalid(bind->type))
+                    return type;
+
                 return bind->type;
+            }
 
             if (!bind->seal_type) {
                 bind->seal_type = type_get_opaque(type->attr, bind);

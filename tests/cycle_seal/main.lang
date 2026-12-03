@@ -1,0 +1,25 @@
+sig PublicA {
+    type Secret
+    proc get(): *Secret
+}
+
+module A : PublicA {
+    import B
+    type Secret = int
+    var val: int = 7
+    proc hidden(): int { return 42 }
+    proc get(): *Secret { return &val }
+}
+
+module B {
+    import A { hidden; Secret; get }
+    proc leak(): int {
+        var p: *Secret = get()
+        var s: *int = p
+        return hidden() + *s
+    }
+}
+
+proc main(): int {
+    return 0
+}

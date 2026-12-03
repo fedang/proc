@@ -1011,8 +1011,8 @@ checker_seal_module(struct checker *state, struct decl_module *mod)
 static bool
 checker_resolve_module(struct checker *state, struct decl_module *mod)
 {
-    struct scope *scope, *saved;
-    struct binding *bind;
+    struct scope *scope, *sig_scope, *saved;
+    struct binding *bind, *sig_bind;
     bool seal, ok = true;
 
     scope = mod->type->module.scope;
@@ -1043,7 +1043,23 @@ checker_resolve_module(struct checker *state, struct decl_module *mod)
     }
 
     if (seal) {
-        ok = sig_forward_types(scope, mod->sig->sig.scope);
+        sig_scope = mod->sig->sig.scope;
+        ok = sig_forward_types(scope, sig_scope);
+
+        /*
+         * Pre-seal non-exported bindings and opaque seal types before
+         * resolving imports so circular imports cannot bypass sealing
+         */
+        for (bind = scope->head; bind != NULL; bind = bind->next) {
+            sig_bind = scope_lookup_local(sig_scope, bind->sym);
+            if (!sig_bind) {
+                BIND_SET_FLAG(bind, BIND_SEALED);
+            } else if (sig_bind->status == RESOLVE_DONE && sig_bind->type &&
+                       !type_is_invalid(sig_bind->type)) {
+                bind->seal_type = sig_rebind_type(sig_bind->type, scope,
+                                                  sig_scope, true);
+            }
+        }
     }
 
     for (bind = scope->head; bind != NULL; bind = bind->next) {

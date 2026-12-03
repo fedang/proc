@@ -1,0 +1,18 @@
+=== COMPILE EXIT: 1 ===
+main.lang:15: error: Symbol 'hidden' is not exposed by signature 'PublicA' of module 'A'
+   15 |     import A { hidden; Secret; get }
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:1: info: Module 'A' is sealed by signature 'PublicA' declared here
+    1 | sig PublicA {
+      | ^~~~~~~~~~~~~~
+    2 |     type Secret
+    3 |     proc get(): *Secret
+    4 | }
+      |
+main.lang:10: info: Symbol 'hidden' was declared in module 'A' here
+   10 |     proc hidden(): int { return 42 }
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:18: error: Cannot initialize variable of type '*int' with type '*A.Secret'
+   18 |         var s: *int = p
+      |         ^~~~~~~~~~~~~~~
+info: Failed semantic analysis
