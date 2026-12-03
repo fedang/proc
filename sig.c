@@ -92,7 +92,7 @@ sig_collect_unresolved(struct scratch_frame *frame, struct type *type,
                 return 0;
 
             bind = scope_lookup_local(scope, type->opaque.bind->sym);
-            if (bind && bind->status == RESOLVE_NONE) {
+            if (bind && bind->status != RESOLVE_DONE) {
                 slot = scratch_append(frame, sizeof(struct binding *));
                 *slot = bind;
                 return 1;
@@ -147,7 +147,7 @@ sig_rebind_type(struct type *type, struct scope *scope,
     bool changed;
 
     if (!type || !SCOPE_IS_OPAQUE(sig_scope))
-        return NULL;
+        return type;
 
     switch (type->tag) {
         case TYPE_OPAQUE:

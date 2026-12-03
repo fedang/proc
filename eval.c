@@ -149,9 +149,10 @@ eval_binop_arith(struct eval *state, struct expr_binop *expr,
     uint64_t u_lhs, u_rhs;
     bool unsigned_op;
 
+    // XXX
     width = !TYPE_IS_ANY_INT(expr->expr.type)
           ? type_bit_width(expr->expr.type)
-          : type_int_size() * 8;
+          : 64;
 
     unsigned_op = TYPE_IS_UINT(expr->expr.type)
                || TYPE_IS_PTR(expr->expr.type);
@@ -328,6 +329,9 @@ eval_expr_binop(struct eval *state, struct expr_binop *expr, struct value *out)
 
         return eval_binop_compare(state, expr, lhs.integer, rhs.integer, out);
     }
+
+    if (expr->binop == BINOP_RANGE || expr->binop == BINOP_ARROW)
+        return EVAL_NOT_CONST;
 
     if (lhs.tag != VALUE_INTEGER || rhs.tag != VALUE_INTEGER)
         return EVAL_NOT_CONST;

@@ -13,7 +13,7 @@
 #define EXPR_IS_T(x, t)     (((const struct expr *)(x))->tag == (t))
 #define EXPR_AS_T(x, t)     ((struct t *)(x))
 #define EXPR_IS_INVALID(x)  EXPR_IS_T(x, EXPR_INVALID)
-#define EXPR_AS_INVALID(x)  EXPR_AS_T(x, x)
+#define EXPR_AS_INVALID(x)  EXPR_AS_T(x, expr)
 #define EXPR_IS_LITERAL(x)  EXPR_IS_T(x, EXPR_LITERAL)
 #define EXPR_AS_LITERAL(x)  EXPR_AS_T(x, expr)
 #define EXPR_IS_IDENT(x)    EXPR_IS_T(x, EXPR_IDENT)

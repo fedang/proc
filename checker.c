@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <inttypes.h>
 
 #include "checker.h"
 #include "report.h"
@@ -574,7 +575,7 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
                 type = checker_resolve_raw(state, strukt->fields[i].value);
                 if (!type || type_is_invalid(type)) {
                     scratch_end(&scratch);
-                    return type_get_invalid();
+                    return NULL;
                 }
 
                 if (!type_is_sized(type)) {
@@ -1591,7 +1592,15 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
                 COERCE_PROPAGATE(macro->macro.expr, target);
                 expr->type = macro->macro.expr->type;
             } else if (TYPE_IS_ANY_INT(expr->type)) {
-                expr->type = target ? target : type_get_int(NULL, 0);
+                type = target ? target : type_get_int(NULL, 0);
+                if (!value_fits_type(value_make_integer(macro->macro.value), type)) {
+                    TYCHK_ERROR(state, expr->span,
+                                "Constant value '%" PRId64 "' out of range for '%pT'\n",
+                                macro->macro.value, type);
+                    expr->type = type_get_invalid();
+                    return false;
+                }
+                expr->type = type;
             }
             break;
 
@@ -1794,9 +1803,11 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr)
         case BINOP_RANGE:
             if (!checker_expr_coerce(state, expr->op_lhs, type_get_int(NULL, 0))
                     || !TYPE_IS_INT(expr->op_lhs->type)) {
-                TYCHK_ERROR(state, expr->expr.span,
-                            "Range start and stop require 'int' values, but got '%pT'\n",
-                            expr->op_lhs->type);
+                if (!type_is_invalid(expr->op_lhs->type)) {
+                    TYCHK_ERROR(state, expr->expr.span,
+                                "Range start and stop require 'int' values, but got '%pT'\n",
+                                expr->op_lhs->type);
+                }
                 expr->expr.type = type_get_invalid();
                 return false;
             }
@@ -2298,7 +2309,7 @@ checker_expr_array(struct checker *state, struct expr_array *expr)
 
         if (type_is_invalid(expr->args[i]->type)) {
             expr->expr.type = type_get_invalid();
-            return true;
+            return false;
         }
 
         /*
@@ -2611,6 +2622,12 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr)
                 }
                 return false;
             }
+        } else if (!checker_expr_coerce(state, expr->args[1], NULL)) {
+            if (!type_is_invalid(expr->args[1]->type)) {
+                TYCHK_ERROR(state, expr->args[1]->span,
+                            "Cannot infer type of @cast argument\n");
+            }
+            return false;
         }
 
         if (!type_is_scalar(expr->args[1]->type) || !type_is_scalar(type)) {

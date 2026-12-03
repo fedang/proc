@@ -1,0 +1,20 @@
+=== COMPILE EXIT: 1 ===
+main.lang:9: error: Cyclic definition involving symbol 'T'
+    9 |     type T = A
+      |     ^~~~~~~~~~
+main.lang:9: info: Symbol 'T' was originally declared here
+    9 |     type T = A
+      |     ^~~~~~~~~~
+main.lang:1: error: Global variable 'g_range' does not have a constant initializer
+    1 | var g_range: range = 0..10
+      |                      ^~~~~
+main.lang:13: error: Unknown type 'NoSuchType'
+   13 |     var _ = @count_of(struct { x: NoSuchType })
+      |                                   ^~~~~~~~~~
+main.lang:15: error: Integer literal '300' out of range for 'i8'
+   15 |     _ = [1, x, 300]
+      |                ^~~
+main.lang:17: error: Constant value '300' out of range for 'i8'
+   17 |     var small: i8 = @count_of([u8, 300])
+      |                     ^~~~~~~~~~~~~~~~~~~~
+info: Failed semantic analysis

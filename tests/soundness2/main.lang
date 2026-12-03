@@ -1,0 +1,27 @@
+proc main(): int {
+    var a: [u8, 256]
+    var i: u8 = 200
+    a[i] = 42
+    if a[200] != 42 {
+        return 1
+    }
+
+    var sl: [u8] = a[0..256]
+    var j: u8 = 201
+    sl[j] = 77
+    if a[201] != 77 || sl[j] != 77 {
+        return 2
+    }
+
+    var p: *int = @cast(*int, [10, 20, 30][0..2].ptr)
+    if @cast(uint, p) == 0 {
+        return 3
+    }
+
+    var q: *int = @cast(*int, &[1, 2, 3])
+    if @cast(uint, q) == 0 {
+        return 4
+    }
+
+    return 0
+}

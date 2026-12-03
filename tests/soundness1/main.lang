@@ -1,0 +1,19 @@
+var g_range: range = 0..10
+
+sig CycSig {
+    type T
+    type A = T
+}
+
+module CycMod : CycSig {
+    type T = A
+}
+
+proc main(): int {
+    var _ = @count_of(struct { x: NoSuchType })
+    var x: i8 = 1
+    _ = [1, x, 300]
+
+    var small: i8 = @count_of([u8, 300])
+    return 0
+}
