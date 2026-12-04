@@ -3,5 +3,13 @@ proc main(): int {
     if arr[0].x != 1 { return 1 }
     if arr[1].x != 2 { return 2 }
     if @size_of(@type_of(arr[0].x)) != 1 { return 3 }
+
+    var a: uint = struct { a = 1 }.a
+    var b: u8 = struct { a = struct { b = 7; c = [1, 2] }; d = 10 }.a.b
+    var c: u16 = (&struct { a = 9 }).a
+    var d: u8 = [struct { a = 3; b = 4 }][0].a
+    var e = struct { a = 1; b = true }.b
+    if a != 1 || b != 7 || c != 9 || d != 3 || !e { return 4 }
+
     return 0
 }

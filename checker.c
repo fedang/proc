@@ -207,7 +207,8 @@ static bool checker_resolve_binding(struct checker *state, struct binding *bind)
 
 static struct type *checker_resolve_raw(struct checker *state, struct expr *expr);
 
-static bool checker_expr(struct checker *state, struct expr *expr);
+static bool checker_expr(struct checker *state, struct expr *expr,
+                         struct type *target);
 
 static bool checker_expr_coerce(struct checker *state, struct expr *expr,
                                 struct type *target);
@@ -215,7 +216,8 @@ static bool checker_expr_coerce(struct checker *state, struct expr *expr,
 static bool checker_expr_typed(struct checker *state, struct expr *expr,
                                struct type *target);
 
-static bool checker_expr_macro(struct checker *state, struct expr_macro *expr);
+static bool checker_expr_macro(struct checker *state, struct expr_macro *expr,
+                               struct type *target);
 
 static bool
 checker_eval_const(struct checker *state, struct expr *expr, int64_t *out)
@@ -657,7 +659,7 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
              * We deliberatly allow untyped integers here as they are safe
              * to evaluate in the constant folder
              */
-            if (!checker_expr(state, array->args[1]))
+            if (!checker_expr(state, array->args[1], NULL))
                 return NULL;
 
             if (type_is_invalid(array->args[1]->type))
@@ -1482,6 +1484,12 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
     if (target && type_is_invalid(target))
         target = NULL;
 
+    if (target && type_is_untyped(target))
+        return false;
+
+    if (!type_is_untyped(expr->type))
+        return !target || checker_cmp(state, expr->type, target);
+
     /*
      * Reject impossible coercion to non-integer type
      */
@@ -1813,7 +1821,7 @@ static bool
 checker_expr_typed(struct checker *state, struct expr *expr,
                    struct type *target)
 {
-    if (!checker_expr(state, expr)) {
+    if (!checker_expr(state, expr, target)) {
         expr->type = type_get_invalid();
         return false;
     }
@@ -1821,6 +1829,7 @@ checker_expr_typed(struct checker *state, struct expr *expr,
     if (type_is_invalid(expr->type))
         return true;
 
+    // TODO: Maybe add an assert for !type_is_untyped
     return checker_expr_coerce(state, expr, target);
 }
 
@@ -1901,8 +1910,11 @@ checker_expr_ident(struct checker *state, struct expr_ident *expr)
 }
 
 static bool
-checker_expr_binop(struct checker *state, struct expr_binop *expr)
+checker_expr_binop(struct checker *state, struct expr_binop *expr,
+                   struct type *target)
 {
+    struct type *lhs_target, *rhs_target;
+
     if (expr->binop == BINOP_ARROW) {
         TYCHK_ERROR(state, expr->expr.span,
                     "Operator '->' can only be used in procedure types\n");
@@ -1943,8 +1955,26 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr)
         return true;
     }
 
-    if (!checker_expr(state, expr->op_lhs) ||
-        !checker_expr(state, expr->op_rhs))
+    lhs_target = NULL;
+    if (expr->binop == BINOP_RANGE) {
+        lhs_target = type_get_int(NULL, 0);
+    } else if (expr->binop == BINOP_BOOL_OR || expr->binop == BINOP_BOOL_AND) {
+        lhs_target = type_get_bool(NULL);
+    } else if (expr->binop >= BINOP_OR && expr->binop <= BINOP_MOD &&
+               target && type_is_integer(target)) {
+        lhs_target = target;
+    }
+
+    if (!checker_expr(state, expr->op_lhs, lhs_target))
+        return false;
+
+    rhs_target = lhs_target;
+    if (!rhs_target && !type_is_invalid(expr->op_lhs->type) &&
+        !type_is_untyped(expr->op_lhs->type)) {
+        rhs_target = expr->op_lhs->type;
+    }
+
+    if (!checker_expr(state, expr->op_rhs, rhs_target))
         return false;
 
     if (type_is_invalid(expr->op_lhs->type) ||
@@ -1956,17 +1986,17 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr)
     /*
      * Try to coerce the operands into each other
      */
-    if (!checker_expr_coerce(state, expr->op_rhs, expr->op_lhs->type)) {
-        if (!checker_expr_coerce(state, expr->op_lhs, expr->op_rhs->type)) {
-            if (!type_is_invalid(expr->op_lhs->type) &&
-                !type_is_invalid(expr->op_rhs->type)) {
-                TYCHK_ERROR(state, expr->expr.span,
-                            "Cannot apply binary operator to '%pT' and '%pT'\n",
-                            expr->op_lhs->type, expr->op_rhs->type);
-            }
-            expr->expr.type = type_get_invalid();
-            return false;
+    if (!checker_cmp(state, expr->op_lhs->type, expr->op_rhs->type) &&
+        !checker_expr_coerce(state, expr->op_rhs, expr->op_lhs->type) &&
+        !checker_expr_coerce(state, expr->op_lhs, expr->op_rhs->type)) {
+        if (!type_is_invalid(expr->op_lhs->type) &&
+            !type_is_invalid(expr->op_rhs->type)) {
+            TYCHK_ERROR(state, expr->expr.span,
+                        "Cannot apply binary operator to '%pT' and '%pT'\n",
+                        expr->op_lhs->type, expr->op_rhs->type);
         }
+        expr->expr.type = type_get_invalid();
+        return false;
     }
 
     /*
@@ -2088,9 +2118,39 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr)
 }
 
 static bool
-checker_expr_unop(struct checker *state, struct expr_unop *expr)
+checker_expr_unop(struct checker *state, struct expr_unop *expr,
+                  struct type *target)
 {
-    if (!checker_expr(state, expr->op))
+    struct type *op_target;
+
+    op_target = NULL;
+    if (target) {
+        switch (expr->unop) {
+            case UNOP_ADDROF:
+                if (TYPE_IS_PTR(target))
+                    op_target = target->pointer;
+                break;
+
+            case UNOP_DEREF:
+                op_target = type_get_ptr(NULL, target);
+                break;
+
+            case UNOP_NEG:
+                if (type_is_integer(target))
+                    op_target = target;
+                break;
+
+            case UNOP_NOT:
+                if (TYPE_IS_BOOL(target) || type_is_integer(target))
+                    op_target = target;
+                break;
+
+            default:
+                break;
+        }
+    }
+
+    if (!checker_expr(state, expr->op, op_target))
         return false;
 
     if (expr->unop == UNOP_ADDROF) {
@@ -2236,7 +2296,8 @@ checker_expr_call(struct checker *state, struct expr_call *expr)
 static bool
 checker_expr_index(struct checker *state, struct expr_index *expr)
 {
-    if (!checker_expr(state, expr->op) || !checker_expr(state, expr->index))
+    if (!checker_expr(state, expr->op, NULL) ||
+        !checker_expr(state, expr->index, NULL))
         return false;
 
     if (type_is_invalid(expr->op->type) ||
@@ -2331,7 +2392,7 @@ checker_expr_access(struct checker *state, struct expr_access *expr)
     struct binding *bind;
     size_t i;
 
-    if (!checker_expr(state, expr->op))
+    if (!checker_expr(state, expr->op, NULL))
         return false;
 
     type = expr->op->type;
@@ -2395,6 +2456,14 @@ checker_expr_access(struct checker *state, struct expr_access *expr)
         }
 
         if (expr->field == symbol_len) {
+            /*
+             * While .ptr propagates the inner type, .len must coerce it explicitly
+             */
+            if (type_is_untyped(expr->op->type) &&
+                    !checker_expr_coerce(state, expr->op, NULL)) {
+                expr->expr.type = type_get_invalid();
+                return false;
+            }
             expr->expr.type = type_get_int(NULL, 0);
             expr->index = 1;
             return true;
@@ -2439,6 +2508,11 @@ checker_expr_access(struct checker *state, struct expr_access *expr)
         if (type->strukt.fields[i].name == expr->field) {
             expr->expr.type = type->strukt.fields[i].type;
             expr->index = type->strukt.fields[i].index;
+
+            if (!checker_expr_coerce(state, expr->op, NULL)) {
+                expr->expr.type = type_get_invalid();
+                return false;
+            }
             return true;
         }
     }
@@ -2450,10 +2524,14 @@ checker_expr_access(struct checker *state, struct expr_access *expr)
 }
 
 static bool
-checker_expr_array(struct checker *state, struct expr_array *expr)
+checker_expr_array(struct checker *state, struct expr_array *expr,
+                   struct type *target)
 {
-    struct type *type;
+    struct type *type, *item_target;
     size_t i, j;
+
+    if (target && (type_is_invalid(target) || type_is_untyped(target)))
+        target = NULL;
 
     // XXX: Allow [] in the future?
     if (expr->args_count == 0) {
@@ -2463,7 +2541,13 @@ checker_expr_array(struct checker *state, struct expr_array *expr)
         return false;
     }
 
-    if (!checker_expr(state, expr->args[0])) {
+    item_target = NULL;
+    if (target && TYPE_IS_ARRAY(target) &&
+        target->array.count == expr->args_count) {
+        item_target = target->array.item;
+    }
+
+    if (!checker_expr(state, expr->args[0], item_target)) {
         expr->expr.type = type_get_invalid();
         return false;
     }
@@ -2483,7 +2567,8 @@ checker_expr_array(struct checker *state, struct expr_array *expr)
     }
 
     for (i = 1; i < expr->args_count; i++) {
-        if (!checker_expr(state, expr->args[i])) {
+        target = item_target ? item_target : type;
+        if (!checker_expr(state, expr->args[i], target)) {
             expr->expr.type = type_get_invalid();
             return false;
         }
@@ -2532,9 +2617,10 @@ checker_expr_array(struct checker *state, struct expr_array *expr)
 }
 
 static bool
-checker_expr_struct(struct checker *state, struct expr_struct *expr)
+checker_expr_struct(struct checker *state, struct expr_struct *expr,
+                    struct type *target)
 {
-    struct type *type;
+    struct type *type, *field_target;
     struct scratch_frame scratch;
     struct struct_field *field, *slot;
     size_t i, j;
@@ -2544,6 +2630,25 @@ checker_expr_struct(struct checker *state, struct expr_struct *expr)
      * Anonymous struct literals
      */
     if (!expr->op) {
+        if (target && TYPE_IS_STRUCT(target) && !target->strukt.decl &&
+            target->strukt.fields_count == expr->fields_count) {
+            for (i = 0; i < expr->fields_count; i++) {
+                field_target = NULL;
+                for (j = 0; j < target->strukt.fields_count; j++) {
+                    if (target->strukt.fields[j].name == expr->fields[i].field->sym) {
+                        field_target = target->strukt.fields[j].type;
+                        break;
+                    }
+                }
+                if (!field_target) {
+                    target = NULL;
+                    break;
+                }
+            }
+        } else {
+            target = NULL;
+        }
+
         for (i = 0; i < expr->fields_count; i++) {
             if (expr->fields[i].colon && expr->fields[i].value) {
                 TYCHK_ERROR(state, expr->expr.span,
@@ -2569,10 +2674,20 @@ checker_expr_struct(struct checker *state, struct expr_struct *expr)
                 expr->fields[i].value = &expr->fields[i].field->expr;
             }
 
+            field_target = NULL;
+            if (target) {
+                for (j = 0; j < target->strukt.fields_count; j++) {
+                    if (target->strukt.fields[j].name == expr->fields[i].field->sym) {
+                        field_target = target->strukt.fields[j].type;
+                        break;
+                    }
+                }
+            }
+
             /*
              * Leave untyped literals here and coerce the whole struct later on
              */
-            if (!checker_expr(state, expr->fields[i].value)) {
+            if (!checker_expr(state, expr->fields[i].value, field_target)) {
                 expr->fields[i].value->type = type_get_invalid();
                 ok = false;
             } else if (!TYPE_IS_ANY_INT(expr->fields[i].value->type) &&
@@ -2694,9 +2809,10 @@ checker_expr_struct(struct checker *state, struct expr_struct *expr)
 }
 
 static bool
-checker_expr_macro(struct checker *state, struct expr_macro *expr)
+checker_expr_macro(struct checker *state, struct expr_macro *expr,
+                   struct type *target)
 {
-    struct type *arg, *target, *type;
+    struct type *arg, *op_target, *type;
     int64_t count;
 
     if (expr->macro.tag != MACRO_INVALID)
@@ -2780,7 +2896,7 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr)
             return false;
         }
 
-        if (!checker_expr(state, expr->args[1]))
+        if (!checker_expr(state, expr->args[1], NULL))
             return false;
 
         type = checker_resolve_raw(state, expr->args[0]);
@@ -2797,14 +2913,14 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr)
              * For concrete integers and pointers try to coerce them
              * to prevent errors on the overflow of large literals
              */
-            target = NULL;
+            op_target = NULL;
             if (TYPE_IS_INT(type) || TYPE_IS_UINT(type)) {
-                target = type_get_uint(NULL, 64);
+                op_target = type_get_uint(NULL, 64);
             } else if (TYPE_IS_PTR(type)) {
-                target = type_get_uint(NULL, type_ptr_size() * 8);
+                op_target = type_get_uint(NULL, type_ptr_bits());
             }
 
-            if (!checker_expr_coerce(state, expr->args[1], target)) {
+            if (!checker_expr_coerce(state, expr->args[1], op_target)) {
                 if (!type_is_invalid(expr->args[1]->type)) {
                     TYCHK_ERROR(state, expr->args[1]->span,
                                 "Cannot coerce argument of @cast to '%pT'\n",
@@ -2839,7 +2955,7 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr)
             return false;
         }
 
-        if (!checker_expr(state, expr->args[0]))
+        if (!checker_expr(state, expr->args[0], NULL))
             return false;
 
         arg = expr->args[0]->type;
@@ -2905,10 +3021,14 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr)
             return false;
         }
 
-        if (!checker_expr(state, expr->args[0]))
+        op_target = target && TYPE_IS_ARRAY(target)
+                  ? target->array.item
+                  : NULL;
+
+        if (!checker_expr(state, expr->args[0], op_target))
             return false;
 
-        if (!checker_expr(state, expr->args[1]))
+        if (!checker_expr(state, expr->args[1], NULL))
             return false;
 
         if (type_is_invalid(expr->args[1]->type)) {
@@ -3005,27 +3125,20 @@ checker_expr_if(struct checker *state, struct expr_if *expr)
 {
     bool ok = true;
 
-    if (!checker_expr_typed(state, expr->cond, NULL)) {
+    if (!checker_expr_typed(state, expr->cond, type_get_bool(NULL))) {
         if (!type_is_invalid(expr->cond->type)) {
-            TYCHK_ERROR(state, expr->cond->span,
-                        "Cannot infer type of condition expression\n");
-            expr->cond->type = type_get_invalid();
+            TYCHK_ERROR(state, expr->expr.span,
+                        "Condition must be 'bool', but got '%pT'\n",
+                        expr->cond->type);
         }
         ok = false;
     }
 
-    if (!checker_cmp(state, expr->cond->type, type_get_bool(NULL))) {
-        TYCHK_ERROR(state, expr->expr.span,
-                    "Condition must be 'bool', but got '%pT'\n",
-                    expr->cond->type);
+    if (!checker_expr(state, expr->b_true, NULL)) {
         ok = false;
     }
 
-    if (!checker_expr(state, expr->b_true)) {
-        ok = false;
-    }
-
-    if (expr->b_false && !checker_expr(state, expr->b_false)) {
+    if (expr->b_false && !checker_expr(state, expr->b_false, NULL)) {
         ok = false;
     }
 
@@ -3070,24 +3183,18 @@ checker_expr_while(struct checker *state, struct expr_while *expr)
 {
     bool ok = true;
 
-    if (!checker_expr_typed(state, expr->cond, NULL)) {
+    if (!checker_expr_typed(state, expr->cond, type_get_bool(NULL))) {
         if (!type_is_invalid(expr->cond->type)) {
-            TYCHK_ERROR(state, expr->cond->span,
-                        "Cannot infer type of condition expression\n");
+            TYCHK_ERROR(state, expr->expr.span,
+                        "Condition must be 'bool', but got '%pT'\n",
+                        expr->cond->type);
             expr->cond->type = type_get_invalid();
         }
         ok = false;
     }
 
-    if (!checker_cmp(state, expr->cond->type, type_get_bool(NULL))) {
-        TYCHK_ERROR(state, expr->expr.span,
-                    "Condition must be 'bool', but got '%pT'\n",
-                    expr->cond->type);
-        ok = false;
-    }
-
     state->loop_depth++;
-    if (!checker_expr(state, expr->body)) {
+    if (!checker_expr(state, expr->body, NULL)) {
         ok = false;
     }
     state->loop_depth--;
@@ -3127,8 +3234,12 @@ checker_expr_continue(struct checker *state, struct expr *expr)
 }
 
 static bool
-checker_expr(struct checker *state, struct expr *expr)
+checker_expr(struct checker *state, struct expr *expr,
+             struct type *target)
 {
+    if (target && type_is_invalid(target))
+        target = NULL;
+
     switch (expr->tag) {
         case EXPR_LITERAL:
             return checker_expr_literal(state, expr);
@@ -3137,10 +3248,10 @@ checker_expr(struct checker *state, struct expr *expr)
             return checker_expr_ident(state, EXPR_AS_IDENT(expr));
 
         case EXPR_BINOP:
-            return checker_expr_binop(state, EXPR_AS_BINOP(expr));
+            return checker_expr_binop(state, EXPR_AS_BINOP(expr), target);
 
         case EXPR_UNOP:
-            return checker_expr_unop(state, EXPR_AS_UNOP(expr));
+            return checker_expr_unop(state, EXPR_AS_UNOP(expr), target);
 
         case EXPR_CALL:
             return checker_expr_call(state, EXPR_AS_CALL(expr));
@@ -3152,13 +3263,13 @@ checker_expr(struct checker *state, struct expr *expr)
             return checker_expr_access(state, EXPR_AS_ACCESS(expr));
 
         case EXPR_ARRAY:
-            return checker_expr_array(state, EXPR_AS_ARRAY(expr));
+            return checker_expr_array(state, EXPR_AS_ARRAY(expr), target);
 
         case EXPR_STRUCT:
-            return checker_expr_struct(state, EXPR_AS_STRUCT(expr));
+            return checker_expr_struct(state, EXPR_AS_STRUCT(expr), target);
 
         case EXPR_MACRO:
-            return checker_expr_macro(state, EXPR_AS_MACRO(expr));
+            return checker_expr_macro(state, EXPR_AS_MACRO(expr), target);
 
         case EXPR_BLOCK:
             return checker_expr_block(state, EXPR_AS_BLOCK(expr));
@@ -3911,7 +4022,7 @@ checker_validate_decl(struct checker *state, struct decl *decl)
 
     state->loop_depth = 0;
     state->ret_type = proc->out;
-    ok = checker_expr(state, proc->body);
+    ok = checker_expr(state, proc->body, NULL);
     state->ret_type = NULL;
     checker_local_clear(state);
 
