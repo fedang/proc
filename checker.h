@@ -26,6 +26,9 @@ struct checker {
     size_t locals_count;
     size_t locals_size;
     size_t next_slot;
+    struct binding **links;
+    size_t links_count;
+    size_t links_size;
 };
 
 void checker_init(struct checker *state, struct modcache *cache);

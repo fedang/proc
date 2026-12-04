@@ -44,9 +44,6 @@ struct irgen {
     unsigned loop_exit;
     struct irval *slots;
     size_t slots_size;
-    struct symbol **externs;
-    size_t externs_count;
-    size_t externs_size;
     struct value_string *strings;
     size_t strings_count;
     size_t strings_size;

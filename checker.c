@@ -70,6 +70,9 @@ checker_init(struct checker *state, struct modcache *cache)
     state->locals_count = 0;
     state->locals_size = 0;
     state->next_slot = 0;
+    state->links = NULL;
+    state->links_count = 0;
+    state->links_size = 0;
 
     root = scope_make(NULL, NULL, NULL, NULL);
     state->root_scope = root;
@@ -81,6 +84,104 @@ checker_init(struct checker *state, struct modcache *cache)
 #undef X
 
     eval_init(&state->eval);
+}
+
+static void
+checker_links_grow(struct checker *state, size_t size)
+{
+    struct binding **table;
+    size_t i, idx;
+
+    table = calloc(size, sizeof(struct binding *));
+    assert(table && "out of memory");
+
+    for (i = 0; i < state->links_size; i++) {
+        if (!state->links[i])
+            continue;
+
+        idx = state->links[i]->link_sym->hash & (size - 1);
+        while (table[idx])
+            idx = (idx + 1) & (size - 1);
+        table[idx] = state->links[i];
+    }
+
+    free(state->links);
+    state->links = table;
+    state->links_size = size;
+}
+
+static bool
+checker_register_link(struct checker *state, struct binding *bind)
+{
+    struct binding *prev;
+    struct symbol *sym;
+    size_t idx;
+
+    /*
+     * Only external and exported symbols share a flat linker namespace
+     * and can collide across modules.
+     */
+    if (!BIND_IS_LINKED(bind) || bind->sym == symbol_underscore ||
+        (!BIND_IS_EXTERN(bind) && !BIND_IS_EXPORT(bind)) ||
+        !bind->type || type_is_invalid(bind->type)) {
+        return true;
+    }
+
+    if (state->links_count * 2 >= state->links_size) {
+        checker_links_grow(state, state->links_size ? state->links_size * 2 : 128);
+    }
+
+    sym = bind->link_sym;
+    idx = sym->hash & (state->links_size - 1);
+    while (state->links[idx]) {
+        prev = state->links[idx];
+        if (prev->link_sym == sym) {
+            /*
+             * Same-scope redefinitions are already reported by register_binding
+    		 */
+            if (prev->scope == bind->scope && prev->sym == bind->sym)
+                return true;
+
+            /*
+    		 * Resolve collisions between extern (declare) and export (define):
+    		 *   export + export -> error, duplicate definition
+    		 *   extern + extern -> check type, suppress the new declare
+    		 *   export + extern -> check type, suppress the new declare
+    		 *   extern + export -> check type, suppress prev and promote export
+    		 */
+			if (!BIND_IS_EXTERN(prev) && !BIND_IS_EXTERN(bind)) {
+                TYCHK_ERROR(state, bind->decl->span,
+                            "Duplicate definition of exported symbol '%pS'\n",
+                            sym);
+                TYCHK_INFO(state, prev->decl->span,
+                           "Previous definition of '%pS' was here\n", sym);
+                return false;
+            }
+
+            if (prev->decl->tag != bind->decl->tag ||
+                !type_same(bind->type, prev->type)) {
+                TYCHK_ERROR(state, bind->decl->span,
+    				        "Conflicting declaration for external symbol '%pS': got '%pT', expected '%pT'\n",
+                            sym, bind->type, prev->type);
+                TYCHK_INFO(state, prev->decl->span,
+                           "Previous declaration of '%pS' was here\n", sym);
+                return false;
+            }
+
+            if (BIND_IS_EXTERN(bind)) {
+                BIND_CLEAR_FLAG(bind, BIND_EMIT);
+            } else {
+                BIND_CLEAR_FLAG(prev, BIND_EMIT);
+                state->links[idx] = bind;
+            }
+		    return true;
+        }
+        idx = (idx + 1) & (state->links_size - 1);
+    }
+
+    state->links[idx] = bind;
+    state->links_count++;
+    return true;
 }
 
 static bool
@@ -911,7 +1012,7 @@ checker_resolve_import(struct checker *state, struct binding *bind)
                     ? orig_bind->orig_decl
                     : orig_bind->decl;
     bind->flags = orig_bind->flags;
-    BIND_CLEAR_FLAG(bind, BIND_SEALED);
+    BIND_CLEAR_FLAG(bind, BIND_SEALED | BIND_EMIT);
 
     return !type_is_invalid(bind->type);
 }
@@ -1258,6 +1359,9 @@ checker_resolve_binding(struct checker *state, struct binding *bind)
                 bind->type = type_get_proc(proc->decl.attr, proc->out,
                                            scratch_data(&scratch), proc->args_count);
                 scratch_end(&scratch);
+
+                if (!checker_register_link(state, bind))
+                    ok = false;
             } else {
                 bind->type = type_get_invalid();
             }
@@ -1307,6 +1411,8 @@ checker_resolve_binding(struct checker *state, struct binding *bind)
             }
 
             bind->type = var->type;
+            if (ok && !checker_register_link(state, bind))
+                ok = false;
             break;
 
         default:
@@ -3342,14 +3448,17 @@ checker_register_decl(struct checker *state, struct decl *decl)
                  * Procs inside a signature should not be linked
                  */
                 bind = scope_push(state->curr_scope, proc->sym, NULL, decl, 0);
+            } else if (!proc->body) {
+                // XXX: do this with attrs/#extern
+                bind = scope_push(state->curr_scope, proc->sym, NULL, decl,
+                                  BIND_LINKED | BIND_EMIT | BIND_EXTERN);
+            } else if (!strcmp(proc->sym->str, "main")) {
+                // XXX: do this with attrs/#export
+                bind = scope_push(state->curr_scope, proc->sym, NULL, decl,
+                                  BIND_LINKED | BIND_EMIT | BIND_EXPORT);
             } else {
                 bind = scope_push(state->curr_scope, proc->sym, NULL, decl,
-                                  BIND_LINKED);
-
-                // XXX: do this with attrs/extern
-                if (!proc->body || !strcmp(proc->sym->str, "main")) {
-                    bind->link_sym = proc->sym;
-                }
+                                  BIND_LINKED | BIND_EMIT);
             }
 
             decl->bind = bind;
@@ -3368,7 +3477,8 @@ checker_register_decl(struct checker *state, struct decl *decl)
             }
 
             bind = scope_push(state->curr_scope, strukt->sym,
-                              strukt->type, decl, BIND_TYPE | BIND_LINKED);
+                              strukt->type, decl,
+                              BIND_TYPE | BIND_LINKED | BIND_EMIT);
             decl->bind = bind;
             return ok;
 
@@ -3484,7 +3594,7 @@ checker_register_decl(struct checker *state, struct decl *decl)
                 bind = scope_push(state->curr_scope, var->sym, NULL, decl, 0);
             } else {
                 bind = scope_push(state->curr_scope, var->sym, NULL, decl,
-                                  BIND_LINKED);
+                                  BIND_LINKED | BIND_EMIT);
             }
 
             decl->bind = bind;

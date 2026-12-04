@@ -1,0 +1,15 @@
+module A {
+    proc ext_fn(x: i32): i32
+}
+
+module B {
+    proc ext_fn(x: *u8): i64
+}
+
+module C {
+    proc main(): i32
+}
+
+proc main(): int {
+    return 0
+}

@@ -33,26 +33,6 @@ irgen_fresh_label(struct irgen *state)
     return ++state->labels;
 }
 
-static bool
-irgen_alloc_extern(struct irgen *state, struct symbol *sym)
-{
-    size_t i;
-
-    for (i = 0; i < state->externs_count; i++) {
-        if (state->externs[i] == sym)
-            return false;
-    }
-
-    if (state->externs_count >= state->externs_size) {
-        state->externs_size = state->externs_size ? state->externs_size * 2 : 64;
-        state->externs = realloc(state->externs,
-                                 state->externs_size * sizeof(struct symbol *));
-        assert(state->externs && "out of memory");
-    }
-    state->externs[state->externs_count++] = sym;
-    return true;
-}
-
 static void
 irgen_alloc_slot(struct irgen *state, unsigned slot, struct irval val)
 {
@@ -1430,15 +1410,15 @@ irgen_decl_proc(struct irgen *state, struct decl_proc *decl)
     struct irval slot;
     unsigned reg, i, k;
 
+    if (!BIND_IS_EMIT(decl->decl.bind))
+        return;
+
     link_sym = irgen_link_sym(state, &decl->decl);
 
     /*
      * External declaration
      */
-    if (!decl->body) {
-        if (!irgen_alloc_extern(state, link_sym))
-            return;
-
+    if (BIND_IS_EXTERN(decl->decl.bind)) {
         IR_EMITF(state, "\ndeclare ");
         irgen_type_ret(state, decl->out);
         IR_EMITF(state, " @\"%s\"(", link_sym->str);
@@ -1522,6 +1502,9 @@ irgen_decl_struct(struct irgen *state, struct decl_struct *decl)
     struct symbol *link_sym;
     size_t i;
 
+    if (!BIND_IS_EMIT(decl->decl.bind))
+        return;
+
     link_sym = irgen_link_sym(state, &decl->decl);
     IR_EMITF(state, "\n%%\"%s\" = type { ", link_sym->str);
 
@@ -1541,7 +1524,17 @@ irgen_decl_var(struct irgen *state, struct decl_var *decl)
     struct symbol *link_sym;
     struct irval val;
 
+    if (!BIND_IS_EMIT(decl->decl.bind))
+        return;
+
     link_sym = irgen_link_sym(state, &decl->decl);
+    if (BIND_IS_EXTERN(decl->decl.bind)) {
+        IR_EMITF(state, "\n@\"%s\" = external global ", link_sym->str);
+        irgen_type(state, decl->type);
+        IR_EMITC(state, '\n');
+        return;
+    }
+
     IR_EMITF(state, "\n@\"%s\" = global ", link_sym->str);
     irgen_type(state, decl->type);
 

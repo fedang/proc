@@ -1,8 +1,8 @@
 === COMPILE EXIT: 1 ===
-<TMP_IR>:8:12: error: invalid redefinition of function 'main'
-    8 | define i64 @"main"() {
-      |            ^
-1 error generated.
-error: Failed to run clang, exited with status 1
-info: Full command was: clang -O1 -Wno-override-module -o <BUILD>/bad_ir/out.elf <TMP_IR> -target x86_64-pc-linux-gnu
-info: Failed to compile IR
+main.lang:6: error: Duplicate definition of exported symbol 'main'
+    6 | proc main(): int { return 0 }
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:3: info: Previous definition of 'main' was here
+    3 |     proc main(): int { return 1 }
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+info: Failed semantic analysis

@@ -1,4 +1,35 @@
 === COMPILE EXIT: 1 ===
+mod2.lang:14: error: Duplicate definition of exported symbol 'main'
+   14 | proc main(argc: int, argv: **u8): int {
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   15 |     Ping.ping(5)
+   16 |     return 0
+   17 | }
+      |
+mod1.lang:7: info: Previous definition of 'main' was here
+    7 | proc main(argc: int, argv: **u8): int {
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    8 |     var m = Lib.Math
+      | ...
+   10 |     return 0
+   11 | }
+      |
+mod3.lang:18: error: Duplicate definition of exported symbol 'main'
+   18 | proc main(argc: int, argv: **u8): int {
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   19 |     var global_v: Vector
+      | ...
+   26 |     return 0
+   27 | }
+      |
+mod1.lang:7: info: Previous definition of 'main' was here
+    7 | proc main(argc: int, argv: **u8): int {
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    8 |     var m = Lib.Math
+      | ...
+   10 |     return 0
+   11 | }
+      |
 mod1.lang:8: error: Variable 'm' has unsized type '<module>', consider using a pointer instead
     8 |     var m = Lib.Math
       |     ^~~~~~~~~~~~~~~~

@@ -1,0 +1,17 @@
+=== COMPILE EXIT: 1 ===
+main.lang:6: error: Conflicting declaration for external symbol 'ext_fn': got 'proc(*u8) -> i64', expected 'proc(i32) -> i32'
+    6 |     proc ext_fn(x: *u8): i64
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:2: info: Previous declaration of 'ext_fn' was here
+    2 |     proc ext_fn(x: i32): i32
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:13: error: Conflicting declaration for external symbol 'main': got 'proc() -> int', expected 'proc() -> i32'
+   13 | proc main(): int {
+      | ^~~~~~~~~~~~~~~~~~~
+   14 |     return 0
+   15 | }
+      |
+main.lang:10: info: Previous declaration of 'main' was here
+   10 |     proc main(): i32
+      |     ^~~~~~~~~~~~~~~~
+info: Failed semantic analysis

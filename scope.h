@@ -9,8 +9,11 @@
 
 #define BIND_TYPE   (1 << 0)
 #define BIND_MACRO  (1 << 1)
-#define BIND_LINKED (1 << 2)
-#define BIND_SEALED (1 << 3)
+#define BIND_SEALED (1 << 2)
+#define BIND_LINKED (1 << 3)
+#define BIND_EXTERN (1 << 4)
+#define BIND_EXPORT (1 << 5)
+#define BIND_EMIT   (1 << 6)
 
 #define BIND_CHECK_FLAG(b, f)   (((b)->flags & (f)) == (f))
 #define BIND_CLEAR_FLAG(b, f)   ((b)->flags &= ~(f))
@@ -18,8 +21,11 @@
 
 #define BIND_IS_TYPE(b)     BIND_CHECK_FLAG(b, BIND_TYPE)
 #define BIND_IS_MACRO(b)    BIND_CHECK_FLAG(b, BIND_MACRO)
-#define BIND_IS_LINKED(b)   BIND_CHECK_FLAG(b, BIND_LINKED)
 #define BIND_IS_SEALED(b)   BIND_CHECK_FLAG(b, BIND_SEALED)
+#define BIND_IS_LINKED(b)   BIND_CHECK_FLAG(b, BIND_LINKED)
+#define BIND_IS_EXTERN(b)   BIND_CHECK_FLAG(b, BIND_EXTERN)
+#define BIND_IS_EXPORT(b)   BIND_CHECK_FLAG(b, BIND_EXPORT)
+#define BIND_IS_EMIT(b)     BIND_CHECK_FLAG(b, BIND_EMIT)
 
 #define SCOPE_FILE   (1 << 0)
 #define SCOPE_OPAQUE (1 << 1)

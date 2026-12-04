@@ -1,0 +1,13 @@
+module Before {
+    proc main(): int
+    proc puts(s: *u8): i32
+}
+
+proc main(): int {
+    return 0
+}
+
+module After {
+    proc main(): int
+    proc puts(s: *u8): i32
+}

@@ -39,8 +39,11 @@ scope_push(struct scope *scope, struct symbol *sym,
     bind->type = type;
     bind->flags = flags;
 
-    if (BIND_IS_LINKED(bind))
-        bind->link_sym = symbol_mangle(scope->prefix, sym);
+    if (BIND_IS_LINKED(bind)) {
+        bind->link_sym = (BIND_IS_EXTERN(bind) || BIND_IS_EXPORT(bind))
+                       ? sym
+                       : symbol_mangle(scope->prefix, sym);
+    }
 
     return bind;
 }
