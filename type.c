@@ -564,8 +564,8 @@ type_struct_layout(const struct type *type, size_t index, size_t *out)
     pad = (align - (offset % align)) % align;
     if (pad > (size_t)INT64_MAX - offset)
         return false;
-    offset += pad;
 
+    offset += pad;
     if (out)
         *out = offset;
     return true;
@@ -687,6 +687,91 @@ type_alignof(const struct type *type)
         default:
             unreachable();
     }
+}
+
+size_t
+type_offsetof(const struct type *type, unsigned index)
+{
+    size_t offset;
+    bool ok;
+
+    switch (type->tag) {
+        case TYPE_SLICE:
+            assert(index < 2);
+            return index == 0
+                 ? 0
+                 : ROUND_UP(type_ptr_size(), type_int_size());
+
+        case TYPE_RANGE:
+            assert(index < 2);
+            return index == 0
+                 ? 0
+                 : type_int_size();
+
+        case TYPE_STRUCT:
+            assert(index < type->strukt.fields_count);
+            ok = type_struct_layout(type, index, &offset);
+            assert(ok && "type offset overflow");
+            return offset;
+
+        default:
+            unreachable();
+    }
+}
+
+bool
+type_field_lookup(const struct type *type, struct symbol *name,
+                  struct type **out_type, unsigned *out_index)
+{
+    struct type *field_type;
+    unsigned index;
+    size_t i;
+
+    switch (type->tag) {
+        case TYPE_SLICE:
+            if (name == symbol_ptr) {
+                field_type = type_get_ptr(NULL, type->slice.item);
+                index = 0;
+            } else if (name == symbol_len) {
+                field_type = type_get_int(NULL, 0);
+                index = 1;
+            } else {
+                return false;
+            }
+            break;
+
+        case TYPE_RANGE:
+            if (name == symbol_start) {
+                field_type = type_get_int(NULL, 0);
+                index = 0;
+            } else if (name == symbol_end) {
+                field_type = type_get_int(NULL, 0);
+                index = 1;
+            } else {
+                return false;
+            }
+            break;
+
+        case TYPE_STRUCT:
+            for (i = 0; i < type->strukt.fields_count; i++) {
+                if (type->strukt.fields[i].name == name) {
+                    field_type = type->strukt.fields[i].type;
+                    index = type->strukt.fields[i].index;
+                    goto found;
+                }
+            }
+            return false;
+
+        default:
+            return false;
+    }
+
+found:
+    if (out_type)
+        *out_type = field_type;
+    if (out_index)
+        *out_index = index;
+    return true;
 }
 
 static void
