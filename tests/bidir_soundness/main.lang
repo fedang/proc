@@ -5,6 +5,20 @@ struct CyclicLit {
     b: int
 }
 
+proc get_cyc(): *CyclicAccess
+
+struct CyclicAccess {
+    a: @type_of(get_cyc().b)
+    b: int
+}
+
+proc get_valid(): *ValidPtrAccess
+
+struct ValidPtrAccess {
+    a: int
+    b: @type_of(get_valid().a)
+}
+
 proc bad_ret(): NoSuchType {
     return @zero()
 }

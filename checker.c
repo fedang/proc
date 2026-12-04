@@ -376,8 +376,10 @@ checker_resolve_array(struct checker *state, struct span span,
     }
 
     if (count < 0) {
-        // NOTE: This reports the whole array instead of the count expression,
-        //       but for now it should be fine...
+        /*
+         * Note that this reports the whole array instead of the count
+         * expression, but for now it should be fine
+         */
         TYCHK_ERROR(state, span,
                     "Array size cannot be negative\n");
         return NULL;
@@ -391,6 +393,45 @@ checker_resolve_array(struct checker *state, struct span span,
     }
 
     return type_get_array(NULL, item, count);
+}
+
+static bool
+checker_resolve_field(struct checker *state, struct span span,
+                      struct type *type, struct symbol *name,
+                      struct struct_field **out)
+{
+    struct binding *bind;
+    size_t i;
+
+    *out = NULL;
+    if (type->strukt.decl) {
+        bind = type->strukt.decl->decl.bind;
+        if (bind && bind->status == RESOLVE_NONE &&
+            !checker_resolve_binding(state, bind)) {
+            return false;
+        }
+        if (bind && type_is_invalid(bind->type))
+            return true;
+    }
+
+    for (i = 0; i < type->strukt.fields_count; i++) {
+        if (type->strukt.fields[i].name == name) {
+            // XXX: does not support some cases, like forward field access
+            if (TYPE_IS_RAW(type->strukt.fields[i].type)) {
+                TYCHK_ERROR(state, span,
+                            "Cyclic definition involving field '%pS' of struct '%pT'\n",
+                            name, type);
+                return false;
+            }
+            *out = &type->strukt.fields[i];
+            return true;
+        }
+    }
+
+    TYCHK_ERROR(state, span,
+                "Struct '%pT' has no field named '%pS'\n",
+                type, name);
+    return false;
 }
 
 static struct type *
@@ -551,33 +592,10 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
                 return type;
 
             if (TYPE_IS_STRUCT(type)) {
-                if (type->strukt.decl) {
-                    bind = type->strukt.decl->decl.bind;
-                    if (bind && bind->status == RESOLVE_NONE &&
-                        !checker_resolve_binding(state, bind)) {
-                        return NULL;
-                    }
-                    if (bind && type_is_invalid(bind->type))
-                        return type_get_invalid();
-                }
+                if (!checker_resolve_field(state, expr->span, type, access->field, &slot))
+                    return NULL;
 
-                for (i = 0; i < type->strukt.fields_count; i++) {
-                    if (type->strukt.fields[i].name == access->field) {
-                        // XXX
-                        if (TYPE_IS_RAW(type->strukt.fields[i].type)) {
-                            TYCHK_ERROR(state, expr->span,
-                                        "Cyclic definition involving field '%pS' of struct '%pT'\n",
-                                        access->field, type);
-                            return NULL;
-                        }
-                        return type->strukt.fields[i].type;
-                    }
-                }
-
-                TYCHK_ERROR(state, expr->span,
-                            "Struct '%pT' has no field named '%pS'\n",
-                            type, access->field);
-                return NULL;
+                return slot ? slot->type : type_get_invalid();
             }
 
             if (TYPE_IS_SLICE(type)) {
@@ -2411,7 +2429,7 @@ checker_expr_access(struct checker *state, struct expr_access *expr)
 {
     struct type *type;
     struct binding *bind;
-    size_t i;
+    struct struct_field *field;
 
     if (!checker_expr(state, expr->op, NULL))
         return false;
@@ -2528,31 +2546,36 @@ checker_expr_access(struct checker *state, struct expr_access *expr)
         return false;
     }
 
-    for (i = 0; i < type->strukt.fields_count; i++) {
-        if (type->strukt.fields[i].name == expr->field) {
-            if (!checker_expr_coerce(state, expr->op, NULL)) {
-                if (!type_is_invalid(expr->op->type)) {
-                    TYCHK_ERROR(state, expr->op->span,
-                                "Cannot infer type of field access operand\n");
-                }
-                expr->expr.type = type_get_invalid();
-                return false;
-            }
-
-            type = expr->op->type;
-            while (TYPE_IS_PTR(type))
-                type = type->pointer;
-
-            expr->expr.type = type->strukt.fields[i].type;
-            expr->index = type->strukt.fields[i].index;
-            return true;
-        }
+    if (!checker_resolve_field(state, expr->expr.span, type,
+                               expr->field, &field)) {
+        expr->expr.type = type_get_invalid();
+        return false;
     }
 
-    TYCHK_ERROR(state, expr->expr.span,
-                "Struct has no field named '%pS'\n",
-                expr->field);
-    return false;
+    if (!field) {
+        expr->expr.type = type_get_invalid();
+        return true;
+    }
+
+    if (!checker_expr_coerce(state, expr->op, NULL)) {
+        if (!type_is_invalid(expr->op->type)) {
+            TYCHK_ERROR(state, expr->op->span,
+                        "Cannot infer type of field access operand\n");
+        }
+        expr->expr.type = type_get_invalid();
+        return false;
+    }
+
+    /*
+     * Refresh the type since coercion could have changed it
+     */
+    type = expr->op->type;
+    while (TYPE_IS_PTR(type))
+        type = type->pointer;
+
+    expr->index = field->index;
+    expr->expr.type = type->strukt.fields[field->index].type;
+    return true;
 }
 
 static bool
@@ -2778,6 +2801,11 @@ checker_expr_struct(struct checker *state, struct expr_struct *expr,
         TYCHK_ERROR(state, expr->op->span,
                     "Expected struct type for literal, but got '%pT'\n",
                     type);
+        expr->expr.type = type_get_invalid();
+        return false;
+    }
+
+    if (!checker_resolve_layout(state, type)) {
         expr->expr.type = type_get_invalid();
         return false;
     }

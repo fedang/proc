@@ -1,0 +1,30 @@
+=== COMPILE EXIT: 1 ===
+main.lang:3: error: Struct 'CyclicLit' has infinitely recursive layout
+    3 | struct CyclicLit {
+      | ^~~~~~~~~~~~~~~~~~~
+    4 |     a: [u8, @size_of(@type_of(CyclicLit { b = 1 }))]
+    5 |     b: int
+    6 | }
+      |
+main.lang:11: error: Cyclic definition involving field 'b' of struct 'CyclicAccess'
+   11 |     a: @type_of(get_cyc().b)
+      |                 ^~~~~~~~~~~
+main.lang:22: error: Unknown type 'NoSuchType'
+   22 | proc bad_ret(): NoSuchType {
+      |                 ^~~~~~~~~~
+main.lang:28: error: Integer literal '256' out of range for 'u8'
+   28 |     var y = u + 256
+      |                 ^~~
+main.lang:30: error: Integer literal '256' out of range for 'u8'
+   30 |     a = [256]
+      |          ^~~
+main.lang:31: error: Array type is too large
+   31 |     var s: [Big] = @slice(&[@zero(), @zero()])
+      |                            ^~~~~~~~~~~~~~~~~~
+main.lang:32: error: Array type is too large
+   32 |     var x: Big = [@zero(), @zero()][0]
+      |                  ^~~~~~~~~~~~~~~~~~
+main.lang:33: error: Array type is too large
+   33 |     var f: Big = @fill(@zero(), 2)[0]
+      |                  ^~~~~~~~~~~~~~~~~
+info: Failed semantic analysis
