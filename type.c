@@ -532,53 +532,112 @@ type_int_size(void)
     return opts.target->word_size;
 }
 
-size_t
-type_sizeof(const struct type *type)
+static bool
+type_struct_layout(const struct type *type, size_t index, size_t *out)
 {
-    size_t i, size, align;
+    size_t i, offset, align, pad, fsize;
+
+    assert(TYPE_IS_STRUCT(type));
+    assert(index <= type->strukt.fields_count);
+
+    for (i = 0, offset = 0; i < type->strukt.fields_count; i++) {
+        align = type_alignof(type->strukt.fields[i].type);
+        pad = (align - (offset % align)) % align;
+        if (pad > (size_t)INT64_MAX - offset)
+            return false;
+
+        offset += pad;
+        if (i == index) {
+            if (out)
+                *out = offset;
+            return true;
+        }
+
+        if (!type_try_sizeof(type->strukt.fields[i].type, &fsize))
+            return false;
+        if (fsize > (size_t)INT64_MAX - offset)
+            return false;
+        offset += fsize;
+    }
+
+    align = type_alignof(type);
+    pad = (align - (offset % align)) % align;
+    if (pad > (size_t)INT64_MAX - offset)
+        return false;
+    offset += pad;
+
+    if (out)
+        *out = offset;
+    return true;
+}
+
+bool
+type_try_sizeof(const struct type *type, size_t *out)
+{
+    size_t size, align;
 
     switch (type->tag) {
         case TYPE_INVALID:
             /* fall through */
 
         case TYPE_VOID:
-            return 0;
+            size = 0;
+            break;
 
         case TYPE_BOOL:
-            return 1;
+            size = 1;
+            break;
 
         case TYPE_INT:
         case TYPE_UINT:
-            return type_bit_width(type) / 8;
+            size = type_bit_width(type) / 8;
+            break;
 
         case TYPE_PTR:
-            return type_ptr_size();
+            size = type_ptr_size();
+            break;
 
         case TYPE_ARRAY:
-            size = type_sizeof(type->array.item);
-            assert(type->array.count == 0 || size <= (size_t)INT64_MAX / type->array.count);
-            return type->array.count * size;
+            if (!type_try_sizeof(type->array.item, &size))
+                return false;
+
+            if (type->array.count > 0 &&
+                size > (size_t)INT64_MAX / type->array.count)
+                return false;
+
+            size *= type->array.count;
+            break;
 
         case TYPE_SLICE:
             align = type_int_size();
-            return ROUND_UP(type_ptr_size(), align) + type_int_size();
+            size = ROUND_UP(type_ptr_size(), align) + type_int_size();
+            break;
 
         case TYPE_RANGE:
-            return 2 * type_int_size();
+            size = 2 * type_int_size();
+            break;
 
         case TYPE_STRUCT:
-            for (i = 0, size = 0; i < type->strukt.fields_count; i++) {
-                align = type_alignof(type->strukt.fields[i].type);
-                size = ROUND_UP(size, align);
-                size += type_sizeof(type->strukt.fields[i].type);
-            }
-
-            align = type_alignof(type);
-            return ROUND_UP(size, align);
+            return type_struct_layout(type, type->strukt.fields_count, out);
 
         default:
             unreachable();
     }
+
+    if (out)
+        *out = size;
+    return true;
+}
+
+size_t
+type_sizeof(const struct type *type)
+{
+    size_t size;
+    bool ok;
+
+    ok = type_try_sizeof(type, &size);
+    assert(ok && "type size overflow");
+    return size;
 }
 
 size_t

@@ -129,6 +129,8 @@ type_int_bits(void)
     return type_int_size() * 8;
 }
 
+bool type_try_sizeof(const struct type *type, size_t *out);
+
 size_t type_sizeof(const struct type *type);
 
 size_t type_alignof(const struct type *type);
