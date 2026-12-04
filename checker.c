@@ -259,10 +259,15 @@ checker_binding_type(struct checker *state, struct binding *bind,
                      struct span span)
 {
     /*
-     * Ensure this binding is not cyclic
+     * Struct bindings already have their nominal type handle allocated
+     * during registration. Resolving their fields should be deferred
+     * until layout or field access actually requires them so pointer
+     * indirections do not depend on declaration order
      */
-    if (!checker_resolve_binding_span(state, bind, &span))
-        return NULL;
+    if (!bind->decl || !DECL_IS_STRUCT(bind->decl)) {
+        if (!checker_resolve_binding_span(state, bind, &span))
+            return NULL;
+    }
 
     /*
      * If this binding was sealed by a signature and we are outside its

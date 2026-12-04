@@ -10,6 +10,12 @@ struct A { b: *B }
 struct K { b: Z }
 struct Z { a: *K }
 
+struct A2 { b: *B2 }
+struct B2 { a: A2 }
+
+struct A3 { b: *B3 }
+struct B3 { x: struct { a: A3 } }
+
 struct OK {
     y: [*OK, 4]
 }

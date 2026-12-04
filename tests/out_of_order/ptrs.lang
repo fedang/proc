@@ -6,4 +6,4 @@ struct K { b: Z }
 struct A { p: *B }
 struct B { a: [int, @size_of(A)] }
 
-proc main() { }
+proc main(): int { return 0 }
