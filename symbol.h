@@ -31,6 +31,7 @@
     X(sizeof, size_of) \
     X(alignof, align_of) \
     X(countof, count_of) \
+    X(offsetof, offset_of) \
     X(typeof, type_of) \
     X(cast, cast) \
     X(slice, slice) \

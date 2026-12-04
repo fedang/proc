@@ -2823,11 +2823,54 @@ checker_expr_struct(struct checker *state, struct expr_struct *expr,
     return ok;
 }
 
+static struct type *
+checker_offset_path(struct checker *state, struct type *type,
+                    struct expr *path, size_t *out_offset)
+{
+    struct expr_access *access;
+    struct symbol *field;
+    struct type *field_type;
+    unsigned index;
+
+    if (EXPR_IS_IDENT(path)) {
+        field = EXPR_AS_IDENT(path)->sym;
+    } else if (EXPR_IS_ACCESS(path)) {
+        access = EXPR_AS_ACCESS(path);
+        type = checker_offset_path(state, type, access->op, out_offset);
+        if (!type)
+            return NULL;
+
+        field = access->field;
+    } else {
+        TYCHK_ERROR(state, path->span,
+                    "Expected a field name in @offset_of\n");
+        return NULL;
+    }
+
+    if (!TYPE_IS_STRUCT(type) && !TYPE_IS_SLICE(type) && !TYPE_IS_RANGE(type)) {
+        TYCHK_ERROR(state, path->span,
+                    "Cannot take field offset of non-struct type '%pT'\n",
+                    type);
+        return NULL;
+    }
+
+    if (!checker_resolve_layout(state, type))
+        return NULL;
+
+    if (!checker_resolve_field(state, path->span, type, field, &field_type, &index)
+            || !field_type)
+        return NULL;
+
+    *out_offset += type_offsetof(type, index);
+    return field_type;
+}
+
 static bool
 checker_expr_macro(struct checker *state, struct expr_macro *expr,
                    struct type *target)
 {
     struct type *arg, *op_target, *type;
+    size_t offset;
     int64_t count;
 
     if (expr->macro.tag != MACRO_INVALID)
@@ -2900,6 +2943,32 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
 
         expr->macro.tag = MACRO_COUNTOF;
         expr->macro.value = type->array.count;
+        expr->expr.type = type_get_any_int();
+        return true;
+    }
+
+    if (expr->name == symbol_offsetof) {
+        if (expr->body || expr->args_count != 2) {
+            TYCHK_ERROR(state, expr->expr.span,
+                        "Expected 2 arguments: @offset_of(type, field)\n");
+            return false;
+        }
+
+        type = checker_resolve_raw(state, expr->args[0]);
+        if (!type)
+            return false;
+
+        if (type_is_invalid(type)) {
+            expr->expr.type = type_get_invalid();
+            return true;
+        }
+
+        offset = 0;
+        if (!checker_offset_path(state, type, expr->args[1], &offset))
+            return false;
+
+        expr->macro.tag = MACRO_OFFSETOF;
+        expr->macro.value = (int64_t)offset;
         expr->expr.type = type_get_any_int();
         return true;
     }
