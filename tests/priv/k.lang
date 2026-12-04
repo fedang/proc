@@ -6,5 +6,5 @@ proc main() {
     s.foo()
     s.bar()
 
-    var x: MyType
+    var x: MyType = @zero()
 }

@@ -29,8 +29,8 @@ proc zsp(a: zst, b: void): zst {
 }
 
 proc zero_test() : @type_of(1) {
-    var zero: zst
-    var v: void
+    var zero: zst = @zero()
+    var v: void = @zero()
 
     while true {
         puts("Once")
@@ -51,7 +51,7 @@ proc zero_test() : @type_of(1) {
         puts("cast false")
     }
 
-    var arr: [void, 12]
+    var arr: [void, 12] = @zero()
 
     if @size_of(zst) != @size_of(empty) || @size_of(void) != @size_of(empty) {
         puts("very very weird")
@@ -85,7 +85,7 @@ proc main(argc: int, argv: **u8): int {
 
 
     //var arr: int[@size_of(int) * 4 / 2]
-    var arr: [int, @size_of(int) * 4 / 2]
+    var arr: [int, @size_of(int) * 4 / 2] = @zero()
 
     print32(@cast(int, @size_of(@type_of(arr))))
 
@@ -114,11 +114,11 @@ proc main(argc: int, argv: **u8): int {
     (1
     +1)
 
-    var y : [int, 4]
+    var y : [int, 4] = @undef()
     y[0] = 99
     print32(y[0])
 
-    var s: int
+    var s: int = @zero()
     var i = 0
     while i < 5 {
         var s = "Hello World"
@@ -165,7 +165,7 @@ proc test_print() {
 }
 
 proc structural(): void {
-    var s : ABC_s
+    var s : ABC_s = @zero()
     s.a = 10
     print32(s.a)
 }
@@ -265,10 +265,10 @@ proc untyped() {
     var arr: [u32, 3] = [1, 2, 3]
     var arr2 = [1, 2, 3]
     var mixed = [1, u, 3]
-    var t: @type_of([1, 2, 3])
+    var t: @type_of([1, 2, 3]) = @zero()
     print32(@size_of(int) * 2)
 
-    var x: [int, @size_of(@type_of(1))]
+    var x: [int, @size_of(@type_of(1))] = @zero()
 }
 
 proc ptrs() {

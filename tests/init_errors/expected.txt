@@ -14,34 +14,37 @@ main.lang:4: error: Cannot initialize variable of type '[int, 4]' with type '[<i
 main.lang:5: error: Global variable 'g_nonempty_void' does not have a constant initializer
     5 | var g_nonempty_void: void = { _ = 1 }
       |                             ^~~~~~~~~
-main.lang:8: error: Cannot infer type of variable 'l_zero'
-    8 |     var l_zero = @zero()
+main.lang:8: error: Variable 'l_uninit' requires an initializer
+    8 |     var l_uninit: int
+      |     ^~~~~~~~~~~~~~~~~
+main.lang:9: error: Cannot infer type of variable 'l_zero'
+    9 |     var l_zero = @zero()
       |                  ^~~~~~~
-main.lang:9: error: Cannot infer type of variable 'l_undef'
-    9 |     var l_undef = @undef()
+main.lang:10: error: Cannot infer type of variable 'l_undef'
+   10 |     var l_undef = @undef()
       |                   ^~~~~~~~
-main.lang:10: error: Cannot infer type of variable 'l_fill_infer'
-   10 |     var l_fill_infer = @fill(1)
+main.lang:11: error: Cannot infer type of variable 'l_fill_infer'
+   11 |     var l_fill_infer = @fill(1)
       |                        ^~~~~~~~
-main.lang:11: error: Expected array target type for @fill, but got 'int'
-   11 |     var l_fill_int: int = @fill(1)
+main.lang:12: error: Expected array target type for @fill, but got 'int'
+   12 |     var l_fill_int: int = @fill(1)
       |                           ^~~~~~~~
-main.lang:12: error: Cannot fill array element of type 'u8' with type 'bool'
-   12 |     var l_fill_elem: [u8, 2] = @fill(true)
+main.lang:13: error: Cannot fill array element of type 'u8' with type 'bool'
+   13 |     var l_fill_elem: [u8, 2] = @fill(true)
       |                                      ^~~~
-main.lang:13: error: Array size cannot be negative
-   13 |     var l_fill_neg = @fill(1, -1)
+main.lang:14: error: Array size cannot be negative
+   14 |     var l_fill_neg = @fill(1, -1)
       |                      ^~~~~~~~~~~~
-main.lang:14: error: Expected a sized type, but got 'proc() -> int'
-   14 |     var l_zero_unsized = @zero(@type_of(main))
+main.lang:15: error: Expected a sized type, but got 'proc() -> int'
+   15 |     var l_zero_unsized = @zero(@type_of(main))
       |                          ^~~~~~~~~~~~~~~~~~~~~
-main.lang:15: error: Cannot infer type of variable 'l_anon_struct'
-   15 |     var l_anon_struct = struct { a = @zero() }
+main.lang:16: error: Cannot infer type of variable 'l_anon_struct'
+   16 |     var l_anon_struct = struct { a = @zero() }
       |                         ^~~~~~~~~~~~~~~~~~~~~~
-main.lang:16: error: Cannot infer type of field access operand
-   16 |     var l_sib_zero: uint = struct { a = 1; c = @zero() }.a
+main.lang:17: error: Cannot infer type of field access operand
+   17 |     var l_sib_zero: uint = struct { a = 1; c = @zero() }.a
       |                            ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-main.lang:17: error: Equality operator requires scalar type, but got '<any>'
-   17 |     var l_zero_eq = @zero() == @zero()
+main.lang:18: error: Equality operator requires scalar type, but got '<any>'
+   18 |     var l_zero_eq = @zero() == @zero()
       |                     ^~~~~~~~~~~~~~~~~~
 info: Failed semantic analysis

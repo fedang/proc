@@ -25,7 +25,7 @@ proc err_bool_arithmetic() {
 }
 
 proc err_bool_as_size() {
-    var a: [int, true]
+    var a: [int, true] = @zero()
 }
 
 proc err_bool_as_ident() {

@@ -12,7 +12,7 @@ struct Outer {
 }
 
 proc main(): i32 {
-    var o: Outer
+    var o: Outer = @zero()
 
     // Struct.field, Mod.Struct.field, chained Outer.hdr.payload
     if @size_of(Net.Header.version) != 1 || @size_of(Net.Header.flags) != 2 {

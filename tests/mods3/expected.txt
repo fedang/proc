@@ -17,7 +17,7 @@ mod1.lang:7: info: Previous definition of 'main' was here
 mod3.lang:18: error: Duplicate definition of exported symbol 'main'
    18 | proc main(argc: int, argv: **u8): int {
       | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-   19 |     var global_v: Vector
+   19 |     var global_v: Vector = @zero()
       | ...
    26 |     return 0
    27 | }

@@ -2479,6 +2479,10 @@ checker_expr_access(struct checker *state, struct expr_access *expr)
              * While 'ptr' propagates the inner type, 'len' must coerce it explicitly
              */
             if (!checker_expr_coerce(state, expr->op, NULL)) {
+                if (!type_is_invalid(expr->op->type)) {
+                    TYCHK_ERROR(state, expr->op->span,
+                                "Cannot infer type of slice operand\n");
+                }
                 expr->expr.type = type_get_invalid();
                 return false;
             }
@@ -3059,10 +3063,10 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
 
     if (expr->name == symbol_fill) {
         if (expr->body || expr->args_count < 1 || expr->args_count > 2) {
-             TYCHK_ERROR(state, expr->expr.span,
+            TYCHK_ERROR(state, expr->expr.span,
                         "Expected 1 or 2 arguments: @fill(value) or @fill(value, count)\n");
-             return false;
-         }
+            return false;
+        }
 
         if (expr->args_count == 1) {
             if (!target) {
@@ -3538,6 +3542,12 @@ checker_decl_var(struct checker *state, struct decl_var *decl)
     if (decl->type) {
         if (!checker_resolve_type(state, &decl->type)) {
             ok = false;
+        } else if (!type_is_invalid(decl->type) && !type_is_sized(decl->type)) {
+            TYCHK_ERROR(state, decl->decl.span,
+                        "Variable '%pS' has unsized type '%pT', consider using a pointer instead\n",
+                        decl->sym, decl->type);
+            ok = false;
+            decl->type = type_get_invalid();
         }
     }
 
@@ -3559,7 +3569,8 @@ checker_decl_var(struct checker *state, struct decl_var *decl)
             }
         } else {
             if (!checker_expr_typed(state, decl->value, decl->type)) {
-                if (!type_is_invalid(decl->value->type)) {
+                if (!type_is_invalid(decl->type) &&
+                    !type_is_invalid(decl->value->type)) {
                     TYCHK_ERROR(state, decl->decl.span,
                                 "Cannot initialize variable of type '%pT' with type '%pT'\n",
                                 decl->type, decl->value->type);
@@ -3569,15 +3580,18 @@ checker_decl_var(struct checker *state, struct decl_var *decl)
                 ok = false;
             }
         }
-    }
-
-    if (!decl->type) {
+    } else {
         TYCHK_ERROR(state, decl->decl.span,
-                    "Cannot infer type for variable '%pS', explicit annotation needed\n",
+                    "Variable '%pS' requires an initializer\n",
                     decl->sym);
         ok = false;
-        decl->type = type_get_invalid();
-    } else if (!type_is_invalid(decl->type) && !type_is_sized(decl->type)) {
+
+        if (!decl->type) {
+            decl->type = type_get_invalid();
+        }
+    }
+
+    if (!type_is_invalid(decl->type) && !type_is_sized(decl->type)) {
         TYCHK_ERROR(state, decl->decl.span,
                     "Variable '%pS' has unsized type '%pT', consider using a pointer instead\n",
                     decl->sym, decl->type);

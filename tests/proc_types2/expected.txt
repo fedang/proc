@@ -1,18 +1,18 @@
 === COMPILE EXIT: 1 ===
 main.lang:6: error: Variable 'a' has unsized type 'proc(i32) -> i32', consider using a pointer instead
-    6 |     var a: proc(i32) -> i32
-      |     ^~~~~~~~~~~~~~~~~~~~~~~
+    6 |     var a: proc(i32) -> i32 = @zero()
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 main.lang:7: error: Procedure parameter has unsized type 'proc(i32) -> i32', consider using a pointer instead
-    7 |     var b: *proc(proc(i32) -> i32) -> void
+    7 |     var b: *proc(proc(i32) -> i32) -> void = @zero()
       |                  ^~~~~~~~~~~~~~~~
 main.lang:8: error: Procedure type has unsized return type 'proc(i32) -> i32'
-    8 |     var c: *proc(i32) -> proc(i32) -> i32
+    8 |     var c: *proc(i32) -> proc(i32) -> i32 = @zero()
       |                          ^~~~~~~~~~~~~~~~
 main.lang:9: error: Invalid type expression
-    9 |     var d: *proc(i32)
+    9 |     var d: *proc(i32) = @zero()
       |             ^~~~~~~~~
 main.lang:10: error: Invalid type expression
-   10 |     var e: *foo(i32)
+   10 |     var e: *foo(i32) = @zero()
       |             ^~~~~~~~
 main.lang:11: error: Operator '->' can only be used in procedure types
    11 |     var f = 1 -> 2

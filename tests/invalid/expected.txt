@@ -70,16 +70,16 @@ invalid.lang:55: error: Cannot apply binary operator to '<integer>' and '<module
    55 |     1 + XYZ
       |     ^~~~~~~
 invalid.lang:57: error: Variable 'sus' has unsized type '<module>', consider using a pointer instead
-   57 |     var sus: XYZ
-      |     ^~~~~~~~~~~~
+   57 |     var sus: XYZ = @zero()
+      |     ^~~~~~~~~~~~~~~~~~~~~~
 invalid.lang:58: error: Cannot make a pointer type from '<module>'
-   58 |     var sus2: *XYZ
+   58 |     var sus2: *XYZ = @zero()
       |               ^~~~
 invalid.lang:75: error: Field 'a' initialized more than once
    75 |         a = 2 // double field! structurally wrong for anon structs
       |         ^
 invalid.lang:85: error: Field 'a' of anonymous struct type has no type
-   85 |     var p: struct { a }
+   85 |     var p: struct { a } = @zero()
       |                     ^
 invalid.lang:86: error: Undefined variable 'a'
    86 |     var q = struct { a }

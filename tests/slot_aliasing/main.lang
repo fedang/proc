@@ -1,7 +1,7 @@
 proc check_siblings(flag: bool): i64 {
     var out: i64 = 0
     if flag {
-        var buf: [u8, 64]
+        var buf: [u8, 64] = @undef()
         var i: int = 0
         while i < 64 {
             buf[i] = @cast(u8, i + 1)

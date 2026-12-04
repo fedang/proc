@@ -8,7 +8,7 @@ struct _ { x: i32 }
 type _ = i32
 
 proc main() {
-    var x: _
+    var x: _ = @zero()
     var y = _
     var p = &_
     _ += 1

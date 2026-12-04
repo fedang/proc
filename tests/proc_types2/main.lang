@@ -3,10 +3,10 @@ proc foo(x: i32): i32 {
 }
 
 proc main() {
-    var a: proc(i32) -> i32
-    var b: *proc(proc(i32) -> i32) -> void
-    var c: *proc(i32) -> proc(i32) -> i32
-    var d: *proc(i32)
-    var e: *foo(i32)
+    var a: proc(i32) -> i32 = @zero()
+    var b: *proc(proc(i32) -> i32) -> void = @zero()
+    var c: *proc(i32) -> proc(i32) -> i32 = @zero()
+    var d: *proc(i32) = @zero()
+    var e: *foo(i32) = @zero()
     var f = 1 -> 2
 }

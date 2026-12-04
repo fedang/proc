@@ -15,7 +15,7 @@ module Z {
 }
 
 proc main() {
-    var x : *A.B.C.K
-    var y : *Z.B.C.K
+    var x : *A.B.C.K = @zero()
+    var y : *Z.B.C.K = @zero()
     x = y
 }

@@ -1,5 +1,5 @@
 proc main(): int {
-    var a: [u8, 256]
+    var a: [u8, 256] = @undef()
     var i: u8 = 200
     a[i] = 42
     if a[200] != 42 {

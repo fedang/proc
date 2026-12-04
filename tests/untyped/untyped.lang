@@ -3,7 +3,7 @@ proc cast_to_non_integer() {
     var b2: bool = @cast(bool, 0)
     var b3: bool = @cast(bool, @size_of(int))
 
-    var v: void
+    var v: void = @zero()
     var p1: *u8 = @cast(*u8, 1)
     var p2: *void = @cast(*void, &v)
 }
@@ -134,6 +134,6 @@ proc mixed_array() {
 }
 
 proc main() {
-    var x: @type_of(&(struct { a = 5 }.a))
+    var x: @type_of(&(struct { a = 5 }.a)) = @zero()
     x + 1
 }

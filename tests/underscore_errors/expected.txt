@@ -12,7 +12,7 @@ main.lang:8: error: Identifier '_' cannot be used as a declaration name
     8 | type _ = i32
       | ^~~~~~~~~~~~
 main.lang:11: error: Identifier '_' cannot be used as a type
-   11 |     var x: _
+   11 |     var x: _ = @zero()
       |            ^
 main.lang:12: error: Identifier '_' cannot be used as a value
    12 |     var y = _

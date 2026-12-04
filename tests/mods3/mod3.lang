@@ -4,7 +4,7 @@ module Physics {
     struct Vector { x: int; y: int }
 
     proc make_vec(): Vector {
-        var v: Vector
+        var v: Vector = @undef()
         v.x = 1
         v.y = 2
         return v
@@ -16,10 +16,10 @@ module Physics {
 }
 
 proc main(argc: int, argv: **u8): int {
-    var global_v: Vector
-    var phys_v: Physics.Vector
+    var global_v: Vector = @zero()
+    var phys_v: Physics.Vector = @zero()
     //var err: Physics
-    var nested: *Physics.Quaternion.Quat
+    var nested: *Physics.Quaternion.Quat = @zero()
 
     print32(@cast(int, @size_of(@type_of(global_v))))
     print32(@cast(int, @size_of(@type_of(phys_v))))

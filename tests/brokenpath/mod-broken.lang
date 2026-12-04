@@ -6,7 +6,7 @@ module X {
 proc type_mismatches() {
     var text: int = "hello"
     var math = text + 5
-    var empty: void
+    var empty: void = {}
     empty = 10
 }
 

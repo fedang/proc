@@ -6,6 +6,6 @@ main.lang:24: error: Cannot initialize variable of type 'int' with type 'bool'
    24 |     var x: int = true
       |     ^~~~~~~~~~~~~~~~~
 main.lang:28: error: Expected integer constant expression, but got 'bool'
-   28 |     var a: [int, true]
+   28 |     var a: [int, true] = @zero()
       |                  ^~~~
 info: Failed semantic analysis

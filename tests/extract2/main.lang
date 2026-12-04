@@ -1,6 +1,6 @@
 import lib { Point }
 proc main(): int {
-  var p: Point
+  var p: Point = @zero()
   p.x = 1
   return p.x
 }

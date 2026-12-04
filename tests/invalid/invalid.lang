@@ -38,7 +38,7 @@ proc good_zst_return() {
 proc type_mismatches() {
     var text: int = "hello"
     var math = text + 5
-    var empty: void
+    var empty: void = @zero()
     empty = 10
 }
 
@@ -54,8 +54,8 @@ proc struks() {
 
     1 + XYZ
 
-    var sus: XYZ
-    var sus2: *XYZ
+    var sus: XYZ = @zero()
+    var sus2: *XYZ = @zero()
 }
 
 module XYZ {
@@ -82,7 +82,7 @@ struct SS {
 }
 
 proc anon_bad_type(x: struct { a = 1 }) {
-    var p: struct { a }
+    var p: struct { a } = @zero()
     var q = struct { a }
     var r = struct { a; b = 1 }
     var s = struct { a: int }

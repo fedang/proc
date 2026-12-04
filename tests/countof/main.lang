@@ -10,7 +10,7 @@ var g_pkt_count: i32 = @count_of(Packet.payload)
 
 proc main(): i32 {
     var a: [i32, 5] = [1, 2, 3, 4, 5]
-    var b: [u8, @count_of(@type_of(a)) * 2]
+    var b: [u8, @count_of(@type_of(a)) * 2] = @zero()
 
     if g_count != 16 || g_pkt_count != 9 {
         return 1

@@ -11,7 +11,7 @@ proc err_use_type_as_value() {
 
 proc some_proc() { }
 proc err_use_value_as_type() {
-    var x: some_proc          // error: 'some_proc' is a value, not a type
+    var x: some_proc = @zero()          // error: 'some_proc' is a value, not a type
 }
 
 
@@ -23,7 +23,7 @@ proc err_type_via_module() {
     var x = M.Inner           // error: 'M.Inner' is a type, not a value
 }
 proc err_value_via_module_type() {
-    var x: M.p                // error: 'M.p' is a value, not a type
+    var x: M.p = @zero()                // error: 'M.p' is a value, not a type
 }
 
 
