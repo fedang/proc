@@ -28,6 +28,10 @@ proc next_val(): int {
     return 10 + eval_calls
 }
 
+proc fill_ret(): int {
+    var a: [void, 4] = @fill(return 42, 4)
+}
+
 proc take_arr(a: [u8, 2]): u8 {
     return a[1]
 }
@@ -86,6 +90,10 @@ proc main(): int {
     var ooo_idx: u8 = [@zero(), @zero()][1]
     var ooo_slice: [u8] = @slice(&[@zero(), @zero()])
     var ooo_fill_idx: u8 = @fill(@zero(), 3)[2]
+    var ooo_deref: u8 = *(&[@zero()][0])
+    var ooo_ptr_idx: u8 = (&[@zero()][0])[0]
+    var ooo_ptr_slice: [u8] = (&[@zero()][0])[0..1]
+    (&[1, 2])[0][0] = 3
 
     _ = lr
     _ = lz
@@ -145,6 +153,9 @@ proc main(): int {
     }
     if ooo_idx != 0 || ooo_slice.len != 2 || ooo_fill_idx != 0 {
         return 16
+    }
+    if ooo_deref != 0 || ooo_ptr_idx != 0 || ooo_ptr_slice.len != 1 || fill_ret() != 42 {
+        return 17
     }
 
     return 0

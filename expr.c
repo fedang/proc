@@ -350,12 +350,9 @@ expr_returns(const struct expr *expr)
                 return expr_returns(macro->macro.expr);
             if (macro->macro.tag == MACRO_CAST)
                 return expr_returns(macro->args[1]);
-            if (macro->macro.tag == MACRO_SLICE) {
-                if (macro->args_count == 2 &&
-                    expr_returns(macro->args[1]))
-                    return true;
+            if (macro->macro.tag == MACRO_SLICE ||
+                macro->macro.tag == MACRO_FILL)
                 return expr_returns(macro->args[0]);
-            }
             return false;
 
         case EXPR_BLOCK:

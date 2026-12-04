@@ -1571,18 +1571,14 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
                 COERCE_PROPAGATE(array->args[i], type);
             }
 
-            if (target) {
-                expr->type = target;
-            } else {
-                type = checker_resolve_array(state, expr->span,
-                                             array->args[0]->type,
-                                             array->args_count);
-                if (!type) {
-                    expr->type = type_get_invalid();
-                    return false;
-                }
-                expr->type = type;
+            type = checker_resolve_array(state, expr->span,
+                                         array->args[0]->type,
+                                         array->args_count);
+            if (!type) {
+                expr->type = type_get_invalid();
+                return false;
             }
+            expr->type = type;
             break;
 
         case EXPR_INDEX:
@@ -1779,7 +1775,14 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
                         return false;
 
                     COERCE_PROPAGATE(macro->args[0], target->array.item);
-                    expr->type = target;
+                    type = checker_resolve_array(state, expr->span,
+                                                 macro->args[0]->type,
+                                                 target->array.count);
+                    if (!type) {
+                        expr->type = type_get_invalid();
+                        return false;
+                    }
+                    expr->type = type;
                     return true;
                 }
 
@@ -1797,18 +1800,14 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
 
                 COERCE_PROPAGATE(macro->args[0], type);
 
-                if (target) {
-                    expr->type = target;
-                } else {
-                    type = checker_resolve_array(state, expr->span,
-                                                 macro->args[0]->type,
-                                                 expr->type->array.count);
-                    if (!type) {
-                        expr->type = type_get_invalid();
-                        return false;
-                    }
-                    expr->type = type;
+                type = checker_resolve_array(state, expr->span,
+                                             macro->args[0]->type,
+                                             expr->type->array.count);
+                if (!type) {
+                    expr->type = type_get_invalid();
+                    return false;
                 }
+                expr->type = type;
                 return true;
             } else if (macro->macro.tag == MACRO_EXPR) {
                 COERCE_PROPAGATE(macro->macro.expr, target);
@@ -2005,17 +2004,22 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr,
     /*
      * Try to coerce the operands into each other
      */
-    if (!checker_cmp(state, expr->op_lhs->type, expr->op_rhs->type) &&
-        !checker_expr_coerce(state, expr->op_rhs, expr->op_lhs->type) &&
-        !checker_expr_coerce(state, expr->op_lhs, expr->op_rhs->type)) {
-        if (!type_is_invalid(expr->op_lhs->type) &&
-            !type_is_invalid(expr->op_rhs->type)) {
-            TYCHK_ERROR(state, expr->expr.span,
-                        "Cannot apply binary operator to '%pT' and '%pT'\n",
-                        expr->op_lhs->type, expr->op_rhs->type);
+    if (!checker_cmp(state, expr->op_lhs->type, expr->op_rhs->type)) {
+        if (!checker_expr_coerce(state, expr->op_rhs, expr->op_lhs->type)) {
+            if (type_is_invalid(expr->op_rhs->type)) {
+                expr->expr.type = type_get_invalid();
+                return false;
+            }
+            if (!checker_expr_coerce(state, expr->op_lhs, expr->op_rhs->type)) {
+                if (!type_is_invalid(expr->op_lhs->type)) {
+                    TYCHK_ERROR(state, expr->expr.span,
+                                "Cannot apply binary operator to '%pT' and '%pT'\n",
+                                expr->op_lhs->type, expr->op_rhs->type);
+                }
+                expr->expr.type = type_get_invalid();
+                return false;
+            }
         }
-        expr->expr.type = type_get_invalid();
-        return false;
     }
 
     /*
@@ -2029,7 +2033,8 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr,
             return false;
         }
 
-        if (!type_is_sized(expr->op_lhs->type)) {
+        if (!type_is_untyped(expr->op_lhs->type) &&
+            !type_is_sized(expr->op_lhs->type)) {
             TYCHK_ERROR(state, expr->expr.span,
                         "Assignments disallowed on unsized type '%pT'\n",
                         expr->op_lhs->type);
@@ -2203,7 +2208,7 @@ checker_expr_unop(struct checker *state, struct expr_unop *expr,
 
             if (!type_is_sized(expr->op->type->pointer) &&
                 !TYPE_IS_PROC(expr->op->type->pointer) &&
-                !TYPE_IS_ANY_INT(expr->op->type->pointer)) {
+                !type_is_untyped(expr->op->type->pointer)) {
                 TYCHK_ERROR(state, expr->expr.span,
                             "Cannot dereference pointer to unsized type '%pT'\n",
                             expr->op->type->pointer);
@@ -2343,7 +2348,7 @@ checker_expr_index(struct checker *state, struct expr_index *expr)
 
         if (TYPE_IS_PTR(expr->op->type)) {
             if (!type_is_sized(expr->op->type->pointer) &&
-                !TYPE_IS_ANY_INT(expr->op->type->pointer)) {
+                !type_is_untyped(expr->op->type->pointer)) {
                 TYCHK_ERROR(state, expr->expr.span,
                             "Cannot slice pointer to unsized type '%pT'\n",
                             expr->op->type->pointer);
@@ -2388,7 +2393,7 @@ checker_expr_index(struct checker *state, struct expr_index *expr)
 
     if (TYPE_IS_PTR(expr->op->type)) {
         if (!type_is_sized(expr->op->type->pointer) &&
-            !TYPE_IS_ANY_INT(expr->op->type->pointer)) {
+            !type_is_untyped(expr->op->type->pointer)) {
             TYCHK_ERROR(state, expr->expr.span,
                         "Cannot index pointer to unsized type '%pT'\n",
                         expr->op->type->pointer);
@@ -2585,7 +2590,7 @@ checker_expr_array(struct checker *state, struct expr_array *expr,
         return true;
     }
 
-    if (!TYPE_IS_ANY_INT(type) && !TYPE_IS_ANY(type) && !type_is_sized(type)) {
+    if (!type_is_untyped(type) && !type_is_sized(type)) {
         TYCHK_ERROR(state, expr->args[0]->span,
                     "Array element has unsized type '%pT'\n",
                     type);
@@ -2728,8 +2733,7 @@ checker_expr_struct(struct checker *state, struct expr_struct *expr,
             if (!checker_expr(state, expr->fields[i].value, field_target)) {
                 expr->fields[i].value->type = type_get_invalid();
                 ok = false;
-            } else if (!TYPE_IS_ANY(expr->fields[i].value->type) &&
-                       !TYPE_IS_ANY_INT(expr->fields[i].value->type) &&
+            } else if (!type_is_untyped(expr->fields[i].value->type) &&
                        !type_is_invalid(expr->fields[i].value->type) &&
                        !type_is_sized(expr->fields[i].value->type)) {
                 TYCHK_ERROR(state, expr->fields[i].value->span,
@@ -3079,8 +3083,7 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
                     return true;
                 }
 
-                if (!TYPE_IS_ANY_INT(type) && !TYPE_IS_ANY(type) &&
-                    !type_is_sized(type)) {
+                if (!type_is_untyped(type) && !type_is_sized(type)) {
                     TYCHK_ERROR(state, expr->args[0]->span,
                                 "Array element has unsized type '%pT'\n",
                                 type);
@@ -3259,12 +3262,13 @@ checker_expr_return(struct checker *state, struct expr_return *expr)
             return false;
         }
     } else if (!checker_expr_typed(state, expr->value, state->ret_type)) {
-        if (!type_is_invalid(expr->value->type)) {
+        if (!type_is_invalid(state->ret_type) &&
+            !type_is_invalid(expr->value->type)) {
             TYCHK_ERROR(state, expr->expr.span,
                         "Cannot return type '%pT' from procedure expecting '%pT'\n",
                         expr->value->type, state->ret_type);
-            expr->expr.type = type_get_invalid();
         }
+        expr->expr.type = type_get_invalid();
         return false;
     }
 

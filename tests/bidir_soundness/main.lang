@@ -1,0 +1,25 @@
+type Big = [u8, 4611686018427387904]
+
+struct CyclicLit {
+    a: [u8, @size_of(@type_of(CyclicLit { b = 1 }))]
+    b: int
+}
+
+proc bad_ret(): NoSuchType {
+    return @zero()
+}
+
+proc main(): int {
+    var u: u8 = 1
+    var y = u + 256
+    var a: [u8, 1] = [0]
+    a = [256]
+    var s: [Big] = @slice(&[@zero(), @zero()])
+    var x: Big = [@zero(), @zero()][0]
+    var f: Big = @fill(@zero(), 2)[0]
+    _ = y
+    _ = s
+    _ = x
+    _ = f
+    return 0
+}

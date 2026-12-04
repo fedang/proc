@@ -169,12 +169,11 @@ static inline bool
 type_is_sized(const struct type *type)
 {
     return !type_is_invalid(type)
+        && !type_is_untyped(type)
         && !TYPE_IS_PROC(type)
         && !TYPE_IS_OPAQUE(type)
         && !TYPE_IS_MODULE(type)
-        && !TYPE_IS_SIG(type)
-        && !TYPE_IS_ANY(type)
-        && !TYPE_IS_ANY_INT(type);
+        && !TYPE_IS_SIG(type);
 }
 
 static inline bool
