@@ -460,9 +460,6 @@ checker_resolve_arrow(struct checker *state, struct expr *e_arg,
     if (!out || type_is_invalid(out))
         return out;
 
-    if (!checker_resolve_type(state, &out))
-        return NULL;
-
     if (!type_is_sized(out)) {
         TYCHK_ERROR(state, e_out->span,
                     "Procedure type has unsized return type '%pT'\n",
@@ -476,11 +473,6 @@ checker_resolve_arrow(struct checker *state, struct expr *e_arg,
         if (!type || type_is_invalid(type)) {
             scratch_end(&scratch);
             return type;
-        }
-
-        if (!checker_resolve_type(state, &type)) {
-            scratch_end(&scratch);
-            return NULL;
         }
 
         if (!type_is_sized(type)) {
@@ -652,9 +644,6 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
             if (!type || type_is_invalid(type))
                 return type;
 
-            if (!checker_resolve_type(state, &type))
-                return NULL;
-
             if (array->args_count == 1) {
                 if (!type_is_sized(type)) {
                     TYCHK_ERROR(state, array->args[0]->span,
@@ -783,68 +772,24 @@ static bool
 checker_resolve_type(struct checker *state, struct type **type_ptr)
 {
     struct type *type;
-    size_t i;
-    bool ok;
+    bool ok = true;
 
     if (!type_ptr || !*type_ptr)
         return true;
 
     type = *type_ptr;
-    ok = true;
+    if (TYPE_IS_INVALID(type))
+        return false;
 
-    switch (type->tag) {
-        case TYPE_INVALID:
-            return false;
-
-        case TYPE_RAW:
-            type = checker_resolve_raw(state, type->raw);
-            if (!type || type_is_invalid(type)) {
-                ok = false;
-            } else {
-                *type_ptr = type;
-            }
-            break;
-
-        case TYPE_PTR:
-            /*
-             * Delay resolution of the inner type
-             */
-            return true;
-
-        case TYPE_ARRAY:
-            ok = checker_resolve_type(state, &type->array.item);
-            break;
-
-        case TYPE_SLICE:
-            ok = checker_resolve_type(state, &type->slice.item);
-            break;
-
-        case TYPE_STRUCT:
-            /*
-             * Struct types should already be resolved by checker_resolve_raw
-             */
-            break;
-
-        case TYPE_PROC:
-            if (!checker_resolve_type(state, &type->proc.out)) {
-                ok = false;
-            }
-
-            for (i = 0; i < type->proc.args_count; i++) {
-                if (!checker_resolve_type(state, &type->proc.args[i])) {
-                    ok = false;
-                }
-            }
-            break;
-
-        default:
-            break;
+    if (TYPE_IS_RAW(type)) {
+        type = checker_resolve_raw(state, type->raw);
+        if (!type || type_is_invalid(type)) {
+            type = type_get_invalid();
+            ok = false;
+        }
     }
 
-    if (!ok) {
-        *type_ptr = type_get_invalid();
-    }
-
+    *type_ptr = type;
     return ok;
 }
 
