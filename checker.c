@@ -398,13 +398,18 @@ checker_resolve_array(struct checker *state, struct span span,
 static bool
 checker_resolve_field(struct checker *state, struct span span,
                       struct type *type, struct symbol *name,
-                      struct struct_field **out)
+                      struct type **out_type, unsigned *out_index)
 {
     struct binding *bind;
-    size_t i;
+    struct type *field_type;
+    unsigned index;
 
-    *out = NULL;
-    if (type->strukt.decl) {
+    if (out_type)
+        *out_type = NULL;
+    if (out_index)
+        *out_index = 0;
+
+    if (TYPE_IS_STRUCT(type) && type->strukt.decl) {
         bind = type->strukt.decl->decl.bind;
         if (bind && bind->status == RESOLVE_NONE &&
             !checker_resolve_binding(state, bind)) {
@@ -414,24 +419,36 @@ checker_resolve_field(struct checker *state, struct span span,
             return true;
     }
 
-    for (i = 0; i < type->strukt.fields_count; i++) {
-        if (type->strukt.fields[i].name == name) {
-            // XXX: does not support some cases, like forward field access
-            if (TYPE_IS_RAW(type->strukt.fields[i].type)) {
-                TYCHK_ERROR(state, span,
-                            "Cyclic definition involving field '%pS' of struct '%pT'\n",
-                            name, type);
-                return false;
-            }
-            *out = &type->strukt.fields[i];
-            return true;
+    if (!type_field_lookup(type, name, &field_type, &index)) {
+        if (TYPE_IS_SLICE(type)) {
+            TYCHK_ERROR(state, span,
+                        "Slices have no field named '%pS'\n",
+                        name);
+        } else if (TYPE_IS_RANGE(type)) {
+            TYCHK_ERROR(state, span,
+                        "Ranges have no field named '%pS'\n",
+                        name);
+        } else {
+            TYCHK_ERROR(state, span,
+                        "Struct '%pT' has no field named '%pS'\n",
+                        type, name);
         }
+        return false;
     }
 
-    TYCHK_ERROR(state, span,
-                "Struct '%pT' has no field named '%pS'\n",
-                type, name);
-    return false;
+    // XXX: does not support some cases, like forward field access
+    if (TYPE_IS_RAW(field_type)) {
+        TYCHK_ERROR(state, span,
+                    "Cyclic definition involving field '%pS' of struct '%pT'\n",
+                    name, type);
+        return false;
+    }
+
+    if (out_type)
+        *out_type = field_type;
+    if (out_index)
+        *out_index = index;
+    return true;
 }
 
 static struct type *
@@ -496,7 +513,7 @@ static struct type *
 checker_resolve_raw(struct checker *state, struct expr *expr)
 {
     struct binding *bind;
-    struct type *type;
+    struct type *type, *field_type;
     struct expr_ident *ident;
     struct expr_unop *unop;
     struct expr_binop *binop;
@@ -583,24 +600,12 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
             if (!type || type_is_invalid(type))
                 return type;
 
-            if (TYPE_IS_STRUCT(type)) {
-                if (!checker_resolve_field(state, expr->span, type, access->field, &slot))
-                    return NULL;
+            if (TYPE_IS_STRUCT(type) || TYPE_IS_SLICE(type) || TYPE_IS_RANGE(type)) {
+                if (!checker_resolve_field(state, expr->span, type,
+                                           access->field, &field_type, NULL))
+                     return NULL;
 
-                return slot ? slot->type : type_get_invalid();
-            }
-
-            if (TYPE_IS_SLICE(type)) {
-                if (access->field == symbol_ptr)
-                    return type_get_ptr(NULL, type->slice.item);
-
-                if (access->field == symbol_len)
-                    return type_get_int(NULL, 0);
-
-                TYCHK_ERROR(state, expr->span,
-                            "Slices have no field named '%pS'\n",
-                            access->field);
-                return NULL;
+                return field_type ? field_type : type_get_invalid();
             }
 
             if (!TYPE_IS_MODULE(type)) {
@@ -2408,9 +2413,9 @@ checker_expr_index(struct checker *state, struct expr_index *expr)
 static bool
 checker_expr_access(struct checker *state, struct expr_access *expr)
 {
-    struct type *type;
+    struct type *type, *field_type;
     struct binding *bind;
-    struct struct_field *field;
+    unsigned index;
 
     if (!checker_expr(state, expr->op, NULL))
         return false;
@@ -2465,62 +2470,7 @@ checker_expr_access(struct checker *state, struct expr_access *expr)
         type = type->pointer;
     }
 
-    /*
-     * Slices expose the fields 'ptr' and 'len'
-     */
-    if (TYPE_IS_SLICE(type)) {
-        if (expr->field == symbol_ptr) {
-            expr->expr.type = type_get_ptr(NULL, type->slice.item);
-            expr->index = 0;
-            return true;
-        }
-
-        if (expr->field == symbol_len) {
-            /*
-             * While 'ptr' propagates the inner type, 'len' must coerce it explicitly
-             */
-            if (!checker_expr_coerce(state, expr->op, NULL)) {
-                if (!type_is_invalid(expr->op->type)) {
-                    TYCHK_ERROR(state, expr->op->span,
-                                "Cannot infer type of slice operand\n");
-                }
-                expr->expr.type = type_get_invalid();
-                return false;
-            }
-            expr->expr.type = type_get_int(NULL, 0);
-            expr->index = 1;
-            return true;
-        }
-
-        TYCHK_ERROR(state, expr->expr.span,
-                    "Slices have no field named '%pS'\n",
-                    expr->field);
-        return false;
-    }
-
-    /*
-     * Ranges expose the fields 'start' and 'end'
-     */
-    if (TYPE_IS_RANGE(type)) {
-        if (expr->field == symbol_start) {
-            expr->expr.type = type_get_int(NULL, 0);
-            expr->index = 0;
-            return true;
-        }
-
-        if (expr->field == symbol_end) {
-            expr->expr.type = type_get_int(NULL, 0);
-            expr->index = 1;
-            return true;
-        }
-
-        TYCHK_ERROR(state, expr->expr.span,
-                    "Ranges have no field named '%pS'\n",
-                    expr->field);
-        return false;
-    }
-
-    if (!TYPE_IS_STRUCT(type)) {
+    if (!TYPE_IS_STRUCT(type) && !TYPE_IS_SLICE(type) && !TYPE_IS_RANGE(type)) {
         TYCHK_ERROR(state, expr->expr.span,
                     "Cannot access field '%pS' on non-struct type '%pT'\n",
                     expr->field, type);
@@ -2528,34 +2478,43 @@ checker_expr_access(struct checker *state, struct expr_access *expr)
     }
 
     if (!checker_resolve_field(state, expr->expr.span, type,
-                               expr->field, &field)) {
+                               expr->field, &field_type, &index)) {
         expr->expr.type = type_get_invalid();
         return false;
     }
 
-    if (!field) {
+    if (!field_type) {
         expr->expr.type = type_get_invalid();
         return true;
     }
 
-    if (!checker_expr_coerce(state, expr->op, NULL)) {
-        if (!type_is_invalid(expr->op->type)) {
-            TYCHK_ERROR(state, expr->op->span,
-                        "Cannot infer type of field access operand\n");
+    /*
+     * While slice 'ptr' propagates the inner type, struct access and
+     * slice 'len' must coerce the operand explicitly
+     */
+    if (TYPE_IS_STRUCT(type) || (TYPE_IS_SLICE(type) && expr->field == symbol_len)) {
+        if (!checker_expr_coerce(state, expr->op, NULL)) {
+            if (!type_is_invalid(expr->op->type)) {
+                TYCHK_ERROR(state, expr->op->span,
+                            "Cannot infer type of field access operand\n");
+            }
+            expr->expr.type = type_get_invalid();
+            return false;
         }
-        expr->expr.type = type_get_invalid();
-        return false;
+
+        /*
+         * Refresh the type since coercion could have changed it
+         */
+        if (TYPE_IS_STRUCT(type)) {
+            type = expr->op->type;
+            while (TYPE_IS_PTR(type))
+                type = type->pointer;
+            field_type = type->strukt.fields[index].type;
+        }
     }
 
-    /*
-     * Refresh the type since coercion could have changed it
-     */
-    type = expr->op->type;
-    while (TYPE_IS_PTR(type))
-        type = type->pointer;
-
-    expr->index = field->index;
-    expr->expr.type = type->strukt.fields[field->index].type;
+    expr->index = index;
+    expr->expr.type = field_type;
     return true;
 }
 
