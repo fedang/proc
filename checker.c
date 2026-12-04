@@ -1599,8 +1599,24 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
         case EXPR_ACCESS:
             access = EXPR_AS_ACCESS(expr);
 
-            // XXX: Currently does not unify the inner type with target
-            COERCE_PROPAGATE(access->op, NULL);
+            type = NULL;
+            if (target && TYPE_IS_PTR(target) &&
+                type_is_sized(target->pointer) && access->index == 0) {
+                inner = access->op->type;
+                while (TYPE_IS_PTR(inner))
+                    inner = inner->pointer;
+
+                if (TYPE_IS_SLICE(inner)) {
+                    type = type_get_slice(NULL, target->pointer);
+                    inner = access->op->type;
+                    while (TYPE_IS_PTR(inner)) {
+                        type = type_get_ptr(NULL, type);
+                        inner = inner->pointer;
+                    }
+                }
+            }
+
+            COERCE_PROPAGATE(access->op, type);
 
             inner = access->op->type;
             while (TYPE_IS_PTR(inner))

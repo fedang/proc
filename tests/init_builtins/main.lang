@@ -94,6 +94,9 @@ proc main(): int {
     var ooo_ptr_idx: u8 = (&[@zero()][0])[0]
     var ooo_ptr_slice: [u8] = (&[@zero()][0])[0..1]
     (&[1, 2])[0][0] = 3
+    var ptr_sl1: *u8 = @slice(&[5, 6]).ptr
+    var ptr_sl2: *u8 = @slice(&[@zero()]).ptr
+    var ptr_sl3: *u8 = (&[@slice(&[7, 8])][0]).ptr
 
     _ = lr
     _ = lz
@@ -156,6 +159,9 @@ proc main(): int {
     }
     if ooo_deref != 0 || ooo_ptr_idx != 0 || ooo_ptr_slice.len != 1 || fill_ret() != 42 {
         return 17
+    }
+    if *ptr_sl1 != 5 || *ptr_sl2 != 0 || *ptr_sl3 != 7 {
+        return 18
     }
 
     return 0
