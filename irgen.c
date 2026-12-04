@@ -1607,7 +1607,7 @@ irgen_const_value(struct irgen *state, struct type *type, struct expr *expr)
     while (leaf && EXPR_IS_MACRO(leaf) &&
            EXPR_AS_MACRO(leaf)->macro.tag == MACRO_FILL) {
         if (leaf_type->array.count == 0) {
-            IR_EMITF(state, " zeroinitializer\n");
+            IR_EMITF(state, "zeroinitializer");
             return;
         }
         leaf_type = leaf_type->array.item;
@@ -1616,13 +1616,13 @@ irgen_const_value(struct irgen *state, struct type *type, struct expr *expr)
 
     if (!leaf || (EXPR_IS_MACRO(leaf) &&
                   EXPR_AS_MACRO(leaf)->macro.tag == MACRO_ZERO)) {
-        IR_EMITF(state, " zeroinitializer\n");
+        IR_EMITF(state, "zeroinitializer");
         return;
     }
 
     if (EXPR_IS_MACRO(leaf) &&
         EXPR_AS_MACRO(leaf)->macro.tag == MACRO_UNDEF) {
-        IR_EMITF(state, " undef\n");
+        IR_EMITF(state, "undef");
         return;
     }
 
@@ -1630,7 +1630,7 @@ irgen_const_value(struct irgen *state, struct type *type, struct expr *expr)
         ((leaf->ctval.tag == VALUE_INTEGER ||
           leaf->ctval.tag == VALUE_BOOL) &&
          leaf->ctval.integer == 0)) {
-        IR_EMITF(state, " zeroinitializer\n");
+        IR_EMITF(state, "zeroinitializer");
         return;
     }
 
