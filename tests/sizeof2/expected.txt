@@ -1,8 +1,35 @@
 === COMPILE EXIT: 1 ===
+main.lang:8: error: Struct type is too large
+    8 | struct Huge {
+      | ^~~~~~~~~~~~~~
+    9 |     x: [u8, 4611686018427387904]
+   10 |     y: [u8, 4611686018427387904]
+   11 | }
+      |
+main.lang:14: error: Struct type is too large
+   14 | struct PadOverflow {
+      | ^~~~~~~~~~~~~~~~~~~~~
+   15 |     a: [u8, 9223372036854775807]
+   16 |     b: i64
+   17 | }
+      |
+main.lang:20: error: Struct type is too large
+   20 | type HugeAnon = struct {
+      |                 ^~~~~~~~~
+   21 |     x: [u8, 4611686018427387904]
+   22 |     y: [u8, 4611686018427387904]
+   23 | }
+      |
 main.lang:2: error: Array type is too large
     2 | var a: u64 = @size_of([i32, 4611686018427387904])
       |                       ^~~~~~~~~~~~~~~~~~~~~~~~~~
 main.lang:5: error: Array type is too large
     5 | var b: u64 = @size_of([i16, 4611686018427387904])
       |                       ^~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:27: error: Struct type is too large
+   27 |     var s1 = struct { x = big; y = big }
+      |              ^~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:28: error: Struct type is too large
+   28 |     var s2 = struct { a = 1; x = big; y = big }
+      |              ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 info: Failed semantic analysis

@@ -734,6 +734,12 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
             type = type_get_struct(NULL, NULL, NULL,
                                    scratch_data(&scratch), strukt->fields_count);
             scratch_end(&scratch);
+
+            if (!type_try_sizeof(type, NULL)) {
+                TYCHK_ERROR(state, expr->span,
+                            "Struct type is too large\n");
+                return NULL;
+            }
             return type;
 
         case EXPR_MACRO:
@@ -1293,6 +1299,12 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                 }
             }
 
+            if (ok && !type_try_sizeof(type, NULL)) {
+                TYCHK_ERROR(state, bind->decl->span,
+                            "Struct type is too large\n");
+                ok = false;
+            }
+
             if (!ok) {
                 bind->type = type_get_invalid();
             }
@@ -1679,7 +1691,7 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
             }
 
             if (target) {
-                expr->type = target;
+                type = target;
             } else {
                 scratch_begin(&scratch);
                 for (i = 0; i < strukt->fields_count; i++) {
@@ -1688,11 +1700,19 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
                     slot->type  = strukt->fields[i].value->type;
                     slot->index = i;
                 }
-                expr->type = type_get_struct(NULL, NULL, NULL,
-                                             scratch_data(&scratch),
-                                             strukt->fields_count);
+                type = type_get_struct(NULL, NULL, NULL,
+                                       scratch_data(&scratch),
+                                       strukt->fields_count);
                 scratch_end(&scratch);
             }
+
+            if (!type_try_sizeof(type, NULL)) {
+                TYCHK_ERROR(state, expr->span,
+                            "Struct type is too large\n");
+                expr->type = type_get_invalid();
+                return false;
+            }
+            expr->type = type;
             break;
 
         case EXPR_MACRO:
@@ -2737,6 +2757,13 @@ checker_expr_struct(struct checker *state, struct expr_struct *expr,
             type = type_get_struct(NULL, NULL, NULL,
                                    scratch_data(&scratch), expr->fields_count);
             scratch_end(&scratch);
+
+            if (!type_is_untyped(type) && !type_try_sizeof(type, NULL)) {
+                TYCHK_ERROR(state, expr->expr.span,
+                            "Struct type is too large\n");
+                type = type_get_invalid();
+                ok = false;
+            }
         } else {
             type = type_get_invalid();
         }

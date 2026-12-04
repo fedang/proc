@@ -16,4 +16,16 @@ struct PadOverflow {
     b: i64
 }
 
-proc main() {}
+// BAD: anonymous struct type overflow
+type HugeAnon = struct {
+    x: [u8, 4611686018427387904]
+    y: [u8, 4611686018427387904]
+}
+
+proc main() {
+    var big: [u8, 4611686018427387904] = @zero()
+    var s1 = struct { x = big; y = big }
+    var s2 = struct { a = 1; x = big; y = big }
+    _ = s1
+    _ = s2
+}
