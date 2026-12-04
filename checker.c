@@ -1968,12 +1968,7 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr,
     if (!checker_expr(state, expr->op_lhs, lhs_target))
         return false;
 
-    rhs_target = lhs_target;
-    if (!rhs_target && !type_is_invalid(expr->op_lhs->type) &&
-        !type_is_untyped(expr->op_lhs->type)) {
-        rhs_target = expr->op_lhs->type;
-    }
-
+    rhs_target = lhs_target ? lhs_target : expr->op_lhs->type;
     if (!checker_expr(state, expr->op_rhs, rhs_target))
         return false;
 
@@ -2457,10 +2452,9 @@ checker_expr_access(struct checker *state, struct expr_access *expr)
 
         if (expr->field == symbol_len) {
             /*
-             * While .ptr propagates the inner type, .len must coerce it explicitly
+             * While 'ptr' propagates the inner type, 'len' must coerce it explicitly
              */
-            if (type_is_untyped(expr->op->type) &&
-                    !checker_expr_coerce(state, expr->op, NULL)) {
+            if (!checker_expr_coerce(state, expr->op, NULL)) {
                 expr->expr.type = type_get_invalid();
                 return false;
             }
@@ -2506,13 +2500,21 @@ checker_expr_access(struct checker *state, struct expr_access *expr)
 
     for (i = 0; i < type->strukt.fields_count; i++) {
         if (type->strukt.fields[i].name == expr->field) {
-            expr->expr.type = type->strukt.fields[i].type;
-            expr->index = type->strukt.fields[i].index;
-
             if (!checker_expr_coerce(state, expr->op, NULL)) {
+                if (!type_is_invalid(expr->op->type)) {
+                    TYCHK_ERROR(state, expr->op->span,
+                                "Cannot infer type of field access operand\n");
+                }
                 expr->expr.type = type_get_invalid();
                 return false;
             }
+
+            type = expr->op->type;
+            while (TYPE_IS_PTR(type))
+                type = type->pointer;
+
+            expr->expr.type = type->strukt.fields[i].type;
+            expr->index = type->strukt.fields[i].index;
             return true;
         }
     }
@@ -2529,9 +2531,6 @@ checker_expr_array(struct checker *state, struct expr_array *expr,
 {
     struct type *type, *item_target;
     size_t i, j;
-
-    if (target && (type_is_invalid(target) || type_is_untyped(target)))
-        target = NULL;
 
     // XXX: Allow [] in the future?
     if (expr->args_count == 0) {
@@ -3237,7 +3236,7 @@ static bool
 checker_expr(struct checker *state, struct expr *expr,
              struct type *target)
 {
-    if (target && type_is_invalid(target))
+    if (target && (type_is_invalid(target) || type_is_untyped(target)))
         target = NULL;
 
     switch (expr->tag) {
