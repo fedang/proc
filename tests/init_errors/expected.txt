@@ -19,7 +19,7 @@ main.lang:8: error: Expected 2 arguments: @fill(value, count)
       |                              ^~~~~~~~
 main.lang:9: error: Array size cannot be negative
     9 |     var l_fill_neg = @fill(1, -1)
-      |                               ^~
+      |                      ^~~~~~~~~~~~
 main.lang:10: error: Expected a sized type, but got 'proc() -> int'
    10 |     var l_zero_unsized = @zero(@type_of(main))
       |                          ^~~~~~~~~~~~~~~~~~~~~

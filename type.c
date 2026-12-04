@@ -755,6 +755,41 @@ type_format(FILE *out, const struct type *type)
     }
 }
 
+bool
+type_is_untyped(const struct type *type)
+{
+    size_t i;
+
+    if (!type)
+        return false;
+
+    switch (type->tag) {
+        case TYPE_ANY_INT:
+            return true;
+
+        case TYPE_PTR:
+            return type_is_untyped(type->pointer);
+
+        case TYPE_ARRAY:
+            return type_is_untyped(type->array.item);
+
+        case TYPE_SLICE:
+            return type_is_untyped(type->slice.item);
+
+        case TYPE_STRUCT:
+            if (type->strukt.decl)
+                return false;
+            for (i = 0; i < type->strukt.fields_count; i++) {
+                if (type_is_untyped(type->strukt.fields[i].type))
+                    return true;
+            }
+            return false;
+
+        default:
+            return false;
+    }
+}
+
 void
 type_init(void)
 {

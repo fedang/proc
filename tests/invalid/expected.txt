@@ -19,9 +19,6 @@ invalid.lang:1: error: Unknown type 'NoSuchType'
 invalid.lang:7: error: Unknown type 'NoSuchType'
     7 |     bad_field: NoSuchType
       |                ^~~~~~~~~~
-invalid.lang:11: error: Expected integer constant expression, but got '<invalid>'
-   11 |     arr: [int, @size_of(Broken)]
-      |                ^~~~~~~~~~~~~~~~
 invalid.lang:67: error: Cyclic definition involving symbol 'A'
    67 | type B = A
       |          ^

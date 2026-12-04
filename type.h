@@ -131,6 +131,8 @@ size_t type_sizeof(const struct type *type);
 
 size_t type_alignof(const struct type *type);
 
+bool type_is_untyped(const struct type *type);
+
 static inline bool
 type_is_invalid(const struct type *type)
 {

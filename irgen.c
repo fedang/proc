@@ -1624,6 +1624,7 @@ irgen_const_value(struct irgen *state, struct type *type, struct expr *expr)
             return;
 
         case VALUE_STRING:
+            // FIXME: this duplicates strings in @fill
             val = irgen_alloc_string(state, expr->ctval.string);
             irgen_val(state, val);
             return;
@@ -1639,7 +1640,6 @@ irgen_decl_var(struct irgen *state, struct decl_var *decl)
     struct symbol *link_sym;
     struct expr *init;
     struct type *type;
-
 
     if (!BIND_IS_EMIT(decl->decl.bind))
         return;

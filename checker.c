@@ -355,6 +355,50 @@ checker_resolve_layout(struct checker *state, struct type *type)
     }
 }
 
+static bool
+checker_resolve_sized(struct checker *state, struct span span,
+                      struct type *type)
+{
+    if (!type_is_sized(type)) {
+        TYCHK_ERROR(state, span,
+                    "Expected a sized type, but got '%pT'\n",
+                    type);
+        return false;
+    }
+
+    return checker_resolve_layout(state, type);
+}
+
+static struct type *
+checker_resolve_array(struct checker *state, struct span span,
+                      struct type *item, int64_t count)
+{
+    if (!item || type_is_invalid(item))
+        return item;
+
+    if (!type_is_untyped(item)) {
+        if (!checker_resolve_sized(state, span, item))
+            return NULL;
+    }
+
+    if (count < 0) {
+        // NOTE: This reports the whole array instead of the count expression,
+        //       but for now it should be fine...
+        TYCHK_ERROR(state, span,
+                    "Array size cannot be negative\n");
+        return NULL;
+    }
+
+    if (!type_is_untyped(item) && count > 0 &&
+        type_sizeof(item) > (size_t)INT64_MAX / count) {
+        TYCHK_ERROR(state, span,
+                    "Array type is too large\n");
+        return NULL;
+    }
+
+    return type_get_array(NULL, item, count);
+}
+
 static struct type *
 checker_resolve_arrow(struct checker *state, struct expr *e_arg,
                       struct expr *e_out)
@@ -599,18 +643,15 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
             if (!checker_resolve_type(state, &type))
                 return NULL;
 
-            if (!type_is_sized(type)) {
-                TYCHK_ERROR(state, array->args[0]->span,
-                            "Array element type '%pT' is unsized\n",
-                            type);
-                return NULL;
-            }
-
-            if (array->args_count == 1)
+            if (array->args_count == 1) {
+                if (!type_is_sized(type)) {
+                    TYCHK_ERROR(state, array->args[0]->span,
+                                "Array element type '%pT' is unsized\n",
+                                type);
+                    return NULL;
+                }
                 return type_get_slice(NULL, type);
-
-            if (!checker_resolve_layout(state, type))
-                return NULL;
+            }
 
             /*
              * We deliberatly allow untyped integers here as they are safe
@@ -619,22 +660,13 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
             if (!checker_expr(state, array->args[1]))
                 return NULL;
 
+            if (type_is_invalid(array->args[1]->type))
+                return type_get_invalid();
+
             if (!checker_eval_const(state, array->args[1], &count))
                 return NULL;
 
-            if (count < 0) {
-                TYCHK_ERROR(state, array->args[1]->span,
-                            "Array size cannot be negative\n");
-                return NULL;
-            }
-
-            if (count > 0 && type_sizeof(type) > (size_t)INT64_MAX / count) {
-                TYCHK_ERROR(state, expr->span,
-                            "Array type is too large\n");
-                return NULL;
-            }
-
-            return type_get_array(NULL, type, count);
+            return checker_resolve_array(state, expr->span, type, count);
 
         case EXPR_STRUCT:
             strukt = EXPR_AS_STRUCT(expr);
@@ -1531,10 +1563,18 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
                 COERCE_PROPAGATE(array->args[i], type);
             }
 
-            expr->type = target
-                       ? target
-                       : type_get_array(NULL, array->args[0]->type,
-                                        array->args_count);
+            if (target) {
+                expr->type = target;
+            } else {
+                type = checker_resolve_array(state, expr->span,
+                                             array->args[0]->type,
+                                             array->args_count);
+                if (!type) {
+                    expr->type = type_get_invalid();
+                    return false;
+                }
+                expr->type = type;
+            }
             break;
 
         case EXPR_INDEX:
@@ -1725,26 +1765,18 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
 
                 COERCE_PROPAGATE(macro->args[0], type);
 
-                inner = macro->args[0]->type;
-                if (expr->type->array.count > 0 && type_is_sized(inner)) {
-                    if (!checker_resolve_layout(state, inner)) {
+                if (target) {
+                    expr->type = target;
+                } else {
+                    type = checker_resolve_array(state, expr->span,
+                                                 macro->args[0]->type,
+                                                 expr->type->array.count);
+                    if (!type) {
                         expr->type = type_get_invalid();
                         return false;
                     }
-
-                    // XXX: Dedup with resolve raw?
-                    if (type_sizeof(inner) >
-                        (size_t)INT64_MAX / expr->type->array.count) {
-                        TYCHK_ERROR(state, expr->span,
-                                    "Array type is too large\n");
-                        expr->type = type_get_invalid();
-                        return false;
-                    }
+                    expr->type = type;
                 }
-
-                expr->type = target
-                           ? target
-                           : type_get_array(NULL, inner, expr->type->array.count);
                 return true;
             } else if (macro->macro.tag == MACRO_EXPR) {
                 COERCE_PROPAGATE(macro->macro.expr, target);
@@ -2489,7 +2521,13 @@ checker_expr_array(struct checker *state, struct expr_array *expr)
         type = expr->args[i]->type;
     }
 
-    expr->expr.type = type_get_array(NULL, type, expr->args_count);
+    type = checker_resolve_array(state, expr->expr.span, type, expr->args_count);
+    if (!type) {
+        expr->expr.type = type_get_invalid();
+        return false;
+    }
+
+    expr->expr.type = type;
     return true;
 }
 
@@ -2687,15 +2725,8 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr)
             return true;
         }
 
-        if (!checker_resolve_layout(state, type)) {
+        if (!checker_resolve_sized(state, expr->expr.span, type)) {
             expr->expr.type = type_get_invalid();
-            return false;
-        }
-
-        if (!type_is_sized(type)) {
-            TYCHK_ERROR(state, expr->expr.span,
-                        "Expected a sized type, but got '%pT'\n",
-                        type);
             return false;
         }
 
@@ -2855,15 +2886,8 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr)
             return true;
         }
 
-        if (!checker_resolve_layout(state, type)) {
+        if (!checker_resolve_sized(state, expr->expr.span, type)) {
             expr->expr.type = type_get_invalid();
-            return false;
-        }
-
-        if (!type_is_sized(type)) {
-            TYCHK_ERROR(state, expr->expr.span,
-                        "Expected a sized type, but got '%pT'\n",
-                        type);
             return false;
         }
 
@@ -2884,19 +2908,6 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr)
         if (!checker_expr(state, expr->args[0]))
             return false;
 
-        type = expr->args[0]->type;
-        if (type_is_invalid(type)) {
-            expr->expr.type = type_get_invalid();
-            return true;
-        }
-
-        if (!TYPE_IS_ANY_INT(type) && !type_is_sized(type)) {
-            TYCHK_ERROR(state, expr->args[0]->span,
-                        "Array element has unsized type '%pT'\n",
-                        type);
-            return false;
-        }
-
         if (!checker_expr(state, expr->args[1]))
             return false;
 
@@ -2908,14 +2919,15 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr)
         if (!checker_eval_const(state, expr->args[1], &count))
             return false;
 
-        if (count < 0) {
-            TYCHK_ERROR(state, expr->args[1]->span,
-                        "Array size cannot be negative\n");
+        type = checker_resolve_array(state, expr->expr.span,
+                                     expr->args[0]->type, count);
+        if (!type) {
+            expr->expr.type = type_get_invalid();
             return false;
         }
 
         expr->macro.tag = MACRO_FILL;
-        expr->expr.type = type_get_array(NULL, type, count);
+        expr->expr.type = type;
         return true;
     }
 
