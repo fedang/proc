@@ -8,10 +8,10 @@ main.lang:2: error: Cannot initialize variable of type '[int, 4]' with type '[<i
 main.lang:3: error: Global variable 'g_nonempty_void' does not have a constant initializer
     3 | var g_nonempty_void: void = { _ = 1 }
       |                             ^~~~~~~~~
-main.lang:6: error: Cannot infer type of @zero(), explicit type argument needed
+main.lang:6: error: Cannot infer type of variable 'l_zero'
     6 |     var l_zero = @zero()
       |                  ^~~~~~~
-main.lang:7: error: Cannot infer type of @undef(), explicit type argument needed
+main.lang:7: error: Cannot infer type of variable 'l_undef'
     7 |     var l_undef = @undef()
       |                   ^~~~~~~~
 main.lang:9: error: Array size cannot be negative

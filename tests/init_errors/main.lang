@@ -13,6 +13,8 @@ proc main(): int {
     var l_fill_neg = @fill(1, -1)
     var l_zero_unsized = @zero(@type_of(main))
     var l_anon_struct = struct { a = @zero() }
+    var l_sib_zero: uint = struct { a = 1; c = @zero() }.a
+    var l_zero_eq = @zero() == @zero()
 
     return 0
 }

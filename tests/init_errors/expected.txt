@@ -14,13 +14,13 @@ main.lang:4: error: Cannot initialize variable of type '[int, 4]' with type '[<i
 main.lang:5: error: Global variable 'g_nonempty_void' does not have a constant initializer
     5 | var g_nonempty_void: void = { _ = 1 }
       |                             ^~~~~~~~~
-main.lang:8: error: Cannot infer type of @zero(), explicit type argument needed
+main.lang:8: error: Cannot infer type of variable 'l_zero'
     8 |     var l_zero = @zero()
       |                  ^~~~~~~
-main.lang:9: error: Cannot infer type of @undef(), explicit type argument needed
+main.lang:9: error: Cannot infer type of variable 'l_undef'
     9 |     var l_undef = @undef()
       |                   ^~~~~~~~
-main.lang:10: error: Cannot infer type of @fill, explicit count argument needed
+main.lang:10: error: Cannot infer type of variable 'l_fill_infer'
    10 |     var l_fill_infer = @fill(1)
       |                        ^~~~~~~~
 main.lang:11: error: Expected array target type for @fill, but got 'int'
@@ -35,7 +35,13 @@ main.lang:13: error: Array size cannot be negative
 main.lang:14: error: Expected a sized type, but got 'proc() -> int'
    14 |     var l_zero_unsized = @zero(@type_of(main))
       |                          ^~~~~~~~~~~~~~~~~~~~~
-main.lang:15: error: Cannot infer type of @zero(), explicit type argument needed
+main.lang:15: error: Cannot infer type of variable 'l_anon_struct'
    15 |     var l_anon_struct = struct { a = @zero() }
-      |                                      ^~~~~~~
+      |                         ^~~~~~~~~~~~~~~~~~~~~~
+main.lang:16: error: Cannot infer type of field access operand
+   16 |     var l_sib_zero: uint = struct { a = 1; c = @zero() }.a
+      |                            ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:17: error: Equality operator requires scalar type, but got '<any>'
+   17 |     var l_zero_eq = @zero() == @zero()
+      |                     ^~~~~~~~~~~~~~~~~~
 info: Failed semantic analysis

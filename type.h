@@ -15,6 +15,7 @@
 #define TYPE_IS_RANGE(x)   TYPE_IS_T(x, TYPE_RANGE)
 #define TYPE_IS_INT(x)     TYPE_IS_T(x, TYPE_INT)
 #define TYPE_IS_UINT(x)    TYPE_IS_T(x, TYPE_UINT)
+#define TYPE_IS_ANY(x)     TYPE_IS_T(x, TYPE_ANY)
 #define TYPE_IS_ANY_INT(x) TYPE_IS_T(x, TYPE_ANY_INT)
 #define TYPE_IS_PTR(x)     TYPE_IS_T(x, TYPE_PTR)
 #define TYPE_IS_ARRAY(x)   TYPE_IS_T(x, TYPE_ARRAY)
@@ -50,6 +51,7 @@ enum type_tag {
     TYPE_RANGE,
     TYPE_INT,
     TYPE_UINT,
+    TYPE_ANY,
     TYPE_ANY_INT,
     TYPE_PTR,
     TYPE_ARRAY,
@@ -171,6 +173,7 @@ type_is_sized(const struct type *type)
         && !TYPE_IS_OPAQUE(type)
         && !TYPE_IS_MODULE(type)
         && !TYPE_IS_SIG(type)
+        && !TYPE_IS_ANY(type)
         && !TYPE_IS_ANY_INT(type);
 }
 
@@ -209,6 +212,8 @@ type_same(const struct type *t1, const struct type *t2)
 struct type *type_make_raw(struct expr *raw);
 
 struct type *type_get_invalid(void);
+
+struct type *type_get_any(void);
 
 struct type *type_get_any_int(void);
 

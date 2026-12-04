@@ -1758,7 +1758,31 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
                 expr->type = target
                            ? target
                            : type_get_slice(NULL, inner->array.item);
+            } else if (macro->macro.tag == MACRO_ZERO ||
+                       macro->macro.tag == MACRO_UNDEF) {
+                if (!TYPE_IS_ANY(expr->type))
+                    break;
+
+                if (!target)
+                    return false;
+
+                if (!checker_resolve_sized(state, expr->span, target)) {
+                    expr->type = type_get_invalid();
+                    return false;
+                }
+
+                expr->type = target;
+                return true;
             } else if (macro->macro.tag == MACRO_FILL) {
+                if (TYPE_IS_ANY(expr->type)) {
+                    if (!target || !TYPE_IS_ARRAY(target))
+                        return false;
+
+                    COERCE_PROPAGATE(macro->args[0], target->array.item);
+                    expr->type = target;
+                    return true;
+                }
+
                 if (!TYPE_IS_ARRAY(expr->type))
                     break;
 
@@ -1804,7 +1828,7 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
 
         default:
             // XXX: Implement all expr checks
-            assert(!TYPE_IS_ANY_INT(expr->type));
+            assert(!TYPE_IS_ANY_INT(expr->type) && !TYPE_IS_ANY(expr->type));
             break;
     }
 
@@ -2557,7 +2581,7 @@ checker_expr_array(struct checker *state, struct expr_array *expr,
         return true;
     }
 
-    if (!TYPE_IS_ANY_INT(type) && !type_is_sized(type)) {
+    if (!TYPE_IS_ANY_INT(type) && !TYPE_IS_ANY(type) && !type_is_sized(type)) {
         TYCHK_ERROR(state, expr->args[0]->span,
                     "Array element has unsized type '%pT'\n",
                     type);
@@ -2584,6 +2608,17 @@ checker_expr_array(struct checker *state, struct expr_array *expr,
         if (type_is_invalid(expr->args[i]->type)) {
             expr->expr.type = type_get_invalid();
             return false;
+        }
+
+        /*
+         * Defer unresolved <any> elements until a concrete type is seen
+         */
+        if (TYPE_IS_ANY(expr->args[i]->type) && type_is_untyped(type))
+            continue;
+
+        if (TYPE_IS_ANY(type) && type_is_untyped(expr->args[i]->type)) {
+            type = expr->args[i]->type;
+            continue;
         }
 
         /*
@@ -2689,7 +2724,8 @@ checker_expr_struct(struct checker *state, struct expr_struct *expr,
             if (!checker_expr(state, expr->fields[i].value, field_target)) {
                 expr->fields[i].value->type = type_get_invalid();
                 ok = false;
-            } else if (!TYPE_IS_ANY_INT(expr->fields[i].value->type) &&
+            } else if (!TYPE_IS_ANY(expr->fields[i].value->type) &&
+                       !TYPE_IS_ANY_INT(expr->fields[i].value->type) &&
                        !type_is_invalid(expr->fields[i].value->type) &&
                        !type_is_sized(expr->fields[i].value->type)) {
                 TYCHK_ERROR(state, expr->fields[i].value->span,
@@ -2993,14 +3029,10 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
         }
 
         if (expr->args_count == 0) {
-            if (!target) {
-                TYCHK_ERROR(state, expr->expr.span,
-                            "Cannot infer type of @%pS(), explicit type argument needed\n",
-                            expr->name);
-                expr->expr.type = type_get_invalid();
-                return false;
-            }
-            type = target;
+            /*
+             * If the target type is not known, try to defer until unification
+             */
+            type = target ? target : type_get_any();
         } else {
             type = checker_resolve_raw(state, expr->args[0]);
             if (!type)
@@ -3012,7 +3044,8 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
             }
         }
 
-        if (!checker_resolve_sized(state, expr->expr.span, type)) {
+        if (!TYPE_IS_ANY(type) &&
+            !checker_resolve_sized(state, expr->expr.span, type)) {
             expr->expr.type = type_get_invalid();
             return false;
         }
@@ -3033,10 +3066,26 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
 
         if (expr->args_count == 1) {
             if (!target) {
-                TYCHK_ERROR(state, expr->expr.span,
-                            "Cannot infer type of @fill, explicit count argument needed\n");
-                expr->expr.type = type_get_invalid();
-                return false;
+                if (!checker_expr(state, expr->args[0], NULL))
+                    return false;
+
+                type = expr->args[0]->type;
+                if (type_is_invalid(type)) {
+                    expr->expr.type = type_get_invalid();
+                    return true;
+                }
+
+                if (!TYPE_IS_ANY_INT(type) && !TYPE_IS_ANY(type) &&
+                    !type_is_sized(type)) {
+                    TYCHK_ERROR(state, expr->args[0]->span,
+                                "Array element has unsized type '%pT'\n",
+                                type);
+                    return false;
+                }
+
+                expr->macro.tag = MACRO_FILL;
+                expr->expr.type = type_get_any();
+                return true;
             }
 
             if (!TYPE_IS_ARRAY(target)) {

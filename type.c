@@ -13,6 +13,7 @@
     static struct type type_ ## sym = { .tag = _tag, __VA_ARGS__ };
 
 TYPE_PRIM(invalid, TYPE_INVALID)
+TYPE_PRIM(any, TYPE_ANY)
 TYPE_PRIM(any_int, TYPE_ANY_INT)
 TYPE_PRIM(void, TYPE_VOID)
 TYPE_PRIM(bool, TYPE_BOOL)
@@ -284,6 +285,12 @@ struct type *
 type_get_invalid(void)
 {
     return &type_invalid;
+}
+
+struct type *
+type_get_any(void)
+{
+    return &type_any;
 }
 
 struct type *
@@ -681,6 +688,10 @@ type_format(FILE *out, const struct type *type)
                 fprintf(out, "uint");
             break;
 
+        case TYPE_ANY:
+            fprintf(out, "<any>");
+            break;
+
         case TYPE_ANY_INT:
             fprintf(out, "<integer>");
             break;
@@ -764,6 +775,7 @@ type_is_untyped(const struct type *type)
         return false;
 
     switch (type->tag) {
+        case TYPE_ANY:
         case TYPE_ANY_INT:
             return true;
 
