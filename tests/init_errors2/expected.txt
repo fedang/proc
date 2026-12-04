@@ -1,0 +1,23 @@
+=== COMPILE EXIT: 1 ===
+main.lang:1: error: Global variable 'g_uninit' requires an initializer
+    1 | var g_uninit: int
+      | ^~~~~~~~~~~~~~~~~
+main.lang:2: error: Cannot initialize variable of type '[int, 4]' with type '[<integer>, 3]'
+    2 | var g_fill_mismatch: [int, 4] = @fill(1, 3)
+      |                                 ^~~~~~~~~~~
+main.lang:3: error: Global variable 'g_nonempty_void' does not have a constant initializer
+    3 | var g_nonempty_void: void = { _ = 1 }
+      |                             ^~~~~~~~~
+main.lang:6: error: Cannot infer type of @zero(), explicit type argument needed
+    6 |     var l_zero = @zero()
+      |                  ^~~~~~~
+main.lang:7: error: Cannot infer type of @undef(), explicit type argument needed
+    7 |     var l_undef = @undef()
+      |                   ^~~~~~~~
+main.lang:9: error: Array size cannot be negative
+    9 |     var l_fill_neg = @fill(1, -1)
+      |                      ^~~~~~~~~~~~
+main.lang:10: error: Expected a sized type, but got 'proc() -> int'
+   10 |     var l_zero_unsized = @zero(@type_of(main))
+      |                          ^~~~~~~~~~~~~~~~~~~~~
+info: Failed semantic analysis

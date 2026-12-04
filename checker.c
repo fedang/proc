@@ -2985,20 +2985,31 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
     }
 
     if (expr->name == symbol_zero || expr->name == symbol_undef) {
-        if (expr->body || expr->args_count != 1) {
+        if (expr->body || expr->args_count > 1) {
             TYCHK_ERROR(state, expr->expr.span,
-                        "Expected 1 argument: @%pS(type)\n",
-                        expr->name);
+                        "Expected 0 or 1 argument: @%pS() or @%pS(type)\n",
+                        expr->name, expr->name);
             return false;
         }
 
-        type = checker_resolve_raw(state, expr->args[0]);
-        if (!type)
-            return false;
+        if (expr->args_count == 0) {
+            if (!target) {
+                TYCHK_ERROR(state, expr->expr.span,
+                            "Cannot infer type of @%pS(), explicit type argument needed\n",
+                            expr->name);
+                expr->expr.type = type_get_invalid();
+                return false;
+            }
+            type = target;
+        } else {
+            type = checker_resolve_raw(state, expr->args[0]);
+            if (!type)
+                return false;
 
-        if (type_is_invalid(type)) {
-            expr->expr.type = type_get_invalid();
-            return true;
+            if (type_is_invalid(type)) {
+                expr->expr.type = type_get_invalid();
+                return true;
+            }
         }
 
         if (!checker_resolve_sized(state, expr->expr.span, type)) {
@@ -3014,10 +3025,41 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
     }
 
     if (expr->name == symbol_fill) {
-        if (expr->body || expr->args_count != 2) {
-            TYCHK_ERROR(state, expr->expr.span,
-                        "Expected 2 arguments: @fill(value, count)\n");
-            return false;
+        if (expr->body || expr->args_count < 1 || expr->args_count > 2) {
+             TYCHK_ERROR(state, expr->expr.span,
+                        "Expected 1 or 2 arguments: @fill(value) or @fill(value, count)\n");
+             return false;
+         }
+
+        if (expr->args_count == 1) {
+            if (!target) {
+                TYCHK_ERROR(state, expr->expr.span,
+                            "Cannot infer type of @fill, explicit count argument needed\n");
+                expr->expr.type = type_get_invalid();
+                return false;
+            }
+
+            if (!TYPE_IS_ARRAY(target)) {
+                TYCHK_ERROR(state, expr->expr.span,
+                            "Expected array target type for @fill, but got '%pT'\n",
+                            target);
+                expr->expr.type = type_get_invalid();
+                return false;
+            }
+
+            if (!checker_expr_typed(state, expr->args[0], target->array.item)) {
+                if (!type_is_invalid(expr->args[0]->type)) {
+                    TYCHK_ERROR(state, expr->args[0]->span,
+                                "Cannot fill array element of type '%pT' with type '%pT'\n",
+                                target->array.item, expr->args[0]->type);
+                }
+                expr->expr.type = type_get_invalid();
+                return false;
+            }
+
+            expr->macro.tag = MACRO_FILL;
+            expr->expr.type = target;
+            return true;
         }
 
         op_target = target && TYPE_IS_ARRAY(target)
