@@ -34,6 +34,9 @@
     X(typeof, type_of) \
     X(cast, cast) \
     X(slice, slice) \
+    X(zero, zero) \
+    X(undef, undef) \
+    X(fill, fill) \
     /* End */
 
 struct symbol {

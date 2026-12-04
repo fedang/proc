@@ -405,6 +405,13 @@ eval_expr(struct eval *state, struct expr *expr, struct value *out)
         case EXPR_MACRO:
             return eval_expr_macro(state, EXPR_AS_MACRO(expr), out);
 
+        case EXPR_BLOCK:
+            if (EXPR_AS_BLOCK(expr)->items_count == 0) {
+                *out = value_make_void();
+                return EVAL_OK;
+            }
+            return EVAL_NOT_CONST;
+
         default:
             return EVAL_NOT_CONST;
     }

@@ -972,6 +972,42 @@ irgen_cast_instr(const struct type *src, const struct type *dst)
 }
 
 static struct irval
+irgen_init_array(struct irgen *state, struct type *type, struct type *inner,
+                 size_t count, struct irval val, struct irval ptr, struct irval idx)
+{
+    unsigned loop_label, body_label, done_label;
+    struct irval next, idx_val, cond, elem_ptr;
+    struct type *idx_type;
+
+    idx_type = type_get_uint(NULL, type_ptr_bits());
+    irgen_emit_store(state, idx_type, idx, IRVAL_INT(0));
+
+    loop_label = irgen_fresh_label(state);
+    body_label = irgen_fresh_label(state);
+    done_label = irgen_fresh_label(state);
+
+    irgen_emit_br(state, loop_label);
+    irgen_emit_block(state, loop_label);
+
+    idx_val = irgen_emit_load(state, idx_type, idx);
+    cond = irgen_emit_simple2(state, "icmp ult", idx_type,
+                              idx_val, IRVAL_INT(count));
+    irgen_emit_condbr(state, cond, body_label, done_label);
+
+    irgen_emit_block(state, body_label);
+    elem_ptr = irgen_emit_gep(state, type, ptr, 2,
+                              IRVAL_INT(0), NULL, idx_val, idx_type);
+    irgen_emit_store(state, inner, elem_ptr, val);
+    next = irgen_emit_simple2(state, "add", idx_type,
+                              idx_val, IRVAL_INT(1));
+    irgen_emit_store(state, idx_type, idx, next);
+    irgen_emit_br(state, loop_label);
+
+    irgen_emit_block(state, done_label);
+    return irgen_emit_load(state, type, ptr);
+}
+
+static struct irval
 irgen_expr_macro(struct irgen *state, struct expr_macro *expr)
 {
     struct type *type;
@@ -1025,6 +1061,34 @@ irgen_expr_macro(struct irgen *state, struct expr_macro *expr)
             val = irgen_emit_insertvalue(state, val, expr->expr.type,
                                          IRVAL_INT(count), type_get_int(NULL, 0), 1);
             return val;
+
+        case MACRO_ZERO:
+            return type_is_zst(expr->expr.type)
+                 ? IRVAL_POISON()
+                 : IRVAL_ZERO();
+
+        case MACRO_UNDEF:
+            return type_is_zst(expr->expr.type)
+                 ? IRVAL_POISON()
+                 : IRVAL_UNDEF();
+
+        case MACRO_FILL:
+            type = expr->expr.type->array.item;
+            count = expr->expr.type->array.count;
+
+            val = irgen_expr(state, expr->args[0]);
+            if (state->terminated)
+                return IRVAL_POISON();
+
+            if (type_is_zst(expr->expr.type) || count == 0)
+                return IRVAL_POISON();
+
+            if (val.tag == IRVAL_ZERO || val.tag == IRVAL_UNDEF)
+                return val;
+
+            return irgen_init_array(state, expr->expr.type, type, count,
+                                    val, IRVAL_REG(expr->slot),
+                                    IRVAL_REG(expr->idx_slot));
 
         default:
             unreachable();
@@ -1366,6 +1430,13 @@ irgen_hoist_expr(struct irgen *state, struct expr *expr)
                 irgen_hoist_expr(state, macro->args[1]);
             } else if (macro->macro.tag == MACRO_SLICE) {
                 irgen_hoist_expr(state, macro->args[0]);
+            } else if (macro->macro.tag == MACRO_FILL) {
+                if (!type_is_zst(expr->type) && expr->type->array.count > 0) {
+                    macro->slot = irgen_emit_simple0(state, "alloca", expr->type).reg;
+                    macro->idx_slot = irgen_emit_simple0(state, "alloca",
+                                                         type_get_uint(NULL, type_ptr_bits())).reg;
+                }
+                irgen_hoist_expr(state, macro->args[0]);
             }
             break;
 
@@ -1519,10 +1590,56 @@ irgen_decl_struct(struct irgen *state, struct decl_struct *decl)
 }
 
 static void
+irgen_const_value(struct irgen *state, struct type *type, struct expr *expr)
+{
+    struct expr_macro *macro;
+    struct irval val;
+    size_t i;
+
+    if (EXPR_IS_MACRO(expr) && EXPR_AS_MACRO(expr)->macro.tag == MACRO_FILL) {
+        macro = EXPR_AS_MACRO(expr);
+        IR_EMITF(state, "[ ");
+        for (i = 0; i < type->array.count; i++) {
+            if (i != 0)
+                IR_EMITF(state, ", ");
+            irgen_type(state, type->array.item);
+            IR_EMITC(state, ' ');
+            irgen_const_value(state, type->array.item, macro->args[0]);
+        }
+        IR_EMITF(state, " ]");
+        return;
+    }
+
+    switch (expr->ctval.tag) {
+        case VALUE_INTEGER:
+            if (TYPE_IS_PTR(type)) {
+                IR_EMITF(state, "inttoptr (i%zu %" PRId64 " to ptr)",
+                         type_ptr_size() * 8, expr->ctval.integer);
+                return;
+            }
+            /* fall through */
+
+        case VALUE_BOOL:
+            IR_EMITF(state, "%" PRId64, expr->ctval.integer);
+            return;
+
+        case VALUE_STRING:
+            val = irgen_alloc_string(state, expr->ctval.string);
+            irgen_val(state, val);
+            return;
+
+        default:
+            unreachable();
+    }
+}
+
+static void
 irgen_decl_var(struct irgen *state, struct decl_var *decl)
 {
     struct symbol *link_sym;
-    struct irval val;
+    struct expr *init;
+    struct type *type;
+
 
     if (!BIND_IS_EMIT(decl->decl.bind))
         return;
@@ -1538,38 +1655,47 @@ irgen_decl_var(struct irgen *state, struct decl_var *decl)
     IR_EMITF(state, "\n@\"%s\" = global ", link_sym->str);
     irgen_type(state, decl->type);
 
-    if (decl->value) {
-        switch (decl->value->ctval.tag) {
-            case VALUE_INTEGER:
-                if (TYPE_IS_PTR(decl->type)) {
-                    if (decl->value->ctval.integer == 0) {
-                        IR_EMITF(state, " null\n");
-                    } else {
-                        IR_EMITF(state, " inttoptr (i%zu %" PRId64 " to ptr)\n",
-                                 type_ptr_size() * 8,
-                                 decl->value->ctval.integer);
-                    }
-                    return;
-                }
-                /* fall through */
-
-            case VALUE_BOOL:
-                IR_EMITF(state, " %" PRId64 "\n", decl->value->ctval.integer);
-                return;
-
-            case VALUE_STRING:
-                IR_EMITC(state, ' ');
-                val = irgen_alloc_string(state, decl->value->ctval.string);
-                irgen_val(state, val);
-                IR_EMITC(state, '\n');
-                return;
-
-            default:
-                break;
+    /*
+     * Unwrap nested @fill to fast-path zero, undef, void, and empty arrays
+     */
+    type = decl->type;
+    init = decl->value;
+    while (init && EXPR_IS_MACRO(init) &&
+           EXPR_AS_MACRO(init)->macro.tag == MACRO_FILL) {
+        if (type->array.count == 0) {
+            IR_EMITF(state, " zeroinitializer\n");
+            return;
         }
+        type = type->array.item;
+        init = EXPR_AS_MACRO(init)->args[0];
     }
 
-    IR_EMITF(state, " zeroinitializer\n");
+    if (!init ||
+        (EXPR_IS_MACRO(init) &&
+         EXPR_AS_MACRO(init)->macro.tag == MACRO_ZERO)) {
+        IR_EMITF(state, " zeroinitializer\n");
+        return;
+    }
+
+    if (EXPR_IS_MACRO(init) &&
+        EXPR_AS_MACRO(init)->macro.tag == MACRO_UNDEF) {
+        IR_EMITF(state, " undef\n");
+        return;
+    }
+
+    if (init->ctval.tag == VALUE_VOID ||
+        ((init->ctval.tag == VALUE_INTEGER ||
+          init->ctval.tag == VALUE_BOOL) &&
+         init->ctval.integer == 0)) {
+        IR_EMITF(state, TYPE_IS_PTR(decl->type)
+                        ? " null\n"
+                        : " zeroinitializer\n");
+        return;
+    }
+
+    IR_EMITC(state, ' ');
+    irgen_const_value(state, decl->type, decl->value);
+    IR_EMITC(state, '\n');
 }
 
 static void

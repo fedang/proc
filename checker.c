@@ -1710,6 +1710,42 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
                 expr->type = target
                            ? target
                            : type_get_slice(NULL, inner->array.item);
+            } else if (macro->macro.tag == MACRO_FILL) {
+                if (!TYPE_IS_ARRAY(expr->type))
+                    break;
+
+                type = NULL;
+                if (target) {
+                    if (!TYPE_IS_ARRAY(target) ||
+                        target->array.count != expr->type->array.count) {
+                        return false;
+                    }
+                    type = target->array.item;
+                }
+
+                COERCE_PROPAGATE(macro->args[0], type);
+
+                inner = macro->args[0]->type;
+                if (expr->type->array.count > 0 && type_is_sized(inner)) {
+                    if (!checker_resolve_layout(state, inner)) {
+                        expr->type = type_get_invalid();
+                        return false;
+                    }
+
+                    // XXX: Dedup with resolve raw?
+                    if (type_sizeof(inner) >
+                        (size_t)INT64_MAX / expr->type->array.count) {
+                        TYCHK_ERROR(state, expr->span,
+                                    "Array type is too large\n");
+                        expr->type = type_get_invalid();
+                        return false;
+                    }
+                }
+
+                expr->type = target
+                           ? target
+                           : type_get_array(NULL, inner, expr->type->array.count);
+                return true;
             } else if (macro->macro.tag == MACRO_EXPR) {
                 COERCE_PROPAGATE(macro->macro.expr, target);
                 expr->type = macro->macro.expr->type;
@@ -2623,6 +2659,7 @@ static bool
 checker_expr_macro(struct checker *state, struct expr_macro *expr)
 {
     struct type *arg, *target, *type;
+    int64_t count;
 
     if (expr->macro.tag != MACRO_INVALID)
         return true;
@@ -2798,6 +2835,87 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr)
 
         expr->macro.tag = MACRO_SLICE;
         expr->expr.type = type_get_slice(NULL, type);
+        return true;
+    }
+
+    if (expr->name == symbol_zero || expr->name == symbol_undef) {
+        if (expr->body || expr->args_count != 1) {
+            TYCHK_ERROR(state, expr->expr.span,
+                        "Expected 1 argument: @%pS(type)\n",
+                        expr->name);
+            return false;
+        }
+
+        type = checker_resolve_raw(state, expr->args[0]);
+        if (!type)
+            return false;
+
+        if (type_is_invalid(type)) {
+            expr->expr.type = type_get_invalid();
+            return true;
+        }
+
+        if (!checker_resolve_layout(state, type)) {
+            expr->expr.type = type_get_invalid();
+            return false;
+        }
+
+        if (!type_is_sized(type)) {
+            TYCHK_ERROR(state, expr->expr.span,
+                        "Expected a sized type, but got '%pT'\n",
+                        type);
+            return false;
+        }
+
+        expr->macro.tag = expr->name == symbol_zero
+                        ? MACRO_ZERO
+                        : MACRO_UNDEF;
+        expr->expr.type = type;
+        return true;
+    }
+
+    if (expr->name == symbol_fill) {
+        if (expr->body || expr->args_count != 2) {
+            TYCHK_ERROR(state, expr->expr.span,
+                        "Expected 2 arguments: @fill(value, count)\n");
+            return false;
+        }
+
+        if (!checker_expr(state, expr->args[0]))
+            return false;
+
+        type = expr->args[0]->type;
+        if (type_is_invalid(type)) {
+            expr->expr.type = type_get_invalid();
+            return true;
+        }
+
+        if (!TYPE_IS_ANY_INT(type) && !type_is_sized(type)) {
+            TYCHK_ERROR(state, expr->args[0]->span,
+                        "Array element has unsized type '%pT'\n",
+                        type);
+            return false;
+        }
+
+        if (!checker_expr(state, expr->args[1]))
+            return false;
+
+        if (type_is_invalid(expr->args[1]->type)) {
+            expr->expr.type = type_get_invalid();
+            return true;
+        }
+
+        if (!checker_eval_const(state, expr->args[1], &count))
+            return false;
+
+        if (count < 0) {
+            TYCHK_ERROR(state, expr->args[1]->span,
+                        "Array size cannot be negative\n");
+            return false;
+        }
+
+        expr->macro.tag = MACRO_FILL;
+        expr->expr.type = type_get_array(NULL, type, count);
         return true;
     }
 
@@ -3652,6 +3770,7 @@ checker_validate_decl(struct checker *state, struct decl *decl)
     struct decl_var *var;
     struct proc_arg *ptr;
     struct scope *saved;
+    struct expr *init;
     size_t i;
     bool ok = true;
 
@@ -3691,11 +3810,22 @@ checker_validate_decl(struct checker *state, struct decl *decl)
         if (type_is_invalid(var->type))
             return false;
 
-        /*
-         * Globals without explicit initializer will get zeroed
-         */
-        if (!var->value)
+        if (BIND_IS_EXTERN(var->decl.bind)) {
+            if (var->value) {
+                TYCHK_ERROR(state, var->value->span,
+                            "External variable '%pS' cannot have an initializer\n",
+                            var->sym);
+                return false;
+            }
             return true;
+        }
+
+        if (!var->value) {
+            TYCHK_ERROR(state, var->decl.span,
+                        "Global variable '%pS' requires an initializer\n",
+                        var->sym);
+            return false;
+        }
 
         if (!checker_expr_typed(state, var->value, var->type)) {
             if (!type_is_invalid(var->value->type)) {
@@ -3706,20 +3836,36 @@ checker_validate_decl(struct checker *state, struct decl *decl)
             return false;
         }
 
-        switch (eval_try_ctval(&state->eval, var->value)) {
+        /*
+         * Unwrap nested @fill builtins to validate the leaf initializer
+         */
+        init = var->value;
+        while (EXPR_IS_MACRO(init) &&
+               EXPR_AS_MACRO(init)->macro.tag == MACRO_FILL) {
+            init = EXPR_AS_MACRO(init)->args[0];
+        }
+
+        if (EXPR_IS_MACRO(init) &&
+            (EXPR_AS_MACRO(init)->macro.tag == MACRO_ZERO ||
+             EXPR_AS_MACRO(init)->macro.tag == MACRO_UNDEF)) {
+            return true;
+        }
+
+        switch (eval_try_ctval(&state->eval, init)) {
             case EVAL_OK:
-                if (var->value->ctval.tag == VALUE_INTEGER ||
-                    var->value->ctval.tag == VALUE_BOOL ||
-                    var->value->ctval.tag == VALUE_STRING)
+                if (init->ctval.tag == VALUE_INTEGER ||
+                    init->ctval.tag == VALUE_BOOL ||
+                    init->ctval.tag == VALUE_VOID ||
+                    init->ctval.tag == VALUE_STRING)
                     return true;
 
-                TYCHK_ERROR(state, var->value->span,
+                TYCHK_ERROR(state, init->span,
                             "Global variable '%pS' has unsupported constant type '%pT'\n",
-                            var->sym, var->value->type);
+                            var->sym, init->type);
                 break;
 
             case EVAL_NOT_CONST:
-                TYCHK_ERROR(state, var->value->span,
+                TYCHK_ERROR(state, init->span,
                             "Global variable '%pS' does not have a constant initializer\n",
                             var->sym);
                 break;

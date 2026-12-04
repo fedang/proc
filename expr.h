@@ -130,6 +130,9 @@ enum macro_tag {
     MACRO_COUNTOF,
     MACRO_CAST,
     MACRO_SLICE,
+    MACRO_ZERO,
+    MACRO_UNDEF,
+    MACRO_FILL,
 };
 
 struct macro {
@@ -209,6 +212,8 @@ struct expr_macro {
     struct symbol *name;
     struct expr *body;
     struct macro macro;
+    unsigned slot;
+    unsigned idx_slot;
     size_t args_count;
     struct expr *args[];
 };

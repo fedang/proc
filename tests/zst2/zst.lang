@@ -1,7 +1,7 @@
 struct zst { }
 
-var x: void
-var y: zst
+var x: void = {}
+var y: zst = @zero(zst)
 
 proc main(): int {
     var X: void = x
