@@ -352,6 +352,26 @@ eval_expr_macro(struct eval *state, struct expr_macro *expr, struct value *out)
             *out = value_make_integer(expr->macro.value);
             return EVAL_OK;
 
+        case MACRO_ZERO:
+            switch (expr->expr.type->tag) {
+                case TYPE_INT:
+                case TYPE_UINT:
+                case TYPE_PTR:
+                    *out = value_make_integer(0);
+                    return EVAL_OK;
+
+                case TYPE_BOOL:
+                    *out = value_make_bool(false);
+                    return EVAL_OK;
+
+                case TYPE_VOID:
+                    *out = value_make_void();
+                    return EVAL_OK;
+
+                default:
+                    return EVAL_NOT_CONST;
+            }
+
         case MACRO_CAST:
             status = eval_expr(state, expr->args[1], &op);
             if (status != EVAL_OK)

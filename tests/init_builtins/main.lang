@@ -20,6 +20,7 @@ var g_zst: Empty = @zero()
 var g_empty_arr: [int, 0] = @undef()
 var g_void: void = {}
 var g_void_arr: [void, 4] = @fill({})
+var g_ct_zero: int = @zero(int) + 9
 
 var eval_calls: int = 0
 
@@ -97,6 +98,7 @@ proc main(): int {
     var ptr_sl1: *u8 = @slice(&[5, 6]).ptr
     var ptr_sl2: *u8 = @slice(&[@zero()]).ptr
     var ptr_sl3: *u8 = (&[@slice(&[7, 8])][0]).ptr
+    var ct_zero_arr: [u8, @zero(int) + 4] = @zero()
 
     _ = lr
     _ = lz
@@ -162,6 +164,9 @@ proc main(): int {
     }
     if *ptr_sl1 != 5 || *ptr_sl2 != 0 || *ptr_sl3 != 7 {
         return 18
+    }
+    if g_ct_zero != 9 || @count_of(@type_of(ct_zero_arr)) != 4 {
+        return 19
     }
 
     return 0
