@@ -220,7 +220,7 @@ irgen_emit_simple0(struct irgen *state, const char *instr, struct type *type)
     out = IRVAL_REG(irgen_fresh_reg(state));
     IR_EMITF(state, "\t%%%u = %s ", out.reg, instr);
     irgen_type(state, type);
-    fputc('\n', state->out);
+    IR_EMITC(state, '\n');
     return out;
 }
 
@@ -268,8 +268,28 @@ irgen_emit_phi(struct irgen *state, struct type *type, unsigned n, ...)
         IR_EMITF(state, ", %%b%u ]", label);
     }
 
-    fputc('\n', state->out);
+    IR_EMITC(state, '\n');
     va_end(args);
+    return out;
+}
+
+static struct irval
+irgen_emit_conv(struct irgen *state, const char *instr, struct irval val,
+                struct type *src, struct type *dst)
+{
+    struct irval out;
+
+    out = IRVAL_REG(irgen_fresh_reg(state));
+
+    IR_EMITF(state, "\t%%%u = %s ", out.reg, instr);
+    irgen_type(state, src);
+
+    IR_EMITC(state, ' ');
+    irgen_val(state, val);
+    IR_EMITF(state, " to ");
+    irgen_type(state, dst);
+
+    IR_EMITC(state, '\n');
     return out;
 }
 
@@ -277,12 +297,35 @@ static struct irval
 irgen_emit_gep(struct irgen *state, struct type *type, struct irval ptr,
                unsigned n, ...)
 {
+    struct gep_index {
+        struct irval val;
+        struct type *type;
+    } *slot, *idxs;
     struct irval idx, out;
-    struct type *idx_type;
-    unsigned i;
+    struct type *idx_type, *conv;
+    struct scratch_frame scratch;
+    size_t i;
     va_list args;
 
+    scratch_begin(&scratch);
     va_start(args, n);
+    for (i = 0; i < n; i++) {
+        idx = va_arg(args, struct irval);
+        idx_type = va_arg(args, struct type *);
+
+        if (idx_type && TYPE_IS_UINT(idx_type) &&
+            type_bit_width(idx_type) < type_ptr_bits()) {
+            conv = type_get_uint(NULL, type_ptr_bits());
+            idx = irgen_emit_conv(state, "zext", idx, idx_type, conv);
+            idx_type = conv;
+        }
+
+        slot = scratch_append(&scratch, sizeof(*slot));
+        slot->val = idx;
+        slot->type = idx_type;
+    }
+    va_end(args);
+
     out = IRVAL_REG(irgen_fresh_reg(state));
     IR_EMITF(state, "\t%%%u = getelementptr ", out.reg);
     irgen_type(state, type);
@@ -290,23 +333,20 @@ irgen_emit_gep(struct irgen *state, struct type *type, struct irval ptr,
     IR_EMITF(state, ", ptr ");
     irgen_val(state, ptr);
 
+    idxs = scratch_data(&scratch);
     for (i = 0; i < n; i++) {
-        idx = va_arg(args, struct irval);
-        idx_type = va_arg(args, struct type *);
-
         IR_EMITF(state, ", ");
-        if (idx_type)
-            irgen_type(state, idx_type);
+        if (idxs[i].type)
+            irgen_type(state, idxs[i].type);
         else
             IR_EMITF(state, "i32");
 
         IR_EMITC(state, ' ');
-
-        irgen_val(state, idx);
+        irgen_val(state, idxs[i].val);
     }
 
-    fputc('\n', state->out);
-    va_end(args);
+    IR_EMITC(state, '\n');
+    scratch_end(&scratch);
     return out;
 }
 
@@ -347,26 +387,6 @@ irgen_emit_insertvalue(struct irgen *state, struct irval arr, struct type *arr_t
     IR_EMITC(state, ' ');
     irgen_val(state, val);
     IR_EMITF(state, ", %zu\n", idx);
-    return out;
-}
-
-static struct irval
-irgen_emit_conv(struct irgen *state, const char *instr, struct irval val,
-                struct type *src, struct type *dst)
-{
-    struct irval out;
-
-    out = IRVAL_REG(irgen_fresh_reg(state));
-
-    IR_EMITF(state, "\t%%%u = %s ", out.reg, instr);
-    irgen_type(state, src);
-
-    IR_EMITC(state, ' ');
-    irgen_val(state, val);
-    IR_EMITF(state, " to ");
-    irgen_type(state, dst);
-
-    fputc('\n', state->out);
     return out;
 }
 
@@ -418,7 +438,7 @@ irgen_emit_ret(struct irgen *state, struct type *type, struct irval val)
         irgen_val(state, val);
     }
 
-    fputc('\n', state->out);
+    IR_EMITC(state, '\n');
     state->terminated = true;
 }
 

@@ -115,6 +115,18 @@ size_t type_ptr_size(void);
 
 size_t type_int_size(void);
 
+static inline size_t
+type_ptr_bits(void)
+{
+    return type_ptr_size() * 8;
+}
+
+static inline size_t
+type_int_bits(void)
+{
+    return type_int_size() * 8;
+}
+
 size_t type_sizeof(const struct type *type);
 
 size_t type_alignof(const struct type *type);
