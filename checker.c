@@ -205,6 +205,10 @@ static bool checker_resolve_type(struct checker *state, struct type **type);
 
 static bool checker_resolve_binding(struct checker *state, struct binding *bind);
 
+static bool checker_resolve_binding_span(struct checker *state,
+                                         struct binding *bind,
+                                         const struct span *span);
+
 static struct type *checker_resolve_raw(struct checker *state, struct expr *expr);
 
 static bool checker_expr(struct checker *state, struct expr *expr,
@@ -255,27 +259,10 @@ checker_binding_type(struct checker *state, struct binding *bind,
                      struct span span)
 {
     /*
-     * If we don't have a type yet, this is cyclic
+     * Ensure this binding is not cyclic
      */
-    if (bind->status == RESOLVE_PENDING && !bind->type) {
-        TYCHK_ERROR(state, span,
-                    "Cyclic definition involving symbol '%pS'\n",
-                    bind->sym);
-
-        if (bind->decl) {
-            TYCHK_INFO(state, bind->decl->span,
-                       "Symbol '%pS' was originally declared here\n",
-                       bind->sym);
-        }
-
-        bind->type = type_get_invalid();
+    if (!checker_resolve_binding_span(state, bind, &span))
         return NULL;
-    }
-
-    if (bind->status != RESOLVE_DONE) {
-        if (!checker_resolve_binding(state, bind))
-            return NULL;
-    }
 
     /*
      * If this binding was sealed by a signature and we are outside its
@@ -879,7 +866,7 @@ checker_eval_import(struct checker *state, struct scope *curr_scope,
          * If we found a module already in scope, resolve it now
          */
         if (bind) {
-            if (!checker_resolve_binding(state, bind))
+            if (!checker_resolve_binding_span(state, bind, &path->span))
                 return NULL;
 
             if (type_is_invalid(bind->type))
@@ -954,7 +941,7 @@ checker_eval_import(struct checker *state, struct scope *curr_scope,
         if (!checker_binding_visible(state, bind, path->span))
             return NULL;
 
-        if (!checker_resolve_binding(state, bind))
+        if (!checker_resolve_binding_span(state, bind, &path->span))
             return NULL;
 
         if (type_is_invalid(bind->type))
@@ -1212,7 +1199,8 @@ checker_resolve_module(struct checker *state, struct decl_module *mod)
 }
 
 static bool
-checker_resolve_binding(struct checker *state, struct binding *bind)
+checker_resolve_binding_span(struct checker *state, struct binding *bind,
+                             const struct span *span)
 {
     struct decl_proc *proc;
     struct decl_type *d_type;
@@ -1231,22 +1219,20 @@ checker_resolve_binding(struct checker *state, struct binding *bind)
 
     if (bind->status == RESOLVE_PENDING) {
         /*
-         * Bindings whose type is set before resolution (e.g. modules)
+         * Bindings whose type is set before resolution (e.g. modules, structs)
          * can be safely looked up recursively
          */
         if (bind->type)
             return true;
 
         assert(bind->decl && "primitives should not be pending");
-        TYCHK_ERROR(state, bind->decl->span,
+        TYCHK_ERROR(state, *(span ? span : &bind->decl->span),
                     "Cyclic definition involving symbol '%pS'\n",
                     bind->sym);
 
-        if (bind->scope && bind->scope->file) {
-            TYCHK_INFO(state, bind->decl->span,
-                       "Symbol '%pS' was originally declared here\n",
-                       bind->sym);
-        }
+        TYCHK_INFO(state, bind->decl->span,
+                   "Symbol '%pS' was originally declared here\n",
+                   bind->sym);
 
         bind->type = type_get_invalid();
         return false;
@@ -1457,6 +1443,12 @@ checker_resolve_binding(struct checker *state, struct binding *bind)
 
     bind->status = RESOLVE_DONE;
     return ok;
+}
+
+static bool
+checker_resolve_binding(struct checker *state, struct binding *bind)
+{
+    return checker_resolve_binding_span(state, bind, NULL);
 }
 
 /*
