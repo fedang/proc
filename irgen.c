@@ -145,7 +145,7 @@ irgen_type(struct irgen *state, struct type *type)
             break;
 
         case TYPE_SLICE:
-            IR_EMITF(state, "{ ptr, i%zu }",  type_int_size() * 8);
+            IR_EMITF(state, "{ ptr, i%zu }",  type_int_bits());
             break;
 
         case TYPE_STRUCT:
@@ -169,7 +169,7 @@ irgen_type(struct irgen *state, struct type *type)
 
         case TYPE_RANGE:
             IR_EMITF(state, "{ i%zu, i%zu }",
-                     type_int_size() * 8, type_int_size() * 8);
+                     type_int_bits(), type_int_bits());
             break;
 
         default:
@@ -1593,8 +1593,46 @@ static void
 irgen_const_value(struct irgen *state, struct type *type, struct expr *expr)
 {
     struct expr_macro *macro;
+    struct expr *leaf;
+    struct type *leaf_type;
     struct irval val;
     size_t i;
+
+    /*
+     * Unwrap nested @fill to zero, undef, void respectively
+     */
+    leaf = expr;
+    leaf_type = type;
+
+    while (leaf && EXPR_IS_MACRO(leaf) &&
+           EXPR_AS_MACRO(leaf)->macro.tag == MACRO_FILL) {
+        if (leaf_type->array.count == 0) {
+            IR_EMITF(state, " zeroinitializer\n");
+            return;
+        }
+        leaf_type = leaf_type->array.item;
+        leaf = EXPR_AS_MACRO(leaf)->args[0];
+    }
+
+    if (!leaf || (EXPR_IS_MACRO(leaf) &&
+                  EXPR_AS_MACRO(leaf)->macro.tag == MACRO_ZERO)) {
+        IR_EMITF(state, " zeroinitializer\n");
+        return;
+    }
+
+    if (EXPR_IS_MACRO(leaf) &&
+        EXPR_AS_MACRO(leaf)->macro.tag == MACRO_UNDEF) {
+        IR_EMITF(state, " undef\n");
+        return;
+    }
+
+    if (leaf->ctval.tag == VALUE_VOID ||
+        ((leaf->ctval.tag == VALUE_INTEGER ||
+          leaf->ctval.tag == VALUE_BOOL) &&
+         leaf->ctval.integer == 0)) {
+        IR_EMITF(state, " zeroinitializer\n");
+        return;
+    }
 
     if (EXPR_IS_MACRO(expr) && EXPR_AS_MACRO(expr)->macro.tag == MACRO_FILL) {
         macro = EXPR_AS_MACRO(expr);
@@ -1614,7 +1652,7 @@ irgen_const_value(struct irgen *state, struct type *type, struct expr *expr)
         case VALUE_INTEGER:
             if (TYPE_IS_PTR(type)) {
                 IR_EMITF(state, "inttoptr (i%zu %" PRId64 " to ptr)",
-                         type_ptr_size() * 8, expr->ctval.integer);
+                         type_ptr_bits(), expr->ctval.integer);
                 return;
             }
             /* fall through */
@@ -1638,8 +1676,6 @@ static void
 irgen_decl_var(struct irgen *state, struct decl_var *decl)
 {
     struct symbol *link_sym;
-    struct expr *init;
-    struct type *type;
 
     if (!BIND_IS_EMIT(decl->decl.bind))
         return;
@@ -1654,44 +1690,6 @@ irgen_decl_var(struct irgen *state, struct decl_var *decl)
 
     IR_EMITF(state, "\n@\"%s\" = global ", link_sym->str);
     irgen_type(state, decl->type);
-
-    /*
-     * Unwrap nested @fill to fast-path zero, undef, void, and empty arrays
-     */
-    type = decl->type;
-    init = decl->value;
-    while (init && EXPR_IS_MACRO(init) &&
-           EXPR_AS_MACRO(init)->macro.tag == MACRO_FILL) {
-        if (type->array.count == 0) {
-            IR_EMITF(state, " zeroinitializer\n");
-            return;
-        }
-        type = type->array.item;
-        init = EXPR_AS_MACRO(init)->args[0];
-    }
-
-    if (!init ||
-        (EXPR_IS_MACRO(init) &&
-         EXPR_AS_MACRO(init)->macro.tag == MACRO_ZERO)) {
-        IR_EMITF(state, " zeroinitializer\n");
-        return;
-    }
-
-    if (EXPR_IS_MACRO(init) &&
-        EXPR_AS_MACRO(init)->macro.tag == MACRO_UNDEF) {
-        IR_EMITF(state, " undef\n");
-        return;
-    }
-
-    if (init->ctval.tag == VALUE_VOID ||
-        ((init->ctval.tag == VALUE_INTEGER ||
-          init->ctval.tag == VALUE_BOOL) &&
-         init->ctval.integer == 0)) {
-        IR_EMITF(state, TYPE_IS_PTR(decl->type)
-                        ? " null\n"
-                        : " zeroinitializer\n");
-        return;
-    }
 
     IR_EMITC(state, ' ');
     irgen_const_value(state, decl->type, decl->value);
