@@ -16,6 +16,7 @@ TYPE_PRIM(invalid, TYPE_INVALID)
 TYPE_PRIM(any, TYPE_ANY)
 TYPE_PRIM(any_int, TYPE_ANY_INT)
 TYPE_PRIM(void, TYPE_VOID)
+TYPE_PRIM(never, TYPE_NEVER)
 TYPE_PRIM(bool, TYPE_BOOL)
 TYPE_PRIM(range, TYPE_RANGE)
 TYPE_PRIM(int, TYPE_INT, .bit_width = 0)
@@ -55,6 +56,7 @@ type_hash(const struct type *type)
 
     switch (type->tag) {
         case TYPE_VOID:
+        case TYPE_NEVER:
         case TYPE_BOOL:
         case TYPE_RANGE:
             break;
@@ -124,6 +126,7 @@ type_equal(const struct type *t1, const struct type *t2)
 
     switch (t1->tag) {
         case TYPE_VOID:
+        case TYPE_NEVER:
         case TYPE_BOOL:
         case TYPE_RANGE:
             return true;
@@ -336,6 +339,19 @@ type_get_range(struct attr *attr)
     return attr
         ? type_intern(&key)
         : &type_range;
+}
+
+struct type *
+type_get_never(struct attr *attr)
+{
+    struct type key = {
+        .tag = TYPE_NEVER,
+        .attr = attr
+    };
+
+    return attr
+        ? type_intern(&key)
+        : &type_never;
 }
 
 struct type *
@@ -581,6 +597,7 @@ type_try_sizeof(const struct type *type, size_t *out)
             /* fall through */
 
         case TYPE_VOID:
+        case TYPE_NEVER:
             size = 0;
             break;
 
@@ -650,6 +667,7 @@ type_alignof(const struct type *type)
             /* fall through */
 
         case TYPE_VOID:
+        case TYPE_NEVER:
         case TYPE_BOOL:
             return 1;
 
@@ -816,6 +834,10 @@ type_format(FILE *out, const struct type *type)
 
         case TYPE_VOID:
             fprintf(out, "void");
+            break;
+
+        case TYPE_NEVER:
+            fprintf(out, "never");
             break;
 
         case TYPE_INT:

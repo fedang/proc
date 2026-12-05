@@ -12,6 +12,7 @@
 #define TYPE_IS_RAW(x)     TYPE_IS_T(x, TYPE_RAW)
 #define TYPE_IS_BOOL(x)    TYPE_IS_T(x, TYPE_BOOL)
 #define TYPE_IS_VOID(x)    TYPE_IS_T(x, TYPE_VOID)
+#define TYPE_IS_NEVER(x)   TYPE_IS_T(x, TYPE_NEVER)
 #define TYPE_IS_RANGE(x)   TYPE_IS_T(x, TYPE_RANGE)
 #define TYPE_IS_INT(x)     TYPE_IS_T(x, TYPE_INT)
 #define TYPE_IS_UINT(x)    TYPE_IS_T(x, TYPE_UINT)
@@ -41,6 +42,7 @@
     X(bool, type_get_bool(NULL)) \
     X(void, type_get_void(NULL)) \
     X(range, type_get_range(NULL)) \
+    X(never, type_get_never(NULL)) \
     /* End */
 
 enum type_tag {
@@ -49,6 +51,7 @@ enum type_tag {
     TYPE_BOOL,
     TYPE_VOID,
     TYPE_RANGE,
+    TYPE_NEVER,
     TYPE_INT,
     TYPE_UINT,
     TYPE_ANY,
@@ -178,6 +181,7 @@ type_is_sized(const struct type *type)
 {
     return !type_is_invalid(type)
         && !type_is_untyped(type)
+        && !TYPE_IS_NEVER(type)
         && !TYPE_IS_PROC(type)
         && !TYPE_IS_OPAQUE(type)
         && !TYPE_IS_MODULE(type)
@@ -229,6 +233,8 @@ struct type *type_get_bool(struct attr *attr);
 struct type *type_get_void(struct attr *attr);
 
 struct type *type_get_range(struct attr *attr);
+
+struct type *type_get_never(struct attr *attr);
 
 struct type *type_get_int(struct attr *attr, size_t bit_width);
 

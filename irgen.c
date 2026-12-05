@@ -130,6 +130,7 @@ irgen_type(struct irgen *state, struct type *type)
             break;
 
         case TYPE_VOID:
+        case TYPE_NEVER:
             IR_EMITF(state, "{}");
             break;
 
@@ -182,7 +183,7 @@ irgen_type_ret(struct irgen *state, struct type *type)
 {
     assert(type && "expected valid type");
 
-    if (type_is_zst(type)) {
+    if (type_is_zst(type) || TYPE_IS_NEVER(type)) {
         IR_EMITF(state, "void");
     } else {
         irgen_type(state, type);
@@ -505,7 +506,11 @@ irgen_expr_addr(struct irgen *state, struct expr *expr)
              */
             if (TYPE_IS_ARRAY(index->op->type)) {
                 ptr = irgen_expr_addr(state, index->op);
+                if (state->terminated)
+                    return IRVAL_POISON();
                 idx = irgen_expr(state, index->index);
+                if (state->terminated)
+                    return IRVAL_POISON();
                 return irgen_emit_gep(state, index->op->type, ptr, 2,
                                       IRVAL_INT(0), NULL,
                                       idx, index->index->type);
@@ -513,14 +518,22 @@ irgen_expr_addr(struct irgen *state, struct expr *expr)
 
             if (TYPE_IS_SLICE(index->op->type)) {
                 val = irgen_expr(state, index->op);
+                if (state->terminated)
+                    return IRVAL_POISON();
 
                 idx = irgen_expr(state, index->index);
+                if (state->terminated)
+                    return IRVAL_POISON();
 
                 ptr = irgen_emit_extractvalue(state, val, index->op->type,
                                               type_get_ptr(NULL, index->expr.type), 0);
             } else {
                 ptr = irgen_expr(state, index->op);
+                if (state->terminated)
+                    return IRVAL_POISON();
                 idx = irgen_expr(state, index->index);
+                if (state->terminated)
+                    return IRVAL_POISON();
             }
 
             return irgen_emit_gep(state, index->expr.type, ptr, 1,
@@ -536,6 +549,8 @@ irgen_expr_addr(struct irgen *state, struct expr *expr)
             type = access->op->type;
             if (TYPE_IS_PTR(type)) {
                 ptr = irgen_expr(state, access->op);
+                if (state->terminated)
+                    return IRVAL_POISON();
                 type = type->pointer;
 
                 /*
@@ -547,6 +562,8 @@ irgen_expr_addr(struct irgen *state, struct expr *expr)
                 }
             } else {
                 ptr = irgen_expr_addr(state, access->op);
+                if (state->terminated)
+                    return IRVAL_POISON();
             }
 
             return irgen_emit_gep(state, type, ptr, 2,
@@ -559,6 +576,8 @@ irgen_expr_addr(struct irgen *state, struct expr *expr)
 
             for (i = 0; i < array->args_count; i++) {
                 val = irgen_expr(state, array->args[i]);
+                if (state->terminated)
+                    return IRVAL_POISON();
                 if (type_is_zst(array->expr.type))
                     continue;
 
@@ -590,6 +609,8 @@ irgen_expr_addr(struct irgen *state, struct expr *expr)
                 assert(j != strukt->expr.type->strukt.fields_count && "not found!");
 
                 val = irgen_expr(state, strukt->fields[i].value);
+                if (state->terminated)
+                    return IRVAL_POISON();
                 if (type_is_zst(strukt->fields[i].value->type))
                     continue;
 
@@ -635,11 +656,15 @@ irgen_expr_binop(struct irgen *state, struct expr_binop *expr)
     struct irval lhs, rhs, tmp;
     unsigned block_lhs, block_rhs, rhs_label, merge_label;
     const char *instr;
-    bool unsigned_op;
+    bool unsigned_op, rhs_term;
 
     if (expr->binop == BINOP_RANGE) {
         lhs = irgen_expr(state, expr->op_lhs);
+        if (state->terminated)
+            return IRVAL_POISON();
         rhs = irgen_expr(state, expr->op_rhs);
+        if (state->terminated)
+            return IRVAL_POISON();
         tmp = irgen_emit_insertvalue(state, IRVAL_POISON(), expr->expr.type,
                                      lhs, expr->op_lhs->type, 0);
         return irgen_emit_insertvalue(state, tmp, expr->expr.type,
@@ -748,7 +773,12 @@ irgen_expr_binop(struct irgen *state, struct expr_binop *expr)
         }
 
         lhs = irgen_expr_addr(state, expr->op_lhs);
+        if (state->terminated)
+            return IRVAL_POISON();
+
         rhs = irgen_expr(state, expr->op_rhs);
+        if (state->terminated)
+            return IRVAL_POISON();
 
         if (expr->binop != BINOP_SET) {
             tmp = irgen_emit_load(state, expr->op_rhs->type, lhs);
@@ -762,6 +792,8 @@ irgen_expr_binop(struct irgen *state, struct expr_binop *expr)
     }
 
     lhs = irgen_expr(state, expr->op_lhs);
+    if (state->terminated)
+        return IRVAL_POISON();
 
     /*
      * Logical && and || require shortcircuiting
@@ -778,6 +810,7 @@ irgen_expr_binop(struct irgen *state, struct expr_binop *expr)
 
         block_lhs = irgen_emit_block(state, rhs_label);
         rhs = irgen_expr(state, expr->op_rhs);
+        rhs_term = state->terminated;
 
         irgen_emit_br(state, merge_label);
         block_rhs = irgen_emit_block(state, merge_label);
@@ -786,12 +819,18 @@ irgen_expr_binop(struct irgen *state, struct expr_binop *expr)
          * Coming from block_lhs means we exited early,
          * for && this means false, while for || this means true
          */
+        if (rhs_term)
+            return IRVAL_INT(expr->binop == BINOP_BOOL_OR);
+
         return irgen_emit_phi(state, expr->expr.type, 2,
                               IRVAL_INT(expr->binop == BINOP_BOOL_OR),
                               block_lhs, rhs, block_rhs);
     }
 
     rhs = irgen_expr(state, expr->op_rhs);
+    if (state->terminated)
+        return IRVAL_POISON();
+
     return irgen_emit_simple2(state, instr, expr->op_lhs->type, lhs, rhs);
 }
 
@@ -805,6 +844,8 @@ irgen_expr_unop(struct irgen *state, struct expr_unop *expr)
     }
 
     op = irgen_expr(state, expr->op);
+    if (state->terminated)
+        return IRVAL_POISON();
 
     switch (expr->unop) {
         case UNOP_DEREF:
@@ -831,16 +872,22 @@ irgen_expr_call(struct irgen *state, struct expr_call *expr)
     unsigned i, k;
 
     func = irgen_expr(state, expr->op);
+    if (state->terminated)
+        return IRVAL_POISON();
 
     scratch_begin(&scratch);
     for (i = 0; i < expr->args_count; i++) {
         val = irgen_expr(state, expr->args[i]);
+        if (state->terminated) {
+            scratch_end(&scratch);
+            return IRVAL_POISON();
+        }
         vals = scratch_append(&scratch, sizeof(struct irval));
         *vals = val;
     }
     vals = scratch_data(&scratch);
 
-    if (type_is_zst(expr->expr.type)) {
+    if (type_is_zst(expr->expr.type) || TYPE_IS_NEVER(expr->expr.type)) {
         out = IRVAL_POISON();
         IR_EMITF(state, "\tcall ");
     } else {
@@ -868,6 +915,11 @@ irgen_expr_call(struct irgen *state, struct expr_call *expr)
 
     IR_EMITF(state, ")\n");
     scratch_end(&scratch);
+
+    if (TYPE_IS_NEVER(expr->expr.type)) {
+        IR_EMITF(state, "\tunreachable\n");
+        state->terminated = true;
+    }
     return out;
 }
 
@@ -877,6 +929,8 @@ irgen_expr_access(struct irgen *state, struct expr_access *expr)
     struct irval val;
 
     val = irgen_expr(state, expr->op);
+    if (state->terminated)
+        return IRVAL_POISON();
     return irgen_emit_extractvalue(state, val, expr->op->type,
                                    expr->expr.type, expr->index);
 }
@@ -892,19 +946,27 @@ irgen_expr_index(struct irgen *state, struct expr_index *expr)
 
         if (TYPE_IS_ARRAY(expr->op->type)) {
             ptr = irgen_expr_addr(state, expr->op);
+            if (state->terminated)
+                return IRVAL_POISON();
         } else if (TYPE_IS_SLICE(expr->op->type)) {
             val = irgen_expr(state, expr->op);
+            if (state->terminated)
+                return IRVAL_POISON();
             ptr = irgen_emit_extractvalue(state, val, expr->op->type,
                                           type_get_ptr(NULL, elem_type), 0);
         } else {
             assert(TYPE_IS_PTR(expr->op->type) && "impossible");
             ptr = irgen_expr(state, expr->op);
+            if (state->terminated)
+                return IRVAL_POISON();
         }
 
         /*
          * Extract the start and end values from the range
          */
         val = irgen_expr(state, expr->index);
+        if (state->terminated)
+            return IRVAL_POISON();
         start = irgen_emit_extractvalue(state, val, expr->index->type,
                                         type_get_int(NULL, 0), 0);
         end = irgen_emit_extractvalue(state, val, expr->index->type,
@@ -924,7 +986,11 @@ irgen_expr_index(struct irgen *state, struct expr_index *expr)
     }
 
     val = irgen_expr(state, expr->op);
+    if (state->terminated)
+        return IRVAL_POISON();
     idx = irgen_expr(state, expr->index);
+    if (state->terminated)
+        return IRVAL_POISON();
     if (type_is_zst(expr->expr.type))
         return IRVAL_POISON();
 
@@ -1029,6 +1095,8 @@ irgen_expr_macro(struct irgen *state, struct expr_macro *expr)
         case MACRO_CAST:
             arg = expr->args[1];
             val = irgen_expr(state, arg);
+            if (state->terminated)
+                return IRVAL_POISON();
 
             if (TYPE_IS_BOOL(expr->expr.type) && !TYPE_IS_BOOL(arg->type)) {
                 /*
@@ -1055,6 +1123,9 @@ irgen_expr_macro(struct irgen *state, struct expr_macro *expr)
                 count = arg->type->array.count;
                 ptr = irgen_expr_addr(state, arg);
             }
+
+            if (state->terminated)
+                return IRVAL_POISON();
 
             val = IRVAL_UNDEF();
             val = irgen_emit_insertvalue(state, val, expr->expr.type,
@@ -1115,7 +1186,8 @@ irgen_block_item(struct irgen *state, struct decl *decl)
             assert(slot.tag != IRVAL_INVALID && "invalid local slot!");
             if (var->value) {
                 val = irgen_expr(state, var->value);
-                irgen_emit_store(state, var->value->type, slot, val);
+                if (!state->terminated)
+                    irgen_emit_store(state, var->value->type, slot, val);
             }
             break;
 
@@ -1276,6 +1348,8 @@ irgen_expr(struct irgen *state, struct expr *expr)
 
     if (expr_is_mem(expr)) {
         ptr = irgen_expr_addr(state, expr);
+        if (state->terminated)
+            return IRVAL_POISON();
         return !type_is_sized(expr->type)
              ? ptr
              : irgen_emit_load(state, expr->type, ptr);
@@ -1507,7 +1581,8 @@ irgen_decl_proc(struct irgen *state, struct decl_proc *decl)
             k++;
         }
 
-        IR_EMITF(state, ")\n");
+        IR_EMITF(state, ")%s\n",
+                 TYPE_IS_NEVER(decl->out) ? " noreturn" : "");
         return;
     }
 
@@ -1532,6 +1607,8 @@ irgen_decl_proc(struct irgen *state, struct decl_proc *decl)
     }
 
     IR_EMITF(state, ")");
+    if (TYPE_IS_NEVER(decl->out))
+        IR_EMITF(state, " noreturn");
     if (opts.target->fn_attrs)
         IR_EMITF(state, " #0");
     IR_EMITF(state, " {\n");
@@ -1558,7 +1635,7 @@ irgen_decl_proc(struct irgen *state, struct decl_proc *decl)
     irgen_expr(state, decl->body);
 
     if (!state->terminated) {
-        if (decl->out && type_is_zst(decl->out)) {
+        if (decl->out && type_is_zst(decl->out) && !TYPE_IS_NEVER(decl->out)) {
             IR_EMITF(state, "\tret void\n");
         } else {
             IR_EMITF(state, "\tunreachable\n");
