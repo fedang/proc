@@ -36,9 +36,6 @@ main.lang:19: error: Array element has unsized type 'never'
 main.lang:20: error: Expected a sized type, but got 'never'
    20 |     var sz = @size_of(never)
       |              ^~~~~~~~~~~~~~~
-main.lang:21: error: Cannot make a pointer type from 'never'
-   21 |     var p: *never = @zero()
-      |            ^~~~~~
 main.lang:22: error: Array element type 'never' is unsized
    22 |     var sl: [never] = @zero()
       |              ^~~~~
@@ -48,4 +45,13 @@ main.lang:23: error: Expected a sized type, but got 'never'
 main.lang:24: error: Anonymous struct field 'x' has unsized type 'never'
    24 |     var bad_anon = struct { x = exit(0); y = 1 }
       |                                 ^~~~~~~
+main.lang:25: error: Address-of operator requires a memory location
+   25 |     var bad_addr = &exit(0)
+      |                    ^~~~~~~~
+main.lang:26: error: Integer literal '300' out of range for 'u8'
+   26 |     var bad_u8: u8 = 300 + exit(0)
+      |                      ^~~
+main.lang:27: error: Range start and end require 'int' values, but got 'i32'
+   27 |     var bad_rng = exit(0)..@cast(i32, 1)
+      |                   ^~~~~~~~~~~~~~~~~~~~~~
 info: Failed semantic analysis

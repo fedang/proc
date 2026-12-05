@@ -5,7 +5,7 @@ main.lang:8: error: Cannot slice pointer to unsized type 'Opaque'
 main.lang:12: error: Cannot apply binary operator to 'bool' and '<integer>'
    12 |     var a = true..5
       |             ^~~~~~~
-main.lang:14: error: Range start and stop require 'int' values, but got 'i32'
+main.lang:14: error: Range start and end require 'int' values, but got 'i32'
    14 |     var b = x..5
       |             ^~~~
 main.lang:19: error: Cannot slice non-memory array value

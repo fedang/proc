@@ -26,10 +26,55 @@ proc coerce_struct(): i32 {
 
 proc coerce_fill(): i32 {
     var arr: [i32, 2] = @fill(die(12))
+    var arr2: [i32, 2] = @fill(die(12), 2)
 }
 
 proc coerce_discard(): i32 {
     _ = die(13)
+}
+
+proc prop_shortcircuit(cond: bool): bool {
+    var a = cond && die(90)
+    var b = !cond || die(91)
+    return a || b
+}
+
+proc prop_logic_lhs(cond: bool): i32 {
+    var a: bool = die(50) && cond
+    var b: bool = die(60) || cond
+    if a || b { return 1 }
+    return 2
+}
+
+proc prop_array(flag: bool): int {
+    if !flag {
+        var arr = [die(7), 2]
+        return arr[1]
+    }
+    return 7
+}
+
+proc prop_ops(): i32 {
+    var arr: [i32, 2] = [1, 2]
+    var a: i32 = check_positive(die(70))
+    var b: i32 = (die(71))(1)
+    var c: i32 = arr[die(72)]
+    var d: i32 = @cast(i32, die(73))
+    var r: range = die(74)..2
+    var s: [i32] = arr[die(75)..2]
+    var p: *i32 = &(arr[die(77)])
+    var f: i32 = die(78).x
+    var u: i32 = -die(79)
+    _ = a
+    _ = b
+    _ = c
+    _ = d
+    _ = r
+    _ = s
+    _ = p
+    _ = f
+    _ = u
+    return 0
 }
 
 proc main(): i32 {
@@ -37,6 +82,9 @@ proc main(): i32 {
     var v: i32 = check_positive(4)
     if v != 5 {
         fn(1)
+    }
+    if !prop_shortcircuit(false) || prop_array(true) != 7 {
+        fn(2)
     }
     fn(v + 10)
 }

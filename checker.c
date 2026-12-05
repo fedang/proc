@@ -1551,8 +1551,11 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
                 COERCE_PROPAGATE(array->args[i], type);
             }
 
-            type = checker_resolve_array(state, expr->span,
-                                         array->args[0]->type,
+            type = array->args[0]->type;
+            for (i = 1; i < array->args_count && TYPE_IS_NEVER(type); i++) {
+                type = array->args[i]->type;
+            }
+            type = checker_resolve_array(state, expr->span, type,
                                          array->args_count);
             if (!type) {
                 expr->type = type_get_invalid();
@@ -1940,7 +1943,7 @@ static bool
 checker_expr_binop(struct checker *state, struct expr_binop *expr,
                    struct type *target)
 {
-    struct type *lhs_target, *rhs_target;
+    struct type *lhs_target, *rhs_target, *op_type;
 
     if (expr->binop == BINOP_ARROW) {
         TYCHK_ERROR(state, expr->expr.span,
@@ -2017,7 +2020,9 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr,
                 expr->expr.type = type_get_invalid();
                 return false;
             }
-            if (!checker_expr_coerce(state, expr->op_lhs, expr->op_rhs->type)) {
+            if (((expr->binop >= BINOP_SET && expr->binop <= BINOP_MOD_SET) &&
+                 !type_is_untyped(expr->op_lhs->type)) ||
+                !checker_expr_coerce(state, expr->op_lhs, expr->op_rhs->type)) {
                 if (!type_is_invalid(expr->op_lhs->type)) {
                     TYCHK_ERROR(state, expr->expr.span,
                                 "Cannot apply binary operator to '%pT' and '%pT'\n",
@@ -2050,15 +2055,22 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr,
         }
     }
 
+    op_type = TYPE_IS_NEVER(expr->op_lhs->type)
+            ? expr->op_rhs->type
+            : expr->op_lhs->type;
+
+    if (TYPE_IS_NEVER(op_type)) {
+        expr->expr.type = type_get_never(NULL);
+        return true;
+    }
+
     switch (expr->binop) {
         case BINOP_RANGE:
-            if (!checker_expr_coerce(state, expr->op_lhs, type_get_int(NULL, 0))
-                    || !TYPE_IS_INT(expr->op_lhs->type)) {
-                if (!type_is_invalid(expr->op_lhs->type)) {
-                    TYCHK_ERROR(state, expr->expr.span,
-                                "Range start and stop require 'int' values, but got '%pT'\n",
-                                expr->op_lhs->type);
-                }
+            if (!TYPE_IS_ANY_INT(op_type) &&
+                !checker_cmp(state, op_type, type_get_int(NULL, 0))) {
+                TYCHK_ERROR(state, expr->expr.span,
+                            "Range start and end require 'int' values, but got '%pT'\n",
+                            op_type);
                 expr->expr.type = type_get_invalid();
                 return false;
             }
@@ -2067,10 +2079,10 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr,
 
         case BINOP_BOOL_OR:
         case BINOP_BOOL_AND:
-            if (!TYPE_IS_BOOL(expr->op_lhs->type)) {
+            if (!TYPE_IS_BOOL(op_type)) {
                 TYCHK_ERROR(state, expr->expr.span,
                             "Logical operators require 'bool' operands, but got '%pT'\n",
-                            expr->op_lhs->type);
+                            op_type);
                 expr->expr.type = type_get_invalid();
                 return false;
             }
@@ -2079,10 +2091,10 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr,
 
         case BINOP_EQ:
         case BINOP_NOTEQ:
-            if (!type_is_scalar(expr->op_lhs->type)) {
+            if (!type_is_scalar(op_type)) {
                 TYCHK_ERROR(state, expr->expr.span,
                             "Equality operator requires scalar type, but got '%pT'\n",
-                            expr->op_lhs->type);
+                            op_type);
                 expr->expr.type = type_get_invalid();
                 return false;
             }
@@ -2093,10 +2105,10 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr,
         case BINOP_GTEQ:
         case BINOP_LT:
         case BINOP_LTEQ:
-            if (!type_is_ordered(expr->op_lhs->type)) {
+            if (!type_is_ordered(op_type)) {
                 TYCHK_ERROR(state, expr->expr.span,
                             "Comparison operator requires ordered type, but got '%pT'\n",
-                            expr->op_lhs->type);
+                            op_type);
                 expr->expr.type = type_get_invalid();
                 return false;
             }
@@ -2107,14 +2119,14 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr,
             break;
 
         default:
-            if (!type_is_integer(expr->op_lhs->type)) {
+            if (!type_is_integer(op_type)) {
                 TYCHK_ERROR(state, expr->expr.span,
                             "Operator requires integer type, but got '%pT'\n",
-                            expr->op_lhs->type);
+                            op_type);
                 expr->expr.type = type_get_invalid();
                 return false;
             }
-            expr->expr.type = expr->op_lhs->type;
+            expr->expr.type = op_type;
             break;
     }
 
@@ -2122,12 +2134,21 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr,
             expr->expr.type = type_get_void(NULL);
     }
 
+    if (TYPE_IS_NEVER(expr->op_lhs->type) ||
+        (expr->binop != BINOP_BOOL_AND && expr->binop != BINOP_BOOL_OR &&
+         TYPE_IS_NEVER(expr->op_rhs->type))) {
+        expr->expr.type = type_get_never(NULL);
+    }
+
     /*
      * When the result is a concrete type we need to make sure
      * there are no lingering untyped sub-expressions
      */
     if (!TYPE_IS_ANY_INT(expr->expr.type)) {
-        if (!checker_expr_coerce(state, expr->op_lhs, NULL)) {
+        op_type = expr->binop >= BINOP_OR && expr->binop <= BINOP_MOD
+                ? lhs_target
+                : NULL;
+        if (!checker_expr_coerce(state, expr->op_lhs, op_type)) {
             if (!type_is_invalid(expr->op_lhs->type)) {
                 TYCHK_ERROR(state, expr->op_lhs->span,
                             "Cannot infer type of left operand\n");
@@ -2135,7 +2156,7 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr,
             expr->expr.type = type_get_invalid();
             return false;
         }
-        if (!checker_expr_coerce(state, expr->op_rhs, NULL)) {
+        if (!checker_expr_coerce(state, expr->op_rhs, op_type)) {
             if (!type_is_invalid(expr->op_rhs->type)) {
                 TYCHK_ERROR(state, expr->op_rhs->span,
                             "Cannot infer type of right operand\n");
@@ -2204,6 +2225,11 @@ checker_expr_unop(struct checker *state, struct expr_unop *expr,
         return true;
     }
 
+    if (TYPE_IS_NEVER(expr->op->type)) {
+        expr->expr.type = type_get_never(NULL);
+        return true;
+    }
+
     switch (expr->unop) {
         case UNOP_DEREF:
             if (!TYPE_IS_PTR(expr->op->type)) {
@@ -2265,6 +2291,7 @@ checker_expr_call(struct checker *state, struct expr_call *expr)
     struct binding *bind;
     struct type *proc;
     size_t i;
+    bool diverges;
 
     if (!checker_expr_typed(state, expr->op, NULL)) {
         if (!type_is_invalid(expr->op->type)) {
@@ -2277,6 +2304,21 @@ checker_expr_call(struct checker *state, struct expr_call *expr)
     proc = expr->op->type;
     if (type_is_invalid(proc)) {
         expr->expr.type = type_get_invalid();
+        return true;
+    }
+
+    if (TYPE_IS_NEVER(proc)) {
+        for (i = 0; i < expr->args_count; i++) {
+            if (!checker_expr_typed(state, expr->args[i], NULL)) {
+                if (!type_is_invalid(expr->args[i]->type)) {
+                    TYCHK_ERROR(state, expr->args[i]->span,
+                                "Cannot infer type of argument\n");
+                    expr->args[i]->type = type_get_invalid();
+                }
+                return false;
+            }
+        }
+        expr->expr.type = type_get_never(NULL);
         return true;
     }
 
@@ -2308,6 +2350,7 @@ checker_expr_call(struct checker *state, struct expr_call *expr)
         return false;
     }
 
+    diverges = false;
     for (i = 0; i < expr->args_count; i++) {
         if (!checker_expr_typed(state, expr->args[i], proc->proc.args[i])) {
             if (!type_is_invalid(expr->args[i]->type)) {
@@ -2318,9 +2361,11 @@ checker_expr_call(struct checker *state, struct expr_call *expr)
             }
             return false;
         }
+        if (TYPE_IS_NEVER(expr->args[i]->type))
+            diverges = true;
     }
 
-    expr->expr.type = proc->proc.out;
+    expr->expr.type = diverges ? type_get_never(NULL) : proc->proc.out;
     return true;
 }
 
@@ -2334,6 +2379,29 @@ checker_expr_index(struct checker *state, struct expr_index *expr)
     if (type_is_invalid(expr->op->type) ||
         type_is_invalid(expr->index->type)) {
         expr->expr.type = type_get_invalid();
+        return true;
+    }
+
+    if (TYPE_IS_NEVER(expr->op->type) || TYPE_IS_NEVER(expr->index->type)) {
+        if (!checker_expr_coerce(state, expr->op, NULL)) {
+            if (!type_is_invalid(expr->op->type)) {
+                TYCHK_ERROR(state, expr->op->span,
+                            "Cannot infer type of indexed expression\n");
+                expr->op->type = type_get_invalid();
+            }
+            expr->expr.type = type_get_invalid();
+            return false;
+        }
+        if (!checker_expr_coerce(state, expr->index, NULL)) {
+            if (!type_is_invalid(expr->index->type)) {
+                TYCHK_ERROR(state, expr->index->span,
+                            "Cannot infer type of index value\n");
+                expr->index->type = type_get_invalid();
+            }
+            expr->expr.type = type_get_invalid();
+            return false;
+        }
+        expr->expr.type = type_get_never(NULL);
         return true;
     }
 
@@ -2429,6 +2497,11 @@ checker_expr_access(struct checker *state, struct expr_access *expr)
     type = expr->op->type;
     if (type_is_invalid(type)) {
         expr->expr.type = type_get_invalid();
+        return true;
+    }
+
+    if (TYPE_IS_NEVER(type)) {
+        expr->expr.type = type_get_never(NULL);
         return true;
     }
 
@@ -2556,7 +2629,7 @@ checker_expr_array(struct checker *state, struct expr_array *expr,
         return true;
     }
 
-    if (!type_is_untyped(type) && !type_is_sized(type)) {
+    if (!type_is_untyped(type) && !TYPE_IS_NEVER(type) && !type_is_sized(type)) {
         TYCHK_ERROR(state, expr->args[0]->span,
                     "Array element has unsized type '%pT'\n",
                     type);
@@ -2571,7 +2644,18 @@ checker_expr_array(struct checker *state, struct expr_array *expr,
             return false;
         }
 
-        if (checker_cmp(state, type, expr->args[i]->type))
+        if (type_is_invalid(expr->args[i]->type)) {
+            expr->expr.type = type_get_invalid();
+            return false;
+        }
+
+        if (TYPE_IS_NEVER(type)) {
+            type = expr->args[i]->type;
+            continue;
+        }
+
+        if (TYPE_IS_NEVER(expr->args[i]->type) ||
+            checker_cmp(state, type, expr->args[i]->type))
             continue;
 
         /*
@@ -2613,6 +2697,10 @@ checker_expr_array(struct checker *state, struct expr_array *expr,
         }
 
         type = expr->args[i]->type;
+    }
+
+    if (TYPE_IS_NEVER(type) && item_target) {
+        type = item_target;
     }
 
     type = checker_resolve_array(state, expr->expr.span, type, expr->args_count);
@@ -2998,6 +3086,18 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
             return true;
         }
 
+        if (TYPE_IS_NEVER(expr->args[1]->type)) {
+            if (!type_is_scalar(type)) {
+                TYCHK_ERROR(state, expr->expr.span,
+                            "Unsupported non-scalar cast from type '%pT' to '%pT'\n",
+                            expr->args[1]->type, type);
+                return false;
+            }
+            expr->macro.tag = MACRO_CAST;
+            expr->expr.type = type_get_never(NULL);
+            return true;
+        }
+
         if (TYPE_IS_ANY_INT(expr->args[1]->type)) {
             /*
              * For concrete integers and pointers try to coerce them
@@ -3183,8 +3283,11 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
         if (!checker_eval_const(state, expr->args[1], &count))
             return false;
 
-        type = checker_resolve_array(state, expr->expr.span,
-                                     expr->args[0]->type, count);
+        type = expr->args[0]->type;
+        if (TYPE_IS_NEVER(type) && op_target)
+            type = op_target;
+
+        type = checker_resolve_array(state, expr->expr.span, type, count);
         if (!type) {
             expr->expr.type = type_get_invalid();
             return false;
