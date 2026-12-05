@@ -1,0 +1,42 @@
+=== COMPILE EXIT: 1 ===
+main.lang:19: error: Struct 'Rec' has infinitely recursive layout
+   19 | struct Rec {
+      | ^~~~~~~~~~~~~
+   20 |     pad: [u8, @offset_of(Rec, x)]
+   21 |     x: i32
+   22 | }
+      |
+main.lang:26: error: Expected 2 arguments: @offset_of(type, field)
+   26 |     var a = @offset_of(M.Node.val)
+      |             ^~~~~~~~~~~~~~~~~~~~~~
+main.lang:27: error: Struct 'M.Node' has no field named 'nope'
+   27 |     var b = @offset_of(M.Node, nope)
+      |                                ^~~~
+main.lang:28: error: Cannot take field offset of non-struct type '*M.Node'
+   28 |     var c = @offset_of(M.Node, next.val)
+      |                                ^~~~~~~~
+main.lang:29: error: Unknown type 'n'
+   29 |     var d = @offset_of(n, val)
+      |                        ^
+main.lang:30: error: Expected a field name in @offset_of
+   30 |     var e = @offset_of(M.Node, 123)
+      |                                ^~~
+main.lang:31: error: Struct 'M.Node' has no field named '_'
+   31 |     var f = @offset_of(M.Node, _)
+      |                                ^
+main.lang:32: error: Cannot take field offset of non-struct type 'i32'
+   32 |     var g = @offset_of(i32, x)
+      |                             ^
+main.lang:33: error: Cannot take field offset of non-struct type 'Sealed.Secret'
+   33 |     var h = @offset_of(Sealed.Secret, x)
+      |                                       ^
+main.lang:34: error: Ranges have no field named 'nope'
+   34 |     var i = @offset_of(range, nope)
+      |                               ^~~~
+main.lang:35: error: Expected 2 arguments: @offset_of(type, field)
+   35 |     var j = @offset_of()
+      |             ^~~~~~~~~~~~
+main.lang:36: error: Struct type is too large
+   36 |     var k = @offset_of(struct { x: [u8, 4611686018427387904]; y: [u8, 4611686018427387904] }, y)
+      |                        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+info: Failed semantic analysis

@@ -1,0 +1,109 @@
+module Geo {
+    struct Inner {
+        flag: u8
+        val: i32
+        big: i64
+    }
+}
+
+struct Outer {
+    head: u8
+    inner: Geo.Inner
+    sl: [u8]
+    rng: range
+    tail: u16
+}
+
+struct Node {
+    next: *Node
+    val: i32
+}
+
+struct Zst {
+    a: u8
+    empty: struct {}
+    arr0: [u32, 0]
+    b: u16
+}
+
+type InnerAlias = Outer.inner
+
+// Compile-time constant usage (global + array size)
+var g_off: uint = @offset_of(Outer, inner.big)
+var g_pad: [u8, @offset_of(Geo.Inner, val)] = @zero()
+
+proc main(): i32 {
+    var o: Outer = @zero()
+    var z: Zst = @zero()
+    var base: uint = @cast(uint, &o)
+    var zbase: uint = @cast(uint, &z)
+
+    // Offsets match actual runtime memory layout
+    if @offset_of(Outer, head) != 0 {
+        return 1
+    }
+    if @cast(uint, &o.inner) - base != @offset_of(Outer, inner) {
+        return 2
+    }
+    if @cast(uint, &o.inner.flag) - base != @offset_of(Outer, inner.flag) {
+        return 3
+    }
+    if @cast(uint, &o.inner.val) - base != @offset_of(Outer, inner.val) {
+        return 4
+    }
+    if @cast(uint, &o.inner.big) - base != @offset_of(Outer, inner.big) {
+        return 5
+    }
+    if @cast(uint, &o.sl.len) - base != @offset_of(Outer, sl.len) {
+        return 6
+    }
+    if @cast(uint, &o.rng.end) - base != @offset_of(Outer, rng.end) {
+        return 7
+    }
+    if @cast(uint, &o.tail) - base != @offset_of(Outer, tail) {
+        return 8
+    }
+
+    // Type-projected containers and aliases preserve referential transparency
+    if @offset_of(Outer.inner, big) != @offset_of(Geo.Inner, big) {
+        return 9
+    }
+    if @offset_of(InnerAlias, big) != @offset_of(Geo.Inner, big) {
+        return 10
+    }
+    if @offset_of(Geo.Inner, val) != 4 || @count_of(@type_of(g_pad)) != 4 {
+        return 11
+    }
+
+    // @type_of bridge works cleanly
+    if @offset_of(@type_of(o), inner.big) != g_off {
+        return 12
+    }
+    if @offset_of(@type_of(o), inner.val) != @offset_of(Outer, inner.val) {
+        return 13
+    }
+    if @offset_of(@type_of(o.inner), big) != @offset_of(Geo.Inner, big) {
+        return 14
+    }
+
+    // Anonymous struct, slice, and range offsets
+    if @offset_of(struct { a: u8; b: i32 }, b) != 4 {
+        return 15
+    }
+    if @offset_of([u8], ptr) != 0 || @offset_of([u8], len) != @size_of(*u8) {
+        return 16
+    }
+    if @offset_of(range, start) != 0 || @offset_of(range, end) != @size_of(int) {
+        return 17
+    }
+
+    // Pointer-recursive struct and zero-sized fields match runtime layout
+    if @offset_of(Node, val) != @size_of(*Node) {
+        return 18
+    }
+    if @cast(uint, &z.b) - zbase != @offset_of(Zst, b) {
+        return 19
+    }
+
+    return 0
+}

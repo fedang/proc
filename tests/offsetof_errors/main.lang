@@ -1,0 +1,37 @@
+sig S {
+    type Secret
+}
+
+module Sealed: S {
+    struct Secret {
+        x: i32
+        y: i32
+    }
+}
+
+module M {
+    struct Node {
+        val: i32
+        next: *Node
+    }
+}
+
+struct Rec {
+    pad: [u8, @offset_of(Rec, x)]
+    x: i32
+}
+
+proc main() {
+    var n: M.Node = @zero()
+    var a = @offset_of(M.Node.val)
+    var b = @offset_of(M.Node, nope)
+    var c = @offset_of(M.Node, next.val)
+    var d = @offset_of(n, val)
+    var e = @offset_of(M.Node, 123)
+    var f = @offset_of(M.Node, _)
+    var g = @offset_of(i32, x)
+    var h = @offset_of(Sealed.Secret, x)
+    var i = @offset_of(range, nope)
+    var j = @offset_of()
+    var k = @offset_of(struct { x: [u8, 4611686018427387904]; y: [u8, 4611686018427387904] }, y)
+}
