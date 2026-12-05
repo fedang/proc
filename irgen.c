@@ -1206,11 +1206,8 @@ irgen_expr_block(struct irgen *state, struct expr_block *expr)
     size_t i;
 
     for (i = 0; i < expr->items_count; i++) {
-        /*
-         * If the current block has been terminated emit a new one
-         */
         if (state->terminated)
-            irgen_emit_block(state, irgen_fresh_label(state));
+            break;
 
         irgen_block_item(state, expr->items[i]);
     }
@@ -1253,8 +1250,11 @@ irgen_expr_if(struct irgen *state, struct expr_if *expr)
 {
     struct irval cond;
     unsigned t_label, f_label, merge_label;
+    bool t_term, f_term;
 
     cond = irgen_expr(state, expr->cond);
+    if (state->terminated)
+        return IRVAL_POISON();
 
     t_label = irgen_fresh_label(state);
 
@@ -1269,12 +1269,19 @@ irgen_expr_if(struct irgen *state, struct expr_if *expr)
 
     irgen_emit_block(state, t_label);
     irgen_expr(state, expr->b_true);
+    t_term = state->terminated;
     irgen_emit_br(state, merge_label);
 
     if (expr->b_false) {
         irgen_emit_block(state, f_label);
         irgen_expr(state, expr->b_false);
+        f_term = state->terminated;
         irgen_emit_br(state, merge_label);
+
+        if (t_term && f_term) {
+            state->terminated = true;
+            return IRVAL_POISON();
+        }
     }
 
     irgen_emit_block(state, merge_label);
@@ -1309,6 +1316,8 @@ irgen_expr_while(struct irgen *state, struct expr_while *expr)
     irgen_emit_br(state, cond_label);
     irgen_emit_block(state, cond_label);
     cond = irgen_expr(state, expr->cond);
+    if (state->terminated)
+        return IRVAL_POISON();
     irgen_emit_condbr(state, cond, body_label, exit_label);
 
     saved_cond = state->loop_cond;
