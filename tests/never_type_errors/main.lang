@@ -2,9 +2,7 @@ proc exit(code: i32): never
 
 struct Bad {
     x: never
-}
-
-proc bad_param(x: never): void {
+    y: i32
 }
 
 proc bad_never(): never {
@@ -14,14 +12,20 @@ proc main(): i32 {
     var a: i32 = @zero(never)
     var b: i32 = @undef(never)
     var x: never = @zero()
-    var y = exit(0)
-    var z = @fill(exit(0), 2)
-    var w = @fill(exit(0))
-    var sz = @size_of(never)
-    var p: *never = @zero()
-    var sl: [never] = @zero()
     var ar: [never, 2] = @zero()
-    var bad_anon = struct { x = exit(0); y = 1 }
+    var bs: Bad = @zero()
+    var bo = Bad { y = 1 }
+    var w = @fill(exit(0))
+    var p: *never = @zero()
+    var d = *p
+    var pi = p[0]
+    var ps = p[0..1]
+    var pb: *Bad = @zero()
+    var pf = pb.x
+    var sl: [never] = @zero()
+    var si = sl[0]
+    var ar0: [never, 0] = @zero()
+    var ai = ar0[0]
     var bad_addr = &exit(0)
     var bad_u8: u8 = 300 + exit(0)
     var bad_rng = exit(0)..@cast(i32, 1)

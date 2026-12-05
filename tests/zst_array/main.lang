@@ -1,0 +1,4 @@
+proc main():int {
+    var x: [int, 0] = @zero()
+    return x[0]
+}

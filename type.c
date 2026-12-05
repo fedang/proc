@@ -968,6 +968,31 @@ type_is_untyped(const struct type *type)
     }
 }
 
+bool
+type_is_inhabited(const struct type *type)
+{
+    size_t i;
+
+    switch (type->tag) {
+        case TYPE_NEVER:
+            return false;
+
+        case TYPE_ARRAY:
+            return type->array.count == 0
+                || type_is_inhabited(type->array.item);
+
+        case TYPE_STRUCT:
+            for (i = 0; i < type->strukt.fields_count; i++) {
+                if (!type_is_inhabited(type->strukt.fields[i].type))
+                    return false;
+            }
+            return true;
+
+        default:
+            return true;
+    }
+}
+
 void
 type_init(void)
 {

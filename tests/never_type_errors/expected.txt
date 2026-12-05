@@ -1,57 +1,55 @@
 === COMPILE EXIT: 1 ===
-main.lang:3: error: Struct field 'x' has unsized type 'never'
-    3 | struct Bad {
-      | ^~~~~~~~~~~~~
-    4 |     x: never
-    5 | }
-      |
-main.lang:7: error: Parameter 'x' has unsized type 'never', consider using a pointer instead
-    7 | proc bad_param(x: never): void {
-      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    8 | }
-      |
-main.lang:10: error: Procedure 'bad_never' does not return a value on all branches
-   10 | proc bad_never(): never {
+main.lang:8: error: Procedure 'bad_never' does not return a value on all branches
+    8 | proc bad_never(): never {
       | ^~~~~~~~~~~~~~~~~~~~~~~~~~
-   11 | }
+    9 | }
       |
-main.lang:14: error: Expected a sized type, but got 'never'
-   14 |     var a: i32 = @zero(never)
+main.lang:12: error: Cannot initialize uninhabited type 'never'
+   12 |     var a: i32 = @zero(never)
       |                  ^~~~~~~~~~~~
-main.lang:15: error: Expected a sized type, but got 'never'
-   15 |     var b: i32 = @undef(never)
+main.lang:13: error: Cannot initialize uninhabited type 'never'
+   13 |     var b: i32 = @undef(never)
       |                  ^~~~~~~~~~~~~
-main.lang:16: error: Variable 'x' has unsized type 'never', consider using a pointer instead
-   16 |     var x: never = @zero()
-      |     ^~~~~~~~~~~~~~~~~~~~~~
-main.lang:17: error: Variable 'y' has unsized type 'never', consider using a pointer instead
-   17 |     var y = exit(0)
-      |     ^~~~~~~~~~~~~~~
-main.lang:18: error: Expected a sized type, but got 'never'
-   18 |     var z = @fill(exit(0), 2)
-      |             ^~~~~~~~~~~~~~~~~
-main.lang:19: error: Array element has unsized type 'never'
-   19 |     var w = @fill(exit(0))
+main.lang:14: error: Cannot initialize uninhabited type 'never'
+   14 |     var x: never = @zero()
+      |                    ^~~~~~~
+main.lang:15: error: Cannot initialize uninhabited type '[never, 2]'
+   15 |     var ar: [never, 2] = @zero()
+      |                          ^~~~~~~
+main.lang:16: error: Cannot initialize uninhabited type 'Bad'
+   16 |     var bs: Bad = @zero()
       |                   ^~~~~~~
-main.lang:20: error: Expected a sized type, but got 'never'
-   20 |     var sz = @size_of(never)
-      |              ^~~~~~~~~~~~~~~
-main.lang:22: error: Array element type 'never' is unsized
-   22 |     var sl: [never] = @zero()
+main.lang:17: error: Cannot omit uninhabited field 'x' of type 'never'
+   17 |     var bo = Bad { y = 1 }
+      |              ^~~~~~~~~~~~~
+main.lang:18: error: Cannot infer type of variable 'w'
+   18 |     var w = @fill(exit(0))
+      |             ^~~~~~~~~~~~~~
+main.lang:20: error: Cannot dereference pointer to uninhabited type 'never'
+   20 |     var d = *p
+      |             ^~
+main.lang:21: error: Cannot index pointer to uninhabited type 'never'
+   21 |     var pi = p[0]
+      |              ^~~~
+main.lang:22: error: Cannot slice pointer to uninhabited type 'never'
+   22 |     var ps = p[0..1]
+      |              ^~~~~~~
+main.lang:24: error: Cannot access uninhabited field 'x' of type 'never' through pointer
+   24 |     var pf = pb.x
+      |              ^~~~
+main.lang:26: error: Cannot index slice of uninhabited type 'never'
+   26 |     var si = sl[0]
       |              ^~~~~
-main.lang:23: error: Expected a sized type, but got 'never'
-   23 |     var ar: [never, 2] = @zero()
-      |             ^~~~~~~~~~
-main.lang:24: error: Anonymous struct field 'x' has unsized type 'never'
-   24 |     var bad_anon = struct { x = exit(0); y = 1 }
-      |                                 ^~~~~~~
-main.lang:25: error: Address-of operator requires a memory location
-   25 |     var bad_addr = &exit(0)
+main.lang:28: error: Cannot index zero-length array of uninhabited type 'never'
+   28 |     var ai = ar0[0]
+      |              ^~~~~~
+main.lang:29: error: Address-of operator requires a memory location
+   29 |     var bad_addr = &exit(0)
       |                    ^~~~~~~~
-main.lang:26: error: Integer literal '300' out of range for 'u8'
-   26 |     var bad_u8: u8 = 300 + exit(0)
+main.lang:30: error: Integer literal '300' out of range for 'u8'
+   30 |     var bad_u8: u8 = 300 + exit(0)
       |                      ^~~
-main.lang:27: error: Range start and end require 'int' values, but got 'i32'
-   27 |     var bad_rng = exit(0)..@cast(i32, 1)
+main.lang:31: error: Range start and end require 'int' values, but got 'i32'
+   31 |     var bad_rng = exit(0)..@cast(i32, 1)
       |                   ^~~~~~~~~~~~~~~~~~~~~~
 info: Failed semantic analysis

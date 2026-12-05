@@ -183,7 +183,7 @@ irgen_type_ret(struct irgen *state, struct type *type)
 {
     assert(type && "expected valid type");
 
-    if (type_is_zst(type) || TYPE_IS_NEVER(type)) {
+    if (type_is_zst(type)) {
         IR_EMITF(state, "void");
     } else {
         irgen_type(state, type);
@@ -887,7 +887,7 @@ irgen_expr_call(struct irgen *state, struct expr_call *expr)
     }
     vals = scratch_data(&scratch);
 
-    if (type_is_zst(expr->expr.type) || TYPE_IS_NEVER(expr->expr.type)) {
+    if (type_is_zst(expr->expr.type)) {
         out = IRVAL_POISON();
         IR_EMITF(state, "\tcall ");
     } else {
@@ -1353,60 +1353,81 @@ irgen_expr_break(struct irgen *state, struct expr *expr)
 struct irval
 irgen_expr(struct irgen *state, struct expr *expr)
 {
-    struct irval ptr;
+    struct irval val, ptr;
 
     if (expr_is_mem(expr)) {
         ptr = irgen_expr_addr(state, expr);
         if (state->terminated)
             return IRVAL_POISON();
-        return !type_is_sized(expr->type)
-             ? ptr
-             : irgen_emit_load(state, expr->type, ptr);
+        val = !type_is_sized(expr->type)
+            ? ptr
+            : irgen_emit_load(state, expr->type, ptr);
+    } else {
+        switch (expr->tag) {
+            case EXPR_LITERAL:
+                val = irgen_expr_literal(state, expr);
+                break;
+
+            case EXPR_BINOP:
+                val = irgen_expr_binop(state, EXPR_AS_BINOP(expr));
+                break;
+
+            case EXPR_UNOP:
+                val = irgen_expr_unop(state, EXPR_AS_UNOP(expr));
+                break;
+
+            case EXPR_CALL:
+                val = irgen_expr_call(state, EXPR_AS_CALL(expr));
+                break;
+
+            case EXPR_INDEX:
+                val = irgen_expr_index(state, EXPR_AS_INDEX(expr));
+                break;
+
+            case EXPR_ACCESS:
+                val = irgen_expr_access(state, EXPR_AS_ACCESS(expr));
+                break;
+
+            case EXPR_MACRO:
+                val = irgen_expr_macro(state, EXPR_AS_MACRO(expr));
+                break;
+
+            case EXPR_BLOCK:
+                val = irgen_expr_block(state, EXPR_AS_BLOCK(expr));
+                break;
+
+            case EXPR_IF:
+                val = irgen_expr_if(state, EXPR_AS_IF(expr));
+                break;
+
+            case EXPR_RETURN:
+                val = irgen_expr_return(state, EXPR_AS_RETURN(expr));
+                break;
+
+            case EXPR_WHILE:
+                val = irgen_expr_while(state, EXPR_AS_WHILE(expr));
+                break;
+
+            case EXPR_CONTINUE:
+                val = irgen_expr_continue(state, (struct expr *)expr);
+                break;
+
+            case EXPR_BREAK:
+                val = irgen_expr_break(state, (struct expr *)expr);
+                break;
+
+            default:
+                unreachable();
+        }
     }
 
-    switch (expr->tag) {
-        case EXPR_LITERAL:
-            return irgen_expr_literal(state, expr);
-
-        case EXPR_BINOP:
-            return irgen_expr_binop(state, EXPR_AS_BINOP(expr));
-
-        case EXPR_UNOP:
-            return irgen_expr_unop(state, EXPR_AS_UNOP(expr));
-
-        case EXPR_CALL:
-            return irgen_expr_call(state, EXPR_AS_CALL(expr));
-
-        case EXPR_INDEX:
-            return irgen_expr_index(state, EXPR_AS_INDEX(expr));
-
-        case EXPR_ACCESS:
-            return irgen_expr_access(state, EXPR_AS_ACCESS(expr));
-
-        case EXPR_MACRO:
-            return irgen_expr_macro(state, EXPR_AS_MACRO(expr));
-
-        case EXPR_BLOCK:
-            return irgen_expr_block(state, EXPR_AS_BLOCK(expr));
-
-        case EXPR_IF:
-            return irgen_expr_if(state, EXPR_AS_IF(expr));
-
-        case EXPR_RETURN:
-            return irgen_expr_return(state, EXPR_AS_RETURN(expr));
-
-        case EXPR_WHILE:
-            return irgen_expr_while(state, EXPR_AS_WHILE(expr));
-
-        case EXPR_CONTINUE:
-            return irgen_expr_continue(state, (struct expr *)expr);
-
-        case EXPR_BREAK:
-            return irgen_expr_break(state, (struct expr *)expr);
-
-        default:
-            unreachable();
+    if (expr->type && TYPE_IS_NEVER(expr->type) && !state->terminated) {
+        IR_EMITF(state, "\tunreachable\n");
+        state->terminated = true;
+        return IRVAL_POISON();
     }
+
+    return val;
 }
 
 /*

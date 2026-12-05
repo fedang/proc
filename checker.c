@@ -477,7 +477,7 @@ checker_resolve_arrow(struct checker *state, struct expr *e_arg,
     if (!out || type_is_invalid(out))
         return out;
 
-    if (!type_is_sized(out) && !TYPE_IS_NEVER(out)) {
+    if (!type_is_sized(out)) {
         TYCHK_ERROR(state, e_out->span,
                     "Procedure type has unsized return type '%pT'\n",
                     out);
@@ -1320,7 +1320,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
 
             if (!checker_resolve_type(state, &proc->out)) {
                 ok = false;
-            } else if (!type_is_sized(proc->out) && !TYPE_IS_NEVER(proc->out)) {
+            } else if (!type_is_sized(proc->out)) {
                 TYCHK_ERROR(state, proc->decl.span,
                             "Procedure '%pS' has unsized return type '%pT'\n",
                             proc->sym, proc->out);
@@ -1774,6 +1774,14 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
                     return false;
                 }
 
+                if (!type_is_inhabited(target)) {
+                    TYCHK_ERROR(state, expr->span,
+                                "Cannot initialize uninhabited type '%pT'\n",
+                                target);
+                    expr->type = type_get_invalid();
+                    return false;
+                }
+
                 expr->type = target;
                 return true;
             } else if (macro->macro.tag == MACRO_FILL) {
@@ -1972,8 +1980,7 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr,
         }
 
         if (!type_is_invalid(expr->op_rhs->type) &&
-            !type_is_sized(expr->op_rhs->type) &&
-            !TYPE_IS_NEVER(expr->op_rhs->type)) {
+            !type_is_sized(expr->op_rhs->type)) {
             TYCHK_ERROR(state, expr->op_rhs->span,
                         "Cannot discard unsized type '%pT'\n",
                         expr->op_rhs->type);
@@ -2248,6 +2255,19 @@ checker_expr_unop(struct checker *state, struct expr_unop *expr,
                 return false;
             }
 
+            if (type_is_sized(expr->op->type->pointer)) {
+                if (!checker_resolve_layout(state, expr->op->type->pointer)) {
+                    expr->expr.type = type_get_invalid();
+                    return false;
+                }
+                if (!type_is_inhabited(expr->op->type->pointer)) {
+                    TYCHK_ERROR(state, expr->expr.span,
+                                "Cannot dereference pointer to uninhabited type '%pT'\n",
+                                expr->op->type->pointer);
+                    return false;
+                }
+            }
+
             expr->expr.type = expr->op->type->pointer;
             break;
 
@@ -2429,6 +2449,18 @@ checker_expr_index(struct checker *state, struct expr_index *expr)
                             expr->op->type->pointer);
                 return false;
             }
+            if (type_is_sized(expr->op->type->pointer)) {
+                if (!checker_resolve_layout(state, expr->op->type->pointer)) {
+                    expr->expr.type = type_get_invalid();
+                    return false;
+                }
+                if (!type_is_inhabited(expr->op->type->pointer)) {
+                    TYCHK_ERROR(state, expr->expr.span,
+                                "Cannot slice pointer to uninhabited type '%pT'\n",
+                                expr->op->type->pointer);
+                    return false;
+                }
+            }
             expr->expr.type = type_get_slice(NULL, expr->op->type->pointer);
             return true;
         }
@@ -2457,11 +2489,37 @@ checker_expr_index(struct checker *state, struct expr_index *expr)
     }
 
     if (TYPE_IS_ARRAY(expr->op->type)) {
+        // TODO: This allows indexing inside zero-length arrays in general
+        if (expr->op->type->array.count == 0 &&
+            type_is_sized(expr->op->type->array.item)) {
+            if (!checker_resolve_layout(state, expr->op->type->array.item)) {
+                expr->expr.type = type_get_invalid();
+                return false;
+            }
+            if (!type_is_inhabited(expr->op->type->array.item)) {
+                TYCHK_ERROR(state, expr->expr.span,
+                            "Cannot index zero-length array of uninhabited type '%pT'\n",
+                            expr->op->type->array.item);
+                return false;
+            }
+        }
         expr->expr.type = expr->op->type->array.item;
         return true;
     }
 
     if (TYPE_IS_SLICE(expr->op->type)) {
+        if (type_is_sized(expr->op->type->slice.item)) {
+            if (!checker_resolve_layout(state, expr->op->type->slice.item)) {
+                expr->expr.type = type_get_invalid();
+                return false;
+            }
+            if (!type_is_inhabited(expr->op->type->slice.item)) {
+                TYCHK_ERROR(state, expr->expr.span,
+                            "Cannot index slice of uninhabited type '%pT'\n",
+                            expr->op->type->slice.item);
+                return false;
+            }
+        }
         expr->expr.type = expr->op->type->slice.item;
         return true;
     }
@@ -2473,6 +2531,18 @@ checker_expr_index(struct checker *state, struct expr_index *expr)
                         "Cannot index pointer to unsized type '%pT'\n",
                         expr->op->type->pointer);
             return false;
+        }
+        if (type_is_sized(expr->op->type->pointer)) {
+            if (!checker_resolve_layout(state, expr->op->type->pointer)) {
+                expr->expr.type = type_get_invalid();
+                return false;
+            }
+            if (!type_is_inhabited(expr->op->type->pointer)) {
+                TYCHK_ERROR(state, expr->expr.span,
+                            "Cannot index pointer to uninhabited type '%pT'\n",
+                            expr->op->type->pointer);
+                return false;
+            }
         }
         expr->expr.type = expr->op->type->pointer;
         return true;
@@ -2567,6 +2637,19 @@ checker_expr_access(struct checker *state, struct expr_access *expr)
         return true;
     }
 
+    if (TYPE_IS_PTR(expr->op->type) && type_is_sized(field_type)) {
+        if (!checker_resolve_layout(state, field_type)) {
+            expr->expr.type = type_get_invalid();
+            return false;
+        }
+        if (!type_is_inhabited(field_type)) {
+            TYCHK_ERROR(state, expr->expr.span,
+                        "Cannot access uninhabited field '%pS' of type '%pT' through pointer\n",
+                        expr->field, field_type);
+            return false;
+        }
+    }
+
     /*
      * While slice 'ptr' propagates the inner type, struct access and
      * slice 'len' must coerce the operand explicitly
@@ -2629,7 +2712,7 @@ checker_expr_array(struct checker *state, struct expr_array *expr,
         return true;
     }
 
-    if (!type_is_untyped(type) && !TYPE_IS_NEVER(type) && !type_is_sized(type)) {
+    if (!type_is_untyped(type) && !type_is_sized(type)) {
         TYCHK_ERROR(state, expr->args[0]->span,
                     "Array element has unsized type '%pT'\n",
                     type);
@@ -2910,6 +2993,29 @@ checker_expr_struct(struct checker *state, struct expr_struct *expr,
                 expr->fields[i].value->type = type_get_invalid();
             }
             ok = false;
+        }
+    }
+
+    // TODO: This is temporary until we decide if requiring all init fields
+    if (ok) {
+        for (j = 0; j < type->strukt.fields_count; j++) {
+            if (type_is_inhabited(type->strukt.fields[j].type))
+                continue;
+
+            field = NULL;
+            for (i = 0; i < expr->fields_count; i++) {
+                if (expr->fields[i].field->sym == type->strukt.fields[j].name) {
+                    field = &type->strukt.fields[j];
+                    break;
+                }
+            }
+            if (!field) {
+                TYCHK_ERROR(state, expr->expr.span,
+                            "Cannot omit uninhabited field '%pS' of type '%pT'\n",
+                            type->strukt.fields[j].name,
+                            type->strukt.fields[j].type);
+                ok = false;
+            }
         }
     }
 
@@ -3199,10 +3305,18 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
             }
         }
 
-        if (!TYPE_IS_ANY(type) &&
-            !checker_resolve_sized(state, expr->expr.span, type)) {
-            expr->expr.type = type_get_invalid();
-            return false;
+        if (!TYPE_IS_ANY(type)) {
+            if (!checker_resolve_sized(state, expr->expr.span, type)) {
+                expr->expr.type = type_get_invalid();
+                return false;
+            }
+            if (!type_is_inhabited(type)) {
+                TYCHK_ERROR(state, expr->expr.span,
+                            "Cannot initialize uninhabited type '%pT'\n",
+                            type);
+                expr->expr.type = type_get_invalid();
+                return false;
+            }
         }
 
         expr->macro.tag = expr->name == symbol_zero
@@ -3329,7 +3443,7 @@ checker_block_item(struct checker *state, struct decl *decl)
             if (type_is_invalid(expr->type))
                 return true;
 
-            if (!type_is_sized(expr->type) && !TYPE_IS_NEVER(expr->type)) {
+            if (!type_is_sized(expr->type)) {
                 TYCHK_ERROR(state, expr->span,
                             "Expression statement has unsized type '%pT'\n",
                             expr->type);
@@ -4300,6 +4414,14 @@ checker_validate_decl(struct checker *state, struct decl *decl)
                     TYCHK_ERROR(state, var->value->span,
                                 "External variable '%pS' cannot have an initializer\n",
                                 var->sym);
+                    return false;
+                }
+                if (!checker_resolve_layout(state, var->type))
+                    return false;
+                if (!type_is_inhabited(var->type)) {
+                    TYCHK_ERROR(state, var->decl.span,
+                                "External variable '%pS' has uninhabited type '%pT'\n",
+                                var->sym, var->type);
                     return false;
                 }
                 return true;

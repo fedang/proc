@@ -5,6 +5,38 @@ struct Point {
     y: i32
 }
 
+struct Empty {
+    x: never
+    y: i32
+}
+
+proc absurd(x: never): i32 {
+    return x
+}
+
+proc absurd_expr(x: never): i32 {
+    x
+}
+
+proc absurd_add(x: never): i32 {
+    var a: i32 = x + 1
+    return a
+}
+
+proc uninhabited_vals(): i32 {
+    var x = return 85
+    var y = [return 86, return 87]
+    _ = y[0]
+    var z = @fill(return 88, 2)
+    var s = Empty { x = return 89; y = 1 }
+    var a = struct { x = return 90; y = 1 }
+    _ = x
+    _ = z
+    _ = s
+    _ = a
+    return 0
+}
+
 proc die(code: i32): never {
     exit(code)
 }
@@ -130,6 +162,18 @@ proc diverge_struct(): i32 {
 
 proc main(): i32 {
     var fn: *proc(i32) -> never = &die
+    var fp: *proc(never) -> i32 = &absurd
+    var p: *never = @zero()
+    var sl: [never] = @zero()
+    var ar0: [never, 0] = @zero()
+    _ = fp
+    _ = p
+    _ = ar0
+    if @size_of(never) != 0 || @align_of(never) != 1 ||
+       @size_of(Empty) != 4 || sl.len != 0 ||
+       uninhabited_vals() != 85 {
+        fn(12)
+    }
     var v: i32 = check_positive(4)
     var w: i32 = early(true)
     var z: int = array_infer(false)

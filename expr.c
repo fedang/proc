@@ -287,10 +287,12 @@ expr_returns(const struct expr *expr)
 
     switch (expr->tag) {
         case EXPR_LITERAL:
-        case EXPR_IDENT:
         case EXPR_BREAK:
         case EXPR_CONTINUE:
             return false;
+
+        case EXPR_IDENT:
+            return expr->type && TYPE_IS_NEVER(expr->type);
 
         case EXPR_WHILE:
             return expr_returns(EXPR_AS_WHILE(expr)->cond);
@@ -324,10 +326,14 @@ expr_returns(const struct expr *expr)
             return false;
 
         case EXPR_INDEX:
+            if (expr->type && TYPE_IS_NEVER(expr->type))
+                return true;
             return expr_returns(EXPR_AS_INDEX(expr)->op)
                 || expr_returns(EXPR_AS_INDEX(expr)->index);
 
         case EXPR_ACCESS:
+            if (expr->type && TYPE_IS_NEVER(expr->type))
+                return true;
             return expr_returns(EXPR_AS_ACCESS(expr)->op);
 
         case EXPR_ARRAY:

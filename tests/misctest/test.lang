@@ -34,7 +34,7 @@ proc zero_test() : @type_of(1) {
 
     while true {
         puts("Once")
-        var sus: void = break
+        var sus = break
     }
 
     if @cast(bool, 1) {

@@ -1,14 +1,2 @@
-=== COMPILE EXIT: 1 ===
-ret.lang:2: error: Variable 'x' has unsized type 'never', consider using a pointer instead
-    2 |     var x = if true { return 3 } else { return 1 }
-      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-ret.lang:6: error: Variable 'x' has unsized type 'never', consider using a pointer instead
-    6 |     var x = return
-      |     ^~~~~~~~~~~~~~
-ret.lang:7: error: Expected a sized type, but got 'never'
-    7 |     var y = [return, return]
-      |             ^~~~~~~~~~~~~~~~
-ret.lang:8: error: Variable 'z' has unsized type 'never', consider using a pointer instead
-    8 |     var z = (if 1==1 { return } else { (return) })
-      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-info: Failed semantic analysis
+=== COMPILE EXIT: 0 ===
+=== RUN EXIT: 0 ===

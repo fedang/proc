@@ -146,6 +146,8 @@ bool type_field_lookup(const struct type *type, struct symbol *name,
 
 bool type_is_untyped(const struct type *type);
 
+bool type_is_inhabited(const struct type *type);
+
 static inline bool
 type_is_invalid(const struct type *type)
 {
@@ -181,7 +183,6 @@ type_is_sized(const struct type *type)
 {
     return !type_is_invalid(type)
         && !type_is_untyped(type)
-        && !TYPE_IS_NEVER(type)
         && !TYPE_IS_PROC(type)
         && !TYPE_IS_OPAQUE(type)
         && !TYPE_IS_MODULE(type)
