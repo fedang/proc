@@ -3348,29 +3348,50 @@ checker_block_item(struct checker *state, struct decl *decl)
 static bool
 checker_expr_block(struct checker *state, struct expr_block *expr)
 {
+    struct decl *item;
+    struct expr *item_expr;
     size_t i;
     unsigned locals;
-    bool ok;
+    bool ok, diverges;
 
     locals = state->locals_count;
     ok = true;
+    diverges = false;
 
     for (i = 0; i < expr->items_count; i++) {
-        if (!checker_block_item(state, expr->items[i])) {
+        item = expr->items[i];
+        if (!checker_block_item(state, item)) {
             ok = false;
+            continue;
+        }
+
+        // TODO: Improve this eventually
+        if (DECL_IS_EXPR(item)) {
+            item_expr = DECL_AS_EXPR(item)->expr;
+            if (TYPE_IS_NEVER(item_expr->type))
+                diverges = true;
+        } else if (DECL_IS_VAR(item)) {
+            item_expr = DECL_AS_VAR(item)->value;
+            if (item_expr && TYPE_IS_NEVER(item_expr->type))
+                diverges = true;
         }
     }
 
     checker_local_pop(state, locals);
+    if (!ok) {
+        expr->expr.type = type_get_invalid();
+        return false;
+    }
 
-    expr->expr.type = ok ? type_get_void(NULL) : type_get_invalid();
-    return ok;
+    expr->expr.type = diverges ? type_get_never(NULL) : type_get_void(NULL);
+    return true;
 }
 
 static bool
 checker_expr_if(struct checker *state, struct expr_if *expr)
 {
     bool ok = true;
+    bool diverges;
 
     if (!checker_expr_typed(state, expr->cond, type_get_bool(NULL))) {
         if (!type_is_invalid(expr->cond->type)) {
@@ -3389,8 +3410,16 @@ checker_expr_if(struct checker *state, struct expr_if *expr)
         ok = false;
     }
 
-    expr->expr.type = ok ? type_get_void(NULL) : type_get_invalid();
-    return ok;
+    if (!ok) {
+        expr->expr.type = type_get_invalid();
+        return false;
+    }
+
+    diverges = TYPE_IS_NEVER(expr->cond->type)
+            || (TYPE_IS_NEVER(expr->b_true->type) &&
+                expr->b_false && TYPE_IS_NEVER(expr->b_false->type));
+    expr->expr.type = diverges ? type_get_never(NULL) : type_get_void(NULL);
+    return true;
 }
 
 static bool
@@ -3422,7 +3451,7 @@ checker_expr_return(struct checker *state, struct expr_return *expr)
         return false;
     }
 
-    expr->expr.type = type_get_void(NULL);
+    expr->expr.type = type_get_never(NULL);
     return true;
 }
 
@@ -3447,8 +3476,15 @@ checker_expr_while(struct checker *state, struct expr_while *expr)
     }
     state->loop_depth--;
 
-    expr->expr.type = ok ? type_get_void(NULL) : type_get_invalid();
-    return ok;
+    if (!ok) {
+        expr->expr.type = type_get_invalid();
+        return false;
+    }
+
+    expr->expr.type = TYPE_IS_NEVER(expr->cond->type)
+                    ? type_get_never(NULL)
+                    : type_get_void(NULL);
+    return true;
 }
 
 static bool
@@ -3462,7 +3498,7 @@ checker_expr_break(struct checker *state, struct expr *expr)
         ok = false;
     }
 
-    expr->type = ok ? type_get_void(NULL) : type_get_invalid();
+    expr->type = ok ? type_get_never(NULL) : type_get_invalid();
     return ok;
 }
 
@@ -3477,7 +3513,7 @@ checker_expr_continue(struct checker *state, struct expr *expr)
         ok = false;
     }
 
-    expr->type = ok ? type_get_void(NULL) : type_get_invalid();
+    expr->type = ok ? type_get_never(NULL) : type_get_invalid();
     return ok;
 }
 
