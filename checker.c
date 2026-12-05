@@ -366,6 +366,32 @@ checker_resolve_sized(struct checker *state, struct span span,
     return checker_resolve_layout(state, type);
 }
 
+static bool
+checker_check_pointer(struct checker *state, struct span span,
+                      struct type *pointee, const char *what)
+{
+    if (!type_is_sized(pointee) && !type_is_untyped(pointee)) {
+        TYCHK_ERROR(state, span,
+                    "Cannot %s pointer to unsized type '%pT'\n",
+                    what, pointee);
+        return false;
+    }
+
+    if (type_is_sized(pointee)) {
+        if (!checker_resolve_layout(state, pointee))
+            return false;
+
+        if (!type_is_inhabited(pointee)) {
+            TYCHK_ERROR(state, span,
+                        "Cannot %s pointer to uninhabited type '%pT'\n",
+                        what, pointee);
+            return false;
+        }
+    }
+
+    return true;
+}
+
 static struct type *
 checker_resolve_array(struct checker *state, struct span span,
                       struct type *item, int64_t count)
@@ -2240,26 +2266,12 @@ checker_expr_unop(struct checker *state, struct expr_unop *expr,
                 return false;
             }
 
-            if (!type_is_sized(expr->op->type->pointer) &&
-                !TYPE_IS_PROC(expr->op->type->pointer) &&
-                !type_is_untyped(expr->op->type->pointer)) {
-                TYCHK_ERROR(state, expr->expr.span,
-                            "Cannot dereference pointer to unsized type '%pT'\n",
-                            expr->op->type->pointer);
+            if (!TYPE_IS_PROC(expr->op->type->pointer) &&
+                !checker_check_pointer(state, expr->expr.span,
+                                       expr->op->type->pointer,
+                                       "dereference")) {
+                expr->expr.type = type_get_invalid();
                 return false;
-            }
-
-            if (type_is_sized(expr->op->type->pointer)) {
-                if (!checker_resolve_layout(state, expr->op->type->pointer)) {
-                    expr->expr.type = type_get_invalid();
-                    return false;
-                }
-                if (!type_is_inhabited(expr->op->type->pointer)) {
-                    TYCHK_ERROR(state, expr->expr.span,
-                                "Cannot dereference pointer to uninhabited type '%pT'\n",
-                                expr->op->type->pointer);
-                    return false;
-                }
             }
 
             expr->expr.type = expr->op->type->pointer;
@@ -2414,25 +2426,12 @@ checker_expr_index(struct checker *state, struct expr_index *expr)
         }
 
         if (TYPE_IS_PTR(expr->op->type)) {
-            if (!type_is_sized(expr->op->type->pointer) &&
-                !type_is_untyped(expr->op->type->pointer)) {
-                TYCHK_ERROR(state, expr->expr.span,
-                            "Cannot slice pointer to unsized type '%pT'\n",
-                            expr->op->type->pointer);
+            if (!checker_check_pointer(state, expr->expr.span,
+                                       expr->op->type->pointer, "slice")) {
+                expr->expr.type = type_get_invalid();
                 return false;
             }
-            if (type_is_sized(expr->op->type->pointer)) {
-                if (!checker_resolve_layout(state, expr->op->type->pointer)) {
-                    expr->expr.type = type_get_invalid();
-                    return false;
-                }
-                if (!type_is_inhabited(expr->op->type->pointer)) {
-                    TYCHK_ERROR(state, expr->expr.span,
-                                "Cannot slice pointer to uninhabited type '%pT'\n",
-                                expr->op->type->pointer);
-                    return false;
-                }
-            }
+
             expr->expr.type = type_get_slice(NULL, expr->op->type->pointer);
             return true;
         }
@@ -2491,25 +2490,12 @@ checker_expr_index(struct checker *state, struct expr_index *expr)
     }
 
     if (TYPE_IS_PTR(expr->op->type)) {
-        if (!type_is_sized(expr->op->type->pointer) &&
-            !type_is_untyped(expr->op->type->pointer)) {
-            TYCHK_ERROR(state, expr->expr.span,
-                        "Cannot index pointer to unsized type '%pT'\n",
-                        expr->op->type->pointer);
+        if (!checker_check_pointer(state, expr->expr.span,
+                                   expr->op->type->pointer, "index")) {
+            expr->expr.type = type_get_invalid();
             return false;
         }
-        if (type_is_sized(expr->op->type->pointer)) {
-            if (!checker_resolve_layout(state, expr->op->type->pointer)) {
-                expr->expr.type = type_get_invalid();
-                return false;
-            }
-            if (!type_is_inhabited(expr->op->type->pointer)) {
-                TYCHK_ERROR(state, expr->expr.span,
-                            "Cannot index pointer to uninhabited type '%pT'\n",
-                            expr->op->type->pointer);
-                return false;
-            }
-        }
+
         expr->expr.type = expr->op->type->pointer;
         return true;
     }
