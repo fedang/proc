@@ -22,6 +22,8 @@ var g_void: void = {}
 var g_void_arr: [void, 4] = @fill({})
 var g_ct_zero: int = @zero(int) + 9
 var g_fill_null: [*u8, 2] = @fill(@cast(*u8, 0), 2)
+var g_arr_lit: [int, 3] = [10, @zero(), 30]
+var g_arr_2d: [[u8, 2], 2] = [[1, 2], @fill(3, 2)]
 
 var eval_calls: int = 0
 
@@ -168,6 +170,9 @@ proc main(): int {
     }
     if g_ct_zero != 9 || @count_of(@type_of(ct_zero_arr)) != 4 || @cast(uint, g_fill_null[0]) != 0 || @cast(uint, g_fill_null[1]) != 0 {
         return 19
+    }
+    if g_arr_lit[0] != 10 || g_arr_lit[1] != 0 || g_arr_lit[2] != 30 || g_arr_2d[0][1] != 2 || g_arr_2d[1][0] != 3 {
+        return 20
     }
 
     return 0

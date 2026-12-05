@@ -4034,6 +4034,69 @@ checker_register_file(struct checker *state, struct modfile *file)
 }
 
 static bool
+checker_validate_var_init(struct checker *state, struct decl_var *var,
+                          struct expr *init)
+{
+    struct expr_macro *macro;
+    struct expr_array *array;
+    size_t i;
+
+    /*
+     * XXX: This is an hack, eventually we will implement support for
+     * this macros and aggregates directly in the eval!
+     */
+    if (EXPR_IS_MACRO(init)) {
+        macro = EXPR_AS_MACRO(init);
+        if (macro->macro.tag == MACRO_ZERO ||
+            macro->macro.tag == MACRO_UNDEF)
+            return true;
+
+        if (macro->macro.tag == MACRO_FILL)
+            return checker_validate_var_init(state, var, macro->args[0]);
+
+        if (macro->macro.tag == MACRO_EXPR)
+            return checker_validate_var_init(state, var, macro->macro.expr);
+    }
+
+    if (EXPR_IS_ARRAY(init)) {
+        array = EXPR_AS_ARRAY(init);
+        for (i = 0; i < array->args_count; i++) {
+            if (!checker_validate_var_init(state, var, array->args[i]))
+                return false;
+        }
+        return true;
+    }
+
+    switch (eval_try_ctval(&state->eval, init)) {
+        case EVAL_OK:
+            if (init->ctval.tag == VALUE_INTEGER ||
+                init->ctval.tag == VALUE_BOOL ||
+                init->ctval.tag == VALUE_VOID ||
+                init->ctval.tag == VALUE_STRING)
+                return true;
+
+            TYCHK_ERROR(state, init->span,
+                        "Global variable '%pS' has unsupported constant type '%pT'\n",
+                        var->sym, init->type);
+            break;
+
+        case EVAL_NOT_CONST:
+            TYCHK_ERROR(state, init->span,
+                        "Global variable '%pS' does not have a constant initializer\n",
+                        var->sym);
+            break;
+
+        case EVAL_ERROR:
+            break;
+
+        default:
+            unreachable();
+    }
+
+    return false;
+}
+
+static bool
 checker_validate_decl(struct checker *state, struct decl *decl)
 {
     struct decl_module *mod;
@@ -4042,145 +4105,105 @@ checker_validate_decl(struct checker *state, struct decl *decl)
     struct decl_var *var;
     struct proc_arg *ptr;
     struct scope *saved;
-    struct expr *init;
     size_t i;
     bool ok = true;
 
-    if (DECL_IS_MODULE(decl)) {
-        mod = DECL_AS_MODULE(decl);
-        if (!mod->block) {
-            /*
-             * Should be already reported by register at this point
-             */
-            return true;
-        }
+    switch (decl->tag) {
+        case DECL_MODULE:
+            mod = DECL_AS_MODULE(decl);
+            if (!mod->block) {
+                /*
+                 * Should be already reported by register at this point
+                 */
+                return true;
+            }
 
-        assert(mod->type && "impossible for nested modules");
+            assert(mod->type && "impossible for nested modules");
+            if (!TYPE_IS_MODULE(mod->type)) {
+                TYCHK_ERROR(state, decl->span,
+                            "Module '%pS' was not registered\n",
+                            mod->sym);
+                return false;
+            }
 
-        if (!TYPE_IS_MODULE(mod->type)) {
-            TYCHK_ERROR(state, decl->span,
-                        "Module '%pS' was not registered\n",
-                        mod->sym);
-            return false;
-        }
+            saved = state->curr_scope;
+            state->curr_scope = mod->type->module.scope;
 
-        saved = state->curr_scope;
-        state->curr_scope = mod->type->module.scope;
+            block = EXPR_AS_BLOCK(mod->block);
+            for (i = 0; i < block->items_count; i++) {
+                if (!checker_validate_decl(state, block->items[i]))
+                    ok = false;
+            }
 
-        block = EXPR_AS_BLOCK(mod->block);
-        for (i = 0; i < block->items_count; i++) {
-            if (!checker_validate_decl(state, block->items[i]))
-                ok = false;
-        }
+            state->curr_scope = saved;
+            return ok;
 
-        state->curr_scope = saved;
-        return ok;
-    }
+        case DECL_VAR:
+            var = DECL_AS_VAR(decl);
+            if (type_is_invalid(var->type))
+                return false;
 
-    if (DECL_IS_VAR(decl)) {
-        var = DECL_AS_VAR(decl);
-        if (type_is_invalid(var->type))
-            return false;
+            if (BIND_IS_EXTERN(var->decl.bind)) {
+                if (var->value) {
+                    TYCHK_ERROR(state, var->value->span,
+                                "External variable '%pS' cannot have an initializer\n",
+                                var->sym);
+                    return false;
+                }
+                return true;
+            }
 
-        if (BIND_IS_EXTERN(var->decl.bind)) {
-            if (var->value) {
-                TYCHK_ERROR(state, var->value->span,
-                            "External variable '%pS' cannot have an initializer\n",
+            if (!var->value) {
+                TYCHK_ERROR(state, var->decl.span,
+                            "Global variable '%pS' requires an initializer\n",
                             var->sym);
                 return false;
             }
-            return true;
-        }
 
-        if (!var->value) {
-            TYCHK_ERROR(state, var->decl.span,
-                        "Global variable '%pS' requires an initializer\n",
-                        var->sym);
-            return false;
-        }
-
-        if (!checker_expr_typed(state, var->value, var->type)) {
-            if (!type_is_invalid(var->value->type)) {
-                TYCHK_ERROR(state, var->value->span,
-                            "Cannot initialize variable of type '%pT' with type '%pT'\n",
-                            var->type, var->value->type);
+            if (!checker_expr_typed(state, var->value, var->type)) {
+                if (!type_is_invalid(var->value->type)) {
+                    TYCHK_ERROR(state, var->value->span,
+                                "Cannot initialize variable of type '%pT' with type '%pT'\n",
+                                var->type, var->value->type);
+                }
+                return false;
             }
-            return false;
-        }
 
-        /*
-         * Unwrap nested @fill builtins to validate the leaf initializer
-         */
-        init = var->value;
-        while (EXPR_IS_MACRO(init) &&
-               EXPR_AS_MACRO(init)->macro.tag == MACRO_FILL) {
-            init = EXPR_AS_MACRO(init)->args[0];
-        }
+            return checker_validate_var_init(state, var, var->value);
 
-        if (EXPR_IS_MACRO(init) &&
-            (EXPR_AS_MACRO(init)->macro.tag == MACRO_ZERO ||
-             EXPR_AS_MACRO(init)->macro.tag == MACRO_UNDEF)) {
+        case DECL_PROC:
+            proc = DECL_AS_PROC(decl);
+            assert(proc->out && "impossible return type");
+
+            // TODO: Validate even extern functions
+            if (!proc->body)
+                return true;
+
+            assert(state->locals_count == 0 && "leftover locals!");
+            for (i = 0; i < proc->args_count; i++) {
+                ptr = &proc->args[i];
+                if (ptr->sym != symbol_underscore) {
+                    ptr->slot = checker_local_push(state, ptr->sym, ptr->type);
+                }
+            }
+
+            state->loop_depth = 0;
+            state->ret_type = proc->out;
+            ok = checker_expr(state, proc->body, NULL);
+            state->ret_type = NULL;
+            checker_local_clear(state);
+
+            if (ok && !type_is_invalid(proc->out) && !TYPE_IS_VOID(proc->out)
+                   && !expr_returns(proc->body)) {
+                TYCHK_ERROR(state, decl->span,
+                            "Procedure '%pS' does not return a value on all branches\n",
+                            proc->sym);
+                ok = false;
+            }
+            return ok;
+
+        default:
             return true;
-        }
-
-        switch (eval_try_ctval(&state->eval, init)) {
-            case EVAL_OK:
-                if (init->ctval.tag == VALUE_INTEGER ||
-                    init->ctval.tag == VALUE_BOOL ||
-                    init->ctval.tag == VALUE_VOID ||
-                    init->ctval.tag == VALUE_STRING)
-                    return true;
-
-                TYCHK_ERROR(state, init->span,
-                            "Global variable '%pS' has unsupported constant type '%pT'\n",
-                            var->sym, init->type);
-                break;
-
-            case EVAL_NOT_CONST:
-                TYCHK_ERROR(state, init->span,
-                            "Global variable '%pS' does not have a constant initializer\n",
-                            var->sym);
-                break;
-
-            case EVAL_ERROR:
-                break;
-
-            default:
-                unreachable();
-        }
-
-        return false;
-    }
-
-    if (!DECL_IS_PROC(decl))
-        return true;
-
-    proc = DECL_AS_PROC(decl);
-    assert(proc->out && "impossible return type");
-
-    if (!proc->body)
-        return true;
-
-    assert(state->locals_count == 0 && "leftover locals!");
-    for (i = 0; i < proc->args_count; i++) {
-        ptr = &proc->args[i];
-        if (ptr->sym != symbol_underscore) {
-            ptr->slot = checker_local_push(state, ptr->sym, ptr->type);
-        }
-    }
-
-    state->loop_depth = 0;
-    state->ret_type = proc->out;
-    ok = checker_expr(state, proc->body, NULL);
-    state->ret_type = NULL;
-    checker_local_clear(state);
-
-    if (ok && !type_is_invalid(proc->out) && !TYPE_IS_VOID(proc->out)
-           && !expr_returns(proc->body)) {
-        TYCHK_ERROR(state, decl->span,
-                    "Procedure '%pS' does not return a value on all branches\n",
-                    proc->sym);
-        ok = false;
     }
 
     return ok;

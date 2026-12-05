@@ -1594,10 +1594,16 @@ static void
 irgen_const_value(struct irgen *state, struct type *type, struct expr *expr)
 {
     struct expr_macro *macro;
+    struct expr_array *array;
     struct expr *leaf;
     struct type *leaf_type;
     struct irval val;
     size_t i;
+
+    while (expr && EXPR_IS_MACRO(expr) &&
+           EXPR_AS_MACRO(expr)->macro.tag == MACRO_EXPR) {
+        expr = EXPR_AS_MACRO(expr)->macro.expr;
+    }
 
     /*
      * Unwrap nested @fill to zero, undef, void respectively
@@ -1644,6 +1650,20 @@ irgen_const_value(struct irgen *state, struct type *type, struct expr *expr)
             irgen_type(state, type->array.item);
             IR_EMITC(state, ' ');
             irgen_const_value(state, type->array.item, macro->args[0]);
+        }
+        IR_EMITF(state, " ]");
+        return;
+    }
+
+    if (EXPR_IS_ARRAY(expr)) {
+        array = EXPR_AS_ARRAY(expr);
+        IR_EMITF(state, "[ ");
+        for (i = 0; i < array->args_count; i++) {
+            if (i != 0)
+                IR_EMITF(state, ", ");
+            irgen_type(state, type->array.item);
+            IR_EMITC(state, ' ');
+            irgen_const_value(state, type->array.item, array->args[i]);
         }
         IR_EMITF(state, " ]");
         return;
