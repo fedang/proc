@@ -217,8 +217,11 @@ static bool checker_expr(struct checker *state, struct expr *expr,
 static bool checker_expr_coerce(struct checker *state, struct expr *expr,
                                 struct type *target);
 
+static bool checker_expr_infer(struct checker *state, struct expr *expr,
+                               struct type *target, const char *what);
+
 static bool checker_expr_typed(struct checker *state, struct expr *expr,
-                               struct type *target);
+                               struct type *target, const char *what);
 
 static bool checker_expr_macro(struct checker *state, struct expr_macro *expr,
                                struct type *target);
@@ -756,13 +759,9 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
                     return NULL;
                 }
 
-                if (!checker_expr_typed(state, macro->args[0], NULL)) {
-                    if (!type_is_invalid(macro->args[0]->type)) {
-                        TYCHK_ERROR(state, macro->args[0]->span,
-                                    "Cannot infer type of @type_of argument\n");
-                    }
+                if (!checker_expr_typed(state, macro->args[0], NULL,
+                                        "@type_of argument"))
                     return NULL;
-                }
 
                 return macro->args[0]->type;
             }
@@ -1851,24 +1850,33 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
     return !target || checker_cmp(state, expr->type, target);
 }
 
-/*
- * If checker_expr_typed and checker_expr_coerce fail, an error message
- * was already displayed iff type_is_invalid(expr->type)
- */
+static bool
+checker_expr_infer(struct checker *state, struct expr *expr,
+                   struct type *target, const char *what)
+{
+    if (checker_expr_coerce(state, expr, target))
+        return true;
+
+    if (what && !type_is_invalid(expr->type)) {
+        TYCHK_ERROR(state, expr->span,
+                    "Cannot infer type of %s\n",
+                    what);
+        expr->type = type_get_invalid();
+    }
+    return false;
+}
+
 static bool
 checker_expr_typed(struct checker *state, struct expr *expr,
-                   struct type *target)
+                   struct type *target, const char *what)
 {
     if (!checker_expr(state, expr, target)) {
         expr->type = type_get_invalid();
         return false;
     }
 
-    if (type_is_invalid(expr->type))
-        return true;
-
-    // TODO: Maybe add an assert for !type_is_untyped
-    return checker_expr_coerce(state, expr, target);
+    return type_is_invalid(expr->type)
+        || checker_expr_infer(state, expr, target, what);
 }
 
 static bool
@@ -1970,11 +1978,8 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr,
             return false;
         }
 
-        if (!checker_expr_typed(state, expr->op_rhs, NULL)) {
-            if (!type_is_invalid(expr->op_rhs->type)) {
-                TYCHK_ERROR(state, expr->op_rhs->span,
-                            "Cannot infer type of discarded expression\n");
-            }
+        if (!checker_expr_typed(state, expr->op_rhs, NULL,
+                                "discarded expression")) {
             expr->expr.type = type_get_invalid();
             return false;
         }
@@ -2155,19 +2160,8 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr,
         op_type = expr->binop >= BINOP_OR && expr->binop <= BINOP_MOD
                 ? lhs_target
                 : NULL;
-        if (!checker_expr_coerce(state, expr->op_lhs, op_type)) {
-            if (!type_is_invalid(expr->op_lhs->type)) {
-                TYCHK_ERROR(state, expr->op_lhs->span,
-                            "Cannot infer type of left operand\n");
-            }
-            expr->expr.type = type_get_invalid();
-            return false;
-        }
-        if (!checker_expr_coerce(state, expr->op_rhs, op_type)) {
-            if (!type_is_invalid(expr->op_rhs->type)) {
-                TYCHK_ERROR(state, expr->op_rhs->span,
-                            "Cannot infer type of right operand\n");
-            }
+        if (!checker_expr_infer(state, expr->op_lhs, op_type, "left operand") ||
+            !checker_expr_infer(state, expr->op_rhs, op_type, "right operand")) {
             expr->expr.type = type_get_invalid();
             return false;
         }
@@ -2313,13 +2307,9 @@ checker_expr_call(struct checker *state, struct expr_call *expr)
     size_t i;
     bool diverges;
 
-    if (!checker_expr_typed(state, expr->op, NULL)) {
-        if (!type_is_invalid(expr->op->type)) {
-            TYCHK_ERROR(state, expr->expr.span,
-                        "Cannot infer type of callee expression\n");
-        }
+    if (!checker_expr_typed(state, expr->op, NULL,
+                            "callee expression"))
         return false;
-    }
 
     proc = expr->op->type;
     if (type_is_invalid(proc)) {
@@ -2329,14 +2319,9 @@ checker_expr_call(struct checker *state, struct expr_call *expr)
 
     if (TYPE_IS_NEVER(proc)) {
         for (i = 0; i < expr->args_count; i++) {
-            if (!checker_expr_typed(state, expr->args[i], NULL)) {
-                if (!type_is_invalid(expr->args[i]->type)) {
-                    TYCHK_ERROR(state, expr->args[i]->span,
-                                "Cannot infer type of argument\n");
-                    expr->args[i]->type = type_get_invalid();
-                }
+            if (!checker_expr_typed(state, expr->args[i], NULL,
+                                    "call argument"))
                 return false;
-            }
         }
         expr->expr.type = type_get_never(NULL);
         return true;
@@ -2372,7 +2357,7 @@ checker_expr_call(struct checker *state, struct expr_call *expr)
 
     diverges = false;
     for (i = 0; i < expr->args_count; i++) {
-        if (!checker_expr_typed(state, expr->args[i], proc->proc.args[i])) {
+        if (!checker_expr_typed(state, expr->args[i], proc->proc.args[i], NULL)) {
             if (!type_is_invalid(expr->args[i]->type)) {
                 TYCHK_ERROR(state, expr->expr.span,
                             "Argument has type '%pT', expected '%pT'\n",
@@ -2403,21 +2388,8 @@ checker_expr_index(struct checker *state, struct expr_index *expr)
     }
 
     if (TYPE_IS_NEVER(expr->op->type) || TYPE_IS_NEVER(expr->index->type)) {
-        if (!checker_expr_coerce(state, expr->op, NULL)) {
-            if (!type_is_invalid(expr->op->type)) {
-                TYCHK_ERROR(state, expr->op->span,
-                            "Cannot infer type of indexed expression\n");
-                expr->op->type = type_get_invalid();
-            }
-            expr->expr.type = type_get_invalid();
-            return false;
-        }
-        if (!checker_expr_coerce(state, expr->index, NULL)) {
-            if (!type_is_invalid(expr->index->type)) {
-                TYCHK_ERROR(state, expr->index->span,
-                            "Cannot infer type of index value\n");
-                expr->index->type = type_get_invalid();
-            }
+        if (!checker_expr_infer(state, expr->op, NULL, "indexed expression") ||
+            !checker_expr_infer(state, expr->index, NULL, "index value")) {
             expr->expr.type = type_get_invalid();
             return false;
         }
@@ -2478,15 +2450,9 @@ checker_expr_index(struct checker *state, struct expr_index *expr)
         return false;
     }
 
-    if (TYPE_IS_ANY_INT(expr->index->type)) {
-        if (!checker_expr_coerce(state, expr->index, NULL)) {
-            if (!type_is_invalid(expr->index->type)) {
-                TYCHK_ERROR(state, expr->index->span,
-                            "Cannot infer type of index value\n");
-            }
-            return false;
-        }
-    }
+    if (TYPE_IS_ANY_INT(expr->index->type) &&
+        !checker_expr_infer(state, expr->index, NULL, "index value"))
+        return false;
 
     if (TYPE_IS_ARRAY(expr->op->type)) {
         // TODO: This allows indexing inside zero-length arrays in general
@@ -2655,11 +2621,7 @@ checker_expr_access(struct checker *state, struct expr_access *expr)
      * slice 'len' must coerce the operand explicitly
      */
     if (TYPE_IS_STRUCT(type) || (TYPE_IS_SLICE(type) && expr->field == symbol_len)) {
-        if (!checker_expr_coerce(state, expr->op, NULL)) {
-            if (!type_is_invalid(expr->op->type)) {
-                TYCHK_ERROR(state, expr->op->span,
-                            "Cannot infer type of field access operand\n");
-            }
+        if (!checker_expr_infer(state, expr->op, NULL, "field access operand")) {
             expr->expr.type = type_get_invalid();
             return false;
         }
@@ -2983,7 +2945,7 @@ checker_expr_struct(struct checker *state, struct expr_struct *expr,
             expr->fields[i].value = &expr->fields[i].field->expr;
         }
 
-        if (!checker_expr_typed(state, expr->fields[i].value, field->type)) {
+        if (!checker_expr_typed(state, expr->fields[i].value, field->type, NULL)) {
             if (!type_is_invalid(expr->fields[i].value->type)) {
                 TYCHK_ERROR(state, expr->fields[i].value->span,
                             "Field '%pS' type mismatch, got '%pT' instead of '%pT'\n",
@@ -3224,11 +3186,8 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
                 }
                 return false;
             }
-        } else if (!checker_expr_coerce(state, expr->args[1], NULL)) {
-            if (!type_is_invalid(expr->args[1]->type)) {
-                TYCHK_ERROR(state, expr->args[1]->span,
-                            "Cannot infer type of @cast argument\n");
-            }
+        } else if (!checker_expr_infer(state, expr->args[1], NULL,
+                                       "@cast argument")) {
             return false;
         }
 
@@ -3364,7 +3323,7 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
                 return false;
             }
 
-            if (!checker_expr_typed(state, expr->args[0], target->array.item)) {
+            if (!checker_expr_typed(state, expr->args[0], target->array.item, NULL)) {
                 if (!type_is_invalid(expr->args[0]->type)) {
                     TYCHK_ERROR(state, expr->args[0]->span,
                                 "Cannot fill array element of type '%pT' with type '%pT'\n",
@@ -3431,14 +3390,9 @@ checker_block_item(struct checker *state, struct decl *decl)
 
         case DECL_EXPR:
             expr = DECL_AS_EXPR(decl)->expr;
-            if (!checker_expr_typed(state, expr, NULL)) {
-                if (!type_is_invalid(expr->type)) {
-                    TYCHK_ERROR(state, expr->span,
-                                "Cannot infer type of expression statement\n");
-                    expr->type = type_get_invalid();
-                }
+            if (!checker_expr_typed(state, expr, NULL,
+                                    "expression statement"))
                 return false;
-            }
 
             if (type_is_invalid(expr->type))
                 return true;
@@ -3507,7 +3461,7 @@ checker_expr_if(struct checker *state, struct expr_if *expr)
     bool ok = true;
     bool diverges;
 
-    if (!checker_expr_typed(state, expr->cond, type_get_bool(NULL))) {
+    if (!checker_expr_typed(state, expr->cond, type_get_bool(NULL), NULL)) {
         if (!type_is_invalid(expr->cond->type)) {
             TYCHK_ERROR(state, expr->expr.span,
                         "Condition must be 'bool', but got '%pT'\n",
@@ -3554,7 +3508,7 @@ checker_expr_return(struct checker *state, struct expr_return *expr)
             expr->expr.type = type_get_invalid();
             return false;
         }
-    } else if (!checker_expr_typed(state, expr->value, state->ret_type)) {
+    } else if (!checker_expr_typed(state, expr->value, state->ret_type, NULL)) {
         if (!type_is_invalid(state->ret_type) &&
             !type_is_invalid(expr->value->type)) {
             TYCHK_ERROR(state, expr->expr.span,
@@ -3574,7 +3528,7 @@ checker_expr_while(struct checker *state, struct expr_while *expr)
 {
     bool ok = true;
 
-    if (!checker_expr_typed(state, expr->cond, type_get_bool(NULL))) {
+    if (!checker_expr_typed(state, expr->cond, type_get_bool(NULL), NULL)) {
         if (!type_is_invalid(expr->cond->type)) {
             TYCHK_ERROR(state, expr->expr.span,
                         "Condition must be 'bool', but got '%pT'\n",
@@ -3864,7 +3818,7 @@ checker_decl_var(struct checker *state, struct decl_var *decl)
 
     if (decl->value) {
         if (!decl->type) {
-            if (!checker_expr_typed(state, decl->value, NULL)) {
+            if (!checker_expr_typed(state, decl->value, NULL, NULL)) {
                 if (!type_is_invalid(decl->value->type)) {
                     TYCHK_ERROR(state, decl->value->span,
                                 "Cannot infer type of variable '%pS'\n",
@@ -3879,7 +3833,7 @@ checker_decl_var(struct checker *state, struct decl_var *decl)
                 decl->type = decl->value->type;
             }
         } else {
-            if (!checker_expr_typed(state, decl->value, decl->type)) {
+            if (!checker_expr_typed(state, decl->value, decl->type, NULL)) {
                 if (!type_is_invalid(decl->type) &&
                     !type_is_invalid(decl->value->type)) {
                     TYCHK_ERROR(state, decl->decl.span,
@@ -4434,7 +4388,7 @@ checker_validate_decl(struct checker *state, struct decl *decl)
                 return false;
             }
 
-            if (!checker_expr_typed(state, var->value, var->type)) {
+            if (!checker_expr_typed(state, var->value, var->type, NULL)) {
                 if (!type_is_invalid(var->value->type)) {
                     TYCHK_ERROR(state, var->value->span,
                                 "Cannot initialize variable of type '%pT' with type '%pT'\n",
