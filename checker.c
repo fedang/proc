@@ -1982,6 +1982,107 @@ checker_expr_ident(struct checker *state, struct expr_ident *expr)
 }
 
 static bool
+checker_expr_discard(struct checker *state, struct expr_binop *expr)
+{
+    if (expr->binop != BINOP_SET) {
+        TYCHK_ERROR(state, expr->expr.span,
+                    "Only simple assignment is allowed on '_'\n");
+        expr->expr.type = type_get_invalid();
+        return false;
+    }
+
+    if (!checker_expr_typed(state, expr->op_rhs, NULL,
+                            "discarded expression")) {
+        expr->expr.type = type_get_invalid();
+        return false;
+    }
+
+    if (!type_is_invalid(expr->op_rhs->type) &&
+        !type_is_sized(expr->op_rhs->type)) {
+        TYCHK_ERROR(state, expr->op_rhs->span,
+                    "Cannot discard unsized type '%pT'\n",
+                    expr->op_rhs->type);
+        expr->expr.type = type_get_invalid();
+        return false;
+    }
+
+    expr->op_lhs->type = expr->op_rhs->type;
+    expr->expr.type = TYPE_IS_NEVER(expr->op_rhs->type)
+                    ? type_get_never(NULL)
+                    : type_get_void(NULL);
+    return true;
+}
+
+static bool
+checker_expr_assign(struct checker *state, struct expr_binop *expr)
+{
+    if (!checker_expr(state, expr->op_lhs, NULL))
+        return false;
+
+    if (!checker_expr(state, expr->op_rhs, expr->op_lhs->type))
+        return false;
+
+    if (type_is_invalid(expr->op_lhs->type) ||
+        type_is_invalid(expr->op_rhs->type)) {
+        expr->expr.type = type_get_invalid();
+        return true;
+    }
+
+    if (!checker_cmp(state, expr->op_lhs->type, expr->op_rhs->type) &&
+        !checker_expr_coerce(state, expr->op_rhs, expr->op_lhs->type)) {
+        if (type_is_invalid(expr->op_rhs->type)) {
+            expr->expr.type = type_get_invalid();
+            return false;
+        }
+        if (!type_is_untyped(expr->op_lhs->type) ||
+            !checker_expr_coerce(state, expr->op_lhs, expr->op_rhs->type)) {
+            if (!type_is_invalid(expr->op_lhs->type)) {
+                TYCHK_ERROR(state, expr->expr.span,
+                            "Cannot apply binary operator to '%pT' and '%pT'\n",
+                            expr->op_lhs->type, expr->op_rhs->type);
+            }
+            expr->expr.type = type_get_invalid();
+            return false;
+        }
+    }
+
+    if (!expr_is_lvalue(expr->op_lhs)) {
+        TYCHK_ERROR(state, expr->expr.span,
+                    "Assignments require an lvalue as left operand\n");
+        expr->expr.type = type_get_invalid();
+        return false;
+    }
+
+    if (!type_is_untyped(expr->op_lhs->type) &&
+        !type_is_sized(expr->op_lhs->type)) {
+        TYCHK_ERROR(state, expr->expr.span,
+                    "Assignments disallowed on unsized type '%pT'\n",
+                    expr->op_lhs->type);
+        expr->expr.type = type_get_invalid();
+        return false;
+    }
+
+    if (expr->binop != BINOP_SET && !type_is_integer(expr->op_lhs->type)) {
+        TYCHK_ERROR(state, expr->expr.span,
+                    "Operator requires integer type, but got '%pT'\n",
+                    expr->op_lhs->type);
+        expr->expr.type = type_get_invalid();
+        return false;
+    }
+
+    if (!checker_expr_infer(state, expr->op_lhs, NULL, "left operand") ||
+        !checker_expr_infer(state, expr->op_rhs, NULL, "right operand")) {
+        expr->expr.type = type_get_invalid();
+        return false;
+    }
+
+    expr->expr.type = TYPE_IS_NEVER(expr->op_lhs->type) || TYPE_IS_NEVER(expr->op_rhs->type)
+                    ? type_get_never(NULL)
+                    : type_get_void(NULL);
+    return true;
+}
+
+static bool
 checker_expr_binop(struct checker *state, struct expr_binop *expr,
                    struct type *target)
 {
@@ -1994,36 +2095,13 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr,
         return false;
     }
 
-    // TODO: Maybe simplify this with the rest
     if (EXPR_IS_IDENT(expr->op_lhs) &&
         EXPR_AS_IDENT(expr->op_lhs)->sym == symbol_underscore) {
-        if (expr->binop != BINOP_SET) {
-            TYCHK_ERROR(state, expr->expr.span,
-                        "Only simple assignment is allowed on '_'\n");
-            expr->expr.type = type_get_invalid();
-            return false;
-        }
+        return checker_expr_discard(state, expr);
+    }
 
-        if (!checker_expr_typed(state, expr->op_rhs, NULL,
-                                "discarded expression")) {
-            expr->expr.type = type_get_invalid();
-            return false;
-        }
-
-        if (!type_is_invalid(expr->op_rhs->type) &&
-            !type_is_sized(expr->op_rhs->type)) {
-            TYCHK_ERROR(state, expr->op_rhs->span,
-                        "Cannot discard unsized type '%pT'\n",
-                        expr->op_rhs->type);
-            expr->expr.type = type_get_invalid();
-            return false;
-        }
-
-        expr->op_lhs->type = expr->op_rhs->type;
-        expr->expr.type = TYPE_IS_NEVER(expr->op_rhs->type)
-                        ? type_get_never(NULL)
-                        : type_get_void(NULL);
-        return true;
+    if (expr->binop >= BINOP_SET && expr->binop <= BINOP_MOD_SET) {
+        return checker_expr_assign(state, expr);
     }
 
     lhs_target = NULL;
@@ -2058,9 +2136,7 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr,
                 expr->expr.type = type_get_invalid();
                 return false;
             }
-            if (((expr->binop >= BINOP_SET && expr->binop <= BINOP_MOD_SET) &&
-                 !type_is_untyped(expr->op_lhs->type)) ||
-                !checker_expr_coerce(state, expr->op_lhs, expr->op_rhs->type)) {
+            if (!checker_expr_coerce(state, expr->op_lhs, expr->op_rhs->type)) {
                 if (!type_is_invalid(expr->op_lhs->type)) {
                     TYCHK_ERROR(state, expr->expr.span,
                                 "Cannot apply binary operator to '%pT' and '%pT'\n",
@@ -2069,27 +2145,6 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr,
                 expr->expr.type = type_get_invalid();
                 return false;
             }
-        }
-    }
-
-    /*
-     * Assignment require stricter checks on the lvalue
-     */
-    if (expr->binop >= BINOP_SET && expr->binop <= BINOP_MOD_SET) {
-        if (!expr_is_lvalue(expr->op_lhs)) {
-            TYCHK_ERROR(state, expr->expr.span,
-                        "Assignments require an lvalue as left operand\n");
-            expr->expr.type = type_get_invalid();
-            return false;
-        }
-
-        if (!type_is_untyped(expr->op_lhs->type) &&
-            !type_is_sized(expr->op_lhs->type)) {
-            TYCHK_ERROR(state, expr->expr.span,
-                        "Assignments disallowed on unsized type '%pT'\n",
-                        expr->op_lhs->type);
-            expr->expr.type = type_get_invalid();
-            return false;
         }
     }
 
@@ -2153,9 +2208,6 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr,
             expr->expr.type = type_get_bool(NULL);
             break;
 
-        case BINOP_SET:
-            break;
-
         default:
             if (!type_is_integer(op_type)) {
                 TYCHK_ERROR(state, expr->expr.span,
@@ -2166,10 +2218,6 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr,
             }
             expr->expr.type = op_type;
             break;
-    }
-
-    if (expr->binop >= BINOP_SET && expr->binop <= BINOP_MOD_SET) {
-            expr->expr.type = type_get_void(NULL);
     }
 
     if (TYPE_IS_NEVER(expr->op_lhs->type) ||
