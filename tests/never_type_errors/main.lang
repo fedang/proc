@@ -1,0 +1,26 @@
+proc exit(code: i32): never
+
+struct Bad {
+    x: never
+}
+
+proc bad_param(x: never): void {
+}
+
+proc bad_never(): never {
+}
+
+proc main(): i32 {
+    var a: i32 = @zero(never)
+    var b: i32 = @undef(never)
+    var x: never = @zero()
+    var y = exit(0)
+    var z = @fill(exit(0), 2)
+    var w = @fill(exit(0))
+    var sz = @size_of(never)
+    var p: *never = @zero()
+    var sl: [never] = @zero()
+    var ar: [never, 2] = @zero()
+    var bad_anon = struct { x = exit(0); y = 1 }
+    return 0
+}

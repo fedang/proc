@@ -1,0 +1,42 @@
+proc exit(code: i32): never
+
+struct Point {
+    x: i32
+    y: i32
+}
+
+proc die(code: i32): never {
+    exit(code)
+}
+
+proc check_positive(x: i32): i32 {
+    if x < 0 {
+        die(99)
+    }
+    return x + 1
+}
+
+proc coerce_var(): i32 {
+    var a: i32 = die(10)
+}
+
+proc coerce_struct(): i32 {
+    var p: Point = Point { x = die(11); y = 1 }
+}
+
+proc coerce_fill(): i32 {
+    var arr: [i32, 2] = @fill(die(12))
+}
+
+proc coerce_discard(): i32 {
+    _ = die(13)
+}
+
+proc main(): i32 {
+    var fn: *proc(i32) -> never = &die
+    var v: i32 = check_positive(4)
+    if v != 5 {
+        fn(1)
+    }
+    fn(v + 10)
+}

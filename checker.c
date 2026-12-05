@@ -477,7 +477,7 @@ checker_resolve_arrow(struct checker *state, struct expr *e_arg,
     if (!out || type_is_invalid(out))
         return out;
 
-    if (!type_is_sized(out)) {
+    if (!type_is_sized(out) && !TYPE_IS_NEVER(out)) {
         TYCHK_ERROR(state, e_out->span,
                     "Procedure type has unsized return type '%pT'\n",
                     out);
@@ -1320,7 +1320,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
 
             if (!checker_resolve_type(state, &proc->out)) {
                 ok = false;
-            } else if (!type_is_sized(proc->out)) {
+            } else if (!type_is_sized(proc->out) && !TYPE_IS_NEVER(proc->out)) {
                 TYCHK_ERROR(state, proc->decl.span,
                             "Procedure '%pS' has unsized return type '%pT'\n",
                             proc->sym, proc->out);
@@ -1456,6 +1456,9 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
     size_t i, j;
 
     if (!expr->type || type_is_invalid(expr->type))
+        return true;
+
+    if (TYPE_IS_NEVER(expr->type))
         return true;
 
     if (target && type_is_invalid(target))
@@ -1966,7 +1969,8 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr,
         }
 
         if (!type_is_invalid(expr->op_rhs->type) &&
-            !type_is_sized(expr->op_rhs->type)) {
+            !type_is_sized(expr->op_rhs->type) &&
+            !TYPE_IS_NEVER(expr->op_rhs->type)) {
             TYCHK_ERROR(state, expr->op_rhs->span,
                         "Cannot discard unsized type '%pT'\n",
                         expr->op_rhs->type);
@@ -1975,7 +1979,9 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr,
         }
 
         expr->op_lhs->type = expr->op_rhs->type;
-        expr->expr.type = type_get_void(NULL);
+        expr->expr.type = TYPE_IS_NEVER(expr->op_rhs->type)
+                        ? type_get_never(NULL)
+                        : type_get_void(NULL);
         return true;
     }
 
@@ -3220,7 +3226,7 @@ checker_block_item(struct checker *state, struct decl *decl)
             if (type_is_invalid(expr->type))
                 return true;
 
-            if (!type_is_sized(expr->type)) {
+            if (!type_is_sized(expr->type) && !TYPE_IS_NEVER(expr->type)) {
                 TYCHK_ERROR(state, expr->span,
                             "Expression statement has unsized type '%pT'\n",
                             expr->type);
@@ -3376,8 +3382,15 @@ static bool
 checker_expr(struct checker *state, struct expr *expr,
              struct type *target)
 {
-    if (target && (type_is_invalid(target) || type_is_untyped(target)))
-        target = NULL;
+    if (target) {
+        /*
+         * Safe coerce default for special types
+         */
+        if (type_is_invalid(target) ||
+            type_is_untyped(target) ||
+            TYPE_IS_NEVER(target))
+            target = NULL;
+    }
 
     switch (expr->tag) {
         case EXPR_LITERAL:

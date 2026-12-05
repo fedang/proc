@@ -312,6 +312,8 @@ expr_returns(const struct expr *expr)
 
         case EXPR_CALL:
             call = EXPR_AS_CALL(expr);
+            if (call->expr.type && TYPE_IS_NEVER(call->expr.type))
+                return true;
             if (expr_returns(call->op))
                 return true;
 
