@@ -1478,7 +1478,7 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
     struct type *type, *inner, *coerce;
     struct scratch_frame scratch;
     struct struct_field *slot;
-    size_t i, j;
+    size_t i;
 
     if (!expr->type || type_is_invalid(expr->type))
         return true;
@@ -1593,55 +1593,38 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
             index = EXPR_AS_INDEX(expr);
 
             type = NULL;
-            // XXX: Simplify this case with the rest
-            if (TYPE_IS_RANGE(index->index->type)) {
-                if (target) {
+            if (target) {
+                if (TYPE_IS_RANGE(index->index->type)) {
                     if (!TYPE_IS_SLICE(target))
                         break;
-
-                    inner = index->op->type;
-                    if (TYPE_IS_ARRAY(inner)) {
-                        type = type_get_array(NULL, target->slice.item,
-                                              inner->array.count);
-                    } else if (TYPE_IS_SLICE(inner)) {
-                        type = target;
-                    } else if (TYPE_IS_PTR(inner)) {
-                        type = type_get_ptr(NULL, target->slice.item);
-                    }
-                }
-
-                COERCE_PROPAGATE(index->op, type);
-
-                if (TYPE_IS_ARRAY(index->op->type)) {
-                    expr->type = type_get_slice(NULL, index->op->type->array.item);
-                } else if (TYPE_IS_SLICE(index->op->type)) {
-                    expr->type = index->op->type;
+                    coerce = target->slice.item;
                 } else {
-                    expr->type = type_get_slice(NULL, index->op->type->pointer);
+                    coerce = target;
                 }
-                break;
-            }
 
-            if (target) {
                 inner = index->op->type;
                 if (TYPE_IS_ARRAY(inner)) {
-                    type = type_get_array(NULL, target, inner->array.count);
+                    type = type_get_array(NULL, coerce, inner->array.count);
                 } else if (TYPE_IS_SLICE(inner)) {
-                    type = type_get_slice(NULL, target);
+                    type = type_get_slice(NULL, coerce);
                 } else if (TYPE_IS_PTR(inner)) {
-                    type = type_get_ptr(NULL, target);
+                    type = type_get_ptr(NULL, coerce);
                 }
             }
 
             COERCE_PROPAGATE(index->op, type);
 
             if (TYPE_IS_ARRAY(index->op->type)) {
-                expr->type = index->op->type->array.item;
+                inner = index->op->type->array.item;
             } else if (TYPE_IS_SLICE(index->op->type)) {
-                expr->type = index->op->type->slice.item;
+                inner = index->op->type->slice.item;
             } else {
-                expr->type = index->op->type->pointer;
+                inner = index->op->type->pointer;
             }
+
+            expr->type = TYPE_IS_RANGE(index->index->type)
+                       ? type_get_slice(NULL, inner)
+                       : inner;
             break;
 
         case EXPR_ACCESS:
@@ -1697,16 +1680,8 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
                     break;
 
                 for (i = 0; i < strukt->fields_count; i++) {
-                    coerce = NULL;
-                    for (j = 0; j < target->strukt.fields_count; j++) {
-                        if (target->strukt.fields[j].name
-                                == strukt->fields[i].field->sym) {
-                            coerce = target->strukt.fields[j].type;
-                            break;
-                        }
-                    }
-
-                    if (!coerce)
+                    if (!type_field_lookup(target, strukt->fields[i].field->sym,
+                                           NULL, NULL))
                         return false;
                 }
             }
@@ -1714,13 +1689,8 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
             for (i = 0; i < strukt->fields_count; i++) {
                 coerce = NULL;
                 if (target) {
-                    for (j = 0; j < target->strukt.fields_count; j++) {
-                        if (target->strukt.fields[j].name
-                                == strukt->fields[i].field->sym) {
-                            coerce = target->strukt.fields[j].type;
-                            break;
-                        }
-                    }
+                    type_field_lookup(target, strukt->fields[i].field->sym,
+                                      &coerce, NULL);
                 }
 
                 COERCE_PROPAGATE(strukt->fields[i].value, coerce);
@@ -2809,14 +2779,8 @@ checker_expr_struct(struct checker *state, struct expr_struct *expr,
         if (target && TYPE_IS_STRUCT(target) && !target->strukt.decl &&
             target->strukt.fields_count == expr->fields_count) {
             for (i = 0; i < expr->fields_count; i++) {
-                field_target = NULL;
-                for (j = 0; j < target->strukt.fields_count; j++) {
-                    if (target->strukt.fields[j].name == expr->fields[i].field->sym) {
-                        field_target = target->strukt.fields[j].type;
-                        break;
-                    }
-                }
-                if (!field_target) {
+                if (!type_field_lookup(target, expr->fields[i].field->sym,
+                                       NULL, NULL)) {
                     target = NULL;
                     break;
                 }
@@ -2852,12 +2816,8 @@ checker_expr_struct(struct checker *state, struct expr_struct *expr,
 
             field_target = NULL;
             if (target) {
-                for (j = 0; j < target->strukt.fields_count; j++) {
-                    if (target->strukt.fields[j].name == expr->fields[i].field->sym) {
-                        field_target = target->strukt.fields[j].type;
-                        break;
-                    }
-                }
+                type_field_lookup(target, expr->fields[i].field->sym,
+                                  &field_target, NULL);
             }
 
             /*
