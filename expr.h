@@ -309,6 +309,8 @@ bool expr_is_mem(const struct expr *expr);
 
 unsigned expr_lvalue_quals(const struct expr *expr);
 
+bool expr_is_packed_field(const struct expr *expr);
+
 bool expr_returns(const struct expr *expr);
 
 #endif

@@ -103,6 +103,7 @@ struct type {
             struct symbol *name;
             struct struct_field *fields;
             size_t fields_count;
+            bool packed;
         } strukt;
         struct {
             struct type *out;
@@ -260,7 +261,7 @@ struct type *type_get_slice_qual(struct attr *attr, unsigned quals,
 
 struct type *type_get_struct(struct attr *attr, struct decl *decl,
                              struct symbol *name, struct struct_field *fields,
-                             size_t fields_count);
+                             size_t fields_count, bool packed);
 
 struct type *type_get_proc(struct attr *attr, struct type *out,
                            struct type **args, size_t args_count);

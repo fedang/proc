@@ -57,3 +57,36 @@ proc test_local_align_errors() {
     #align(6) var loc_bad: i32 = 1
     #align(8) #align(8) var loc_dup: i32 = 1
 }
+
+#packed(1) struct BadPackedArg {
+    x: i32
+}
+
+#packed #packed struct DupPacked {
+    x: i32
+}
+
+#packed proc packed_on_proc() {}
+#packed var packed_on_var: i32 = 0
+type AnonPackedBad = #packed(1) struct { x: i32 }
+
+struct UnpackedInner {
+    x: u32
+}
+
+#packed struct PackedHolder {
+    pad: u8
+    id: u32
+    arr: [u32, 4]
+    inner: UnpackedInner
+}
+
+proc test_packed_errors() {
+    var h: PackedHolder = @zero()
+    var p1: *u32 = &h.id
+    var p2: *u32 = &h.arr[0]
+    var p3: *u32 = &h.inner.x
+    var s1: [u32] = h.arr[0..2]
+    var s2: [u32] = @slice(h.arr)
+    var mismatch: #packed struct { a: u8; b: u32 } = @zero(struct { a: u8; b: u32 })
+}

@@ -257,7 +257,8 @@ sig_rebind_type(struct type *type, struct scope *scope,
 
             out = type_get_struct(type->attr, NULL, NULL,
                                   scratch_data(&scratch),
-                                  type->strukt.fields_count);
+                                  type->strukt.fields_count,
+                                  type->strukt.packed);
             scratch_end(&scratch);
             return out;
 

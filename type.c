@@ -83,6 +83,7 @@ type_hash(const struct type *type)
 
         case TYPE_STRUCT:
             hash = hash_mix(hash, (uintptr_t)type->strukt.decl);
+            hash = hash_mix(hash, (uint64_t)type->strukt.packed);
             if (!type->strukt.decl) {
                 hash = hash_mix(hash, (uint64_t)type->strukt.fields_count);
                 for (i = 0; i < type->strukt.fields_count; i++) {
@@ -153,7 +154,8 @@ type_equal(const struct type *t1, const struct type *t2)
             /*
              * Nominal structs are identified by their declaration
              */
-            if (t1->strukt.decl != t2->strukt.decl)
+            if (t1->strukt.decl != t2->strukt.decl ||
+                t1->strukt.packed != t2->strukt.packed)
                 return false;
 
             if (t1->strukt.decl)
@@ -479,7 +481,7 @@ type_get_slice(struct attr *attr, struct type *item)
 
 struct type *
 type_get_struct(struct attr *attr, struct decl *decl, struct symbol *name,
-                struct struct_field *fields, size_t fields_count)
+                struct struct_field *fields, size_t fields_count, bool packed)
 {
     struct type key = {
         .tag = TYPE_STRUCT,
@@ -489,6 +491,7 @@ type_get_struct(struct attr *attr, struct decl *decl, struct symbol *name,
             .name = name,
             .fields = fields,
             .fields_count = fields_count,
+            .packed = packed,
         },
     };
 
@@ -581,7 +584,9 @@ type_struct_layout(const struct type *type, size_t index, size_t *out)
     assert(index <= type->strukt.fields_count);
 
     for (i = 0, offset = 0; i < type->strukt.fields_count; i++) {
-        align = type_alignof(type->strukt.fields[i].type);
+        align = type->strukt.packed
+              ? 1
+              : type_alignof(type->strukt.fields[i].type);
         pad = (align - (offset % align)) % align;
         if (pad > (size_t)INT64_MAX - offset)
             return false;
@@ -719,6 +724,8 @@ type_alignof(const struct type *type)
             return type_alignof(type->array.item);
 
         case TYPE_STRUCT:
+            if (type->strukt.packed)
+                return 1;
             for (i = 0, max = 1; i < type->strukt.fields_count; i++) {
                 align = type_alignof(type->strukt.fields[i].type);
                 if (align > max)
@@ -931,7 +938,8 @@ type_format(FILE *out, const struct type *type)
             if (type->strukt.name) {
                 type_format_named(out, &type->strukt.decl->decl, type->strukt.name);
             } else {
-                fprintf(out, "struct { ");
+                fprintf(out, "%sstruct { ",
+                        type->strukt.packed ? "#packed " : "");
                 for (i = 0; i < type->strukt.fields_count; i++) {
                     if (i > 0)
                         fprintf(out, "; ");

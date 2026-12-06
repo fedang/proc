@@ -484,6 +484,62 @@ checker_check_var_align(struct checker *state, struct decl_var *var)
 }
 
 static bool
+checker_struct_attrs(struct checker *state, struct attr *list,
+                     const char *where, bool *out_packed)
+{
+    struct attr *attr;
+    bool packed = false, ok = true;
+
+    for (attr = list; attr != NULL; attr = attr->next) {
+        checker_attr_lookup(state, attr);
+        if (attr->def == state->builtin_attrs[ATTR_PACKED]) {
+            if (packed) {
+                TYCHK_ERROR(state, attr->span,
+                            "Duplicate attribute '#%pS'\n", attr->name);
+                ok = false;
+                continue;
+            }
+            if (attr->payload) {
+                TYCHK_ERROR(state, attr->span,
+                            "Attribute '#%pS' does not take arguments\n",
+                            attr->name);
+                ok = false;
+                continue;
+            }
+            packed = true;
+        } else {
+            TYCHK_ERROR(state, attr->span,
+                        "Attribute '#%pS' is not allowed on %s\n",
+                        attr->name, where);
+            ok = false;
+        }
+    }
+
+    *out_packed = packed;
+    return ok;
+}
+
+static bool
+checker_check_packed_align(struct checker *state, struct span span,
+                           const struct expr *lval, struct type *type,
+                           const char *what)
+{
+    if (!expr_is_packed_field(lval) || !type_is_sized(type))
+        return true;
+
+    if (!checker_resolve_layout(state, type))
+        return false;
+
+    if (type_alignof(type) > 1) {
+        TYCHK_ERROR(state, span,
+                    "Cannot %s unaligned packed field of type '%pT' (alignment %zu)\n",
+                    what, type, type_alignof(type));
+        return false;
+    }
+    return true;
+}
+
+static bool
 checker_decl_attrs(struct checker *state, struct binding *bind)
 {
     struct decl *decl = bind->decl;
@@ -1133,13 +1189,14 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
     int64_t count;
     size_t i, j;
     unsigned quals;
-    bool allow_quals;
+    bool allow_quals, packed;
 
     allow_quals = (EXPR_IS_UNOP(expr) &&
                    EXPR_AS_UNOP(expr)->unop == UNOP_DEREF)
                || (EXPR_IS_ARRAY(expr) &&
                    EXPR_AS_ARRAY(expr)->args_count == 1);
-    if (!checker_type_quals(state, expr->attr, allow_quals, &quals))
+    if (!EXPR_IS_STRUCT(expr) &&
+        !checker_type_quals(state, expr->attr, allow_quals, &quals))
         return NULL;
 
     switch (expr->tag) {
@@ -1302,6 +1359,9 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
                 return NULL;
             }
 
+            if (!checker_struct_attrs(state, expr->attr, "types", &packed))
+                return NULL;
+
             for (i = 0; i < strukt->fields_count; i++) {
                 if (!strukt->fields[i].value) {
                     TYCHK_ERROR(state, strukt->fields[i].field->expr.span,
@@ -1357,7 +1417,8 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
             }
 
             type = type_get_struct(NULL, NULL, NULL,
-                                   scratch_data(&scratch), strukt->fields_count);
+                                   scratch_data(&scratch),
+                                   strukt->fields_count, packed);
             scratch_end(&scratch);
 
             if (!type_try_sizeof(type, NULL)) {
@@ -2647,7 +2708,7 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
                 }
                 type = type_get_struct(NULL, NULL, NULL,
                                        scratch_data(&scratch),
-                                       strukt->fields_count);
+                                       strukt->fields_count, false);
                 scratch_end(&scratch);
             }
 
@@ -3282,6 +3343,12 @@ checker_expr_unop(struct checker *state, struct expr_unop *expr,
             break;
 
         case UNOP_ADDROF:
+            if (!checker_check_packed_align(state, expr->expr.span, expr->op,
+                                            expr->op->type,
+                                            "take address of")) {
+                expr->expr.type = type_get_invalid();
+                return false;
+            }
             expr->expr.type = type_get_ptr_qual(NULL,
                                                 expr_lvalue_quals(expr->op),
                                                 expr->op->type);
@@ -3420,6 +3487,13 @@ checker_expr_index(struct checker *state, struct expr_index *expr)
             if (!expr_is_mem(expr->op)) {
                 TYCHK_ERROR(state, expr->op->span,
                             "Cannot slice non-memory array value\n");
+                expr->expr.type = type_get_invalid();
+                return false;
+            }
+            if (!checker_check_packed_align(state, expr->expr.span, expr->op,
+                                            expr->op->type->array.item,
+                                            "slice")) {
+                expr->expr.type = type_get_invalid();
                 return false;
             }
             expr->expr.type = type_get_slice_qual(NULL,
@@ -3849,7 +3923,8 @@ checker_expr_struct(struct checker *state, struct expr_struct *expr,
                 slot->index = i;
             }
             type = type_get_struct(NULL, NULL, NULL,
-                                   scratch_data(&scratch), expr->fields_count);
+                                   scratch_data(&scratch), expr->fields_count,
+                                   target ? target->strukt.packed : false);
             scratch_end(&scratch);
 
             if (!type_is_untyped(type) && !type_try_sizeof(type, NULL)) {
@@ -4240,6 +4315,13 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
             if (!expr_is_mem(expr->args[0])) {
                 TYCHK_ERROR(state, expr->args[0]->span,
                             "Cannot slice non-memory array value\n");
+                expr->expr.type = type_get_invalid();
+                return false;
+            }
+            if (!checker_check_packed_align(state, expr->expr.span,
+                                            expr->args[0], arg->array.item,
+                                            "slice")) {
+                expr->expr.type = type_get_invalid();
                 return false;
             }
             quals = expr_lvalue_quals(expr->args[0]);
@@ -5132,7 +5214,7 @@ checker_register_decl(struct checker *state, struct decl *decl)
     struct scope *saved, *scope;
     struct binding *bind;
     struct symbol *prefix;
-    bool ok = true;
+    bool packed, ok = true;
 
     switch (decl->tag) {
         case DECL_PROC:
@@ -5167,7 +5249,7 @@ checker_register_decl(struct checker *state, struct decl *decl)
 
         case DECL_STRUCT:
             strukt = DECL_AS_STRUCT(decl);
-            if (!checker_reject_attrs(state, decl->attr, "structs"))
+            if (!checker_struct_attrs(state, decl->attr, "structs", &packed))
                 ok = false;
             if (!checker_register_binding(state, decl, strukt->sym)) {
                 ok = false;
@@ -5176,7 +5258,7 @@ checker_register_decl(struct checker *state, struct decl *decl)
             if (!strukt->type) {
                 strukt->type = type_get_struct(NULL, decl, strukt->sym,
                                                strukt->fields,
-                                               strukt->fields_count);
+                                               strukt->fields_count, packed);
             }
 
             bind = scope_push(state->curr_scope, strukt->sym,

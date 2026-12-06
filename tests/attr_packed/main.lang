@@ -1,0 +1,92 @@
+#packed
+struct Packet {
+    tag: u8
+    id: u32
+    seq: u64
+    bytes: [u8, 4]
+}
+
+#extern proc check_c_packet(p: *Packet): i32
+
+struct Vec4 {
+    v: [u64, 4]
+}
+
+#packed
+struct BigPacked {
+    pad: u8
+    vec: Vec4
+    arr: [u32, 3]
+    ptr: *u64
+}
+
+type AnonPacked = #packed struct {
+    a: u8
+    b: u64
+}
+
+proc main(): int {
+    if @size_of(Packet) != 17 || @align_of(Packet) != 1 {
+        return 1
+    }
+    if @offset_of(Packet, tag) != 0 || @offset_of(Packet, id) != 1 ||
+       @offset_of(Packet, seq) != 5 || @offset_of(Packet, bytes) != 13 {
+        return 2
+    }
+    if @size_of(AnonPacked) != 9 || @align_of(AnonPacked) != 1 {
+        return 3
+    }
+
+    var pkt: Packet = Packet {
+        tag = 0x5A
+        id = 0x12345678
+        seq = 0x1122334455667788
+        bytes = [10, 20, 30, 40]
+    }
+
+    var tag_ptr: *u8 = &pkt.tag
+    var b2_ptr: *u8 = &pkt.bytes[2]
+    var sub_sl: [u8] = pkt.bytes[1..3]
+    var full_sl: [u8] = @slice(pkt.bytes)
+    if *tag_ptr != 0x5A || *b2_ptr != 30 || sub_sl.len != 2 || full_sl.len != 4 {
+        return 4
+    }
+
+    if check_c_packet(&pkt) != 0 {
+        return 5
+    }
+    if pkt.id != 0x12345679 || pkt.seq != 0x112233445566778A {
+        return 6
+    }
+
+    var ext_target: u64 = 900
+    var bp: BigPacked = BigPacked {
+        pad = 1
+        vec = Vec4 { v = [10, 20, 30, 40] }
+        arr = [100, 200, 300]
+        ptr = &ext_target
+    }
+
+    bp.vec.v[2] += 5
+    bp.arr[1] += 7
+    var copy_vec: Vec4 = bp.vec
+    copy_vec.v[0] = 99
+    bp.vec = copy_vec
+
+    if bp.vec.v[0] != 99 || bp.vec.v[2] != 35 || bp.arr[1] != 207 {
+        return 7
+    }
+
+    var p_u64: *u64 = &(*bp.ptr)
+    *p_u64 = 901
+    if ext_target != 901 {
+        return 8
+    }
+
+    var ap: AnonPacked = struct { a = 3; b = 500 }
+    if ap.a != 3 || ap.b != 500 {
+        return 9
+    }
+
+    return 0
+}

@@ -346,6 +346,51 @@ expr_lvalue_quals(const struct expr *expr)
 }
 
 bool
+expr_is_packed_field(const struct expr *expr)
+{
+    const struct expr_access *access;
+    const struct expr_index *index;
+    const struct expr_macro *macro;
+    const struct type *type;
+
+    switch (expr->tag) {
+        case EXPR_ACCESS:
+            access = (const struct expr_access *)expr;
+            if (access->bind || !access->op->type)
+                return false;
+
+            type = access->op->type;
+            if (TYPE_IS_PTR(type)) {
+                while (TYPE_IS_PTR(type))
+                    type = type->pointer;
+                return TYPE_IS_STRUCT(type) && type->strukt.packed;
+            }
+
+            if (TYPE_IS_STRUCT(type) && type->strukt.packed)
+                return true;
+
+            return expr_is_packed_field(access->op);
+
+        case EXPR_INDEX:
+            index = (const struct expr_index *)expr;
+            if (index->index->type && TYPE_IS_RANGE(index->index->type))
+                return false;
+            if (index->op->type && TYPE_IS_ARRAY(index->op->type))
+                return expr_is_packed_field(index->op);
+            return false;
+
+        case EXPR_MACRO:
+            macro = (const struct expr_macro *)expr;
+            if (macro->macro.tag == MACRO_EXPR)
+                return expr_is_packed_field(macro->macro.expr);
+            return false;
+
+        default:
+            return false;
+    }
+}
+
+bool
 expr_returns(const struct expr *expr)
 {
     struct decl_expr *d_expr;

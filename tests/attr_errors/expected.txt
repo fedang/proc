@@ -1,4 +1,10 @@
 === COMPILE EXIT: 1 ===
+main.lang:61: error: Attribute '#packed' does not take arguments
+   61 | #packed(1) struct BadPackedArg {
+      | ^~~~~~~~~~
+main.lang:65: error: Duplicate attribute '#packed'
+   65 | #packed #packed struct DupPacked {
+      |         ^~~~~~~
 main.lang:2: error: Attribute '#extern' is not allowed on signature declarations
     2 |     #extern proc p()
       |     ^~~~~~~
@@ -95,6 +101,15 @@ main.lang:51: error: External procedure 'ext_sec_proc' cannot have '#section'
 main.lang:52: error: External variable 'ext_sec_var' cannot have '#section'
    52 | #extern #section(".sec") var ext_sec_var: i32
       | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:69: error: Attribute '#packed' is not allowed on procedures
+   69 | #packed proc packed_on_proc() {}
+      | ^~~~~~~
+main.lang:70: error: Attribute '#packed' is not allowed on variables
+   70 | #packed var packed_on_var: i32 = 0
+      | ^~~~~~~
+main.lang:71: error: Attribute '#packed' does not take arguments
+   71 | type AnonPackedBad = #packed(1) struct { x: i32 }
+      |                      ^~~~~~~~~~
 main.lang:16: error: External variable 'ext_var_with_init' cannot have an initializer
    16 | #extern var ext_var_with_init: i32 = 42
       |                                      ^~
@@ -119,4 +134,22 @@ main.lang:57: error: Alignment '6' must be a positive power of two
 main.lang:58: error: Duplicate attribute '#align'
    58 |     #align(8) #align(8) var loc_dup: i32 = 1
       |               ^~~~~~~~~
+main.lang:86: error: Cannot take address of unaligned packed field of type 'u32' (alignment 4)
+   86 |     var p1: *u32 = &h.id
+      |                    ^~~~~
+main.lang:87: error: Cannot take address of unaligned packed field of type 'u32' (alignment 4)
+   87 |     var p2: *u32 = &h.arr[0]
+      |                    ^~~~~~~~~
+main.lang:88: error: Cannot take address of unaligned packed field of type 'u32' (alignment 4)
+   88 |     var p3: *u32 = &h.inner.x
+      |                    ^~~~~~~~~~
+main.lang:89: error: Cannot slice unaligned packed field of type 'u32' (alignment 4)
+   89 |     var s1: [u32] = h.arr[0..2]
+      |                     ^~~~~~~~~~~
+main.lang:90: error: Cannot slice unaligned packed field of type 'u32' (alignment 4)
+   90 |     var s2: [u32] = @slice(h.arr)
+      |                     ^~~~~~~~~~~~~
+main.lang:91: error: Cannot initialize variable of type '#packed struct { a: u8; b: u32 }' with type 'struct { a: u8; b: u32 }'
+   91 |     var mismatch: #packed struct { a: u8; b: u32 } = @zero(struct { a: u8; b: u32 })
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 info: Failed semantic analysis
