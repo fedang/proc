@@ -1,0 +1,173 @@
+struct Reg {
+    lo: u32
+    hi: u32
+    arr: [u32, 4]
+}
+
+sig BufSig {
+    type Handle
+    proc make(): *Handle
+    proc wrap(h: *Handle): #const *Handle
+    proc view(s: [*Handle]): #volatile [*Handle]
+}
+
+module Buf : BufSig {
+    type Handle = u32
+    var backing_h: u32 = 55
+
+    proc make(): *Handle {
+        return &backing_h
+    }
+
+    proc wrap(h: *Handle): #const *Handle {
+        return h
+    }
+
+    proc view(s: [*Handle]): #volatile [*Handle] {
+        return s
+    }
+}
+
+var g_str: #const *u8 = "hello"
+
+proc read_const_sum(s: #const [u32]): u32 {
+    var ptr: #const *u32 = s.ptr
+    return *ptr + s[1]
+}
+
+proc diverge_array(p: *u32): int {
+    var a: [#const *u32, 2] = [return 77, p]
+    _ = a
+    return 0
+}
+
+proc test_multilevel_volatile(pp_outer_vol: #volatile **Reg,
+                              pp_inner_vol: *#volatile *Reg,
+                              pp_both_vol: #volatile *#volatile *Reg): u32 {
+    pp_inner_vol.lo += 5
+    pp_both_vol.hi += 9
+    return pp_outer_vol.lo + pp_inner_vol.lo + pp_both_vol.hi
+}
+
+proc main(): int {
+    if g_str[0] != 104 || g_str[4] != 111 {
+        return 1
+    }
+
+    var x: u32 = 10
+    var y: u32 = 20
+    var p: *u32 = &x
+    var cp: #const *u32 = p
+    var vp: #volatile *u32 = p
+    var cvp1: #const #volatile *u32 = cp
+    var cvp2: #volatile #const *u32 = vp
+    cvp1 = cvp2
+
+    if !(p == cp && cp == p && cp == vp && p <= vp && cvp1 >= p) {
+        return 2
+    }
+    if cp == &y || vp != p {
+        return 3
+    }
+
+    var a_zero: [#const *u32, 2] = [@zero(), p]
+    if a_zero[0] != @cast(#const *u32, 0) || *a_zero[1] != 10 {
+        return 4
+    }
+
+    if diverge_array(p) != 77 {
+        return 5
+    }
+
+    var joined = [cp, vp]
+    var joined_check: [#const #volatile *u32, 2] = joined
+    if *joined_check[0] != 10 || *joined_check[1] != 10 {
+        return 6
+    }
+
+    var mat: [[#const *u32, 1], 1] = [[p]]
+    if *mat[0][0] != 10 {
+        return 7
+    }
+
+    var backing: [u32, 4] = [1, 2, 3, 4]
+    var sl: [u32] = @slice(backing)
+    var cs: #const [u32] = sl
+    var vs: #volatile [u32] = sl
+    var joined_sl = [cs, vs]
+    var joined_sl_check: [#const #volatile [u32], 2] = joined_sl
+    if joined_sl_check[0].len != 4 || read_const_sum(sl) != 3 {
+        return 8
+    }
+
+    var anon: struct { a: #const *u32; b: #const [u32] } = struct {
+        a = p
+        b = sl
+    }
+    if *anon.a != 10 || anon.b[2] != 3 {
+        return 9
+    }
+
+    var f1: [#const *u32, 2] = @fill(p)
+    var f2: [#const *u32, 2] = @fill(p, 2)
+    if *f1[0] != 10 || *f2[1] != 10 {
+        return 10
+    }
+
+    var pp_mut: **u32 = &p
+    var pp_outer_c: #const **u32 = pp_mut
+    if **pp_outer_c != 10 {
+        return 11
+    }
+
+    var r1: Reg = Reg { lo = 100; hi = 200; arr = [5, 6, 7, 8] }
+    var r2: Reg = Reg { lo = 30; hi = 40; arr = [9, 10, 11, 12] }
+    var cr: #const *Reg = &r1
+    var vr1: #volatile *Reg = &r1
+    var vr2: #volatile *Reg = &r2
+
+    var c_field_ptr: #const *u32 = &cr.lo
+    var c_sub_sl: #const [u32] = cr.arr[1..3]
+    var c_full_sl: #const [u32] = @slice(cr.arr)
+    var p_arr: #const *[u32, 4] = &cr.arr
+    var c_ptr_sl: #const [u32] = @slice(p_arr)
+    if *c_field_ptr != 100 || c_sub_sl[0] != 6 ||
+       c_full_sl[3] != 8 || c_ptr_sl.len != 4 {
+        return 12
+    }
+
+    *vp = 15
+    *vp += 4
+    vs[0] += 10
+    if x != 19 || backing[0] != 11 {
+        return 13
+    }
+
+    *vr1 = *vr2
+    if r1.lo != 30 || r1.hi != 40 || r1.arr[2] != 11 {
+        return 14
+    }
+
+    var p_r1: *Reg = &r1
+    var vp_r1: #volatile *Reg = &r1
+    var res_vol: u32 = test_multilevel_volatile(&p_r1, &vp_r1, &vp_r1)
+    if res_vol != 35 + 35 + 49 {
+        return 15
+    }
+
+    var mut_again: *u32 = @cast(*u32, cp)
+    *mut_again = 88
+    if x != 88 {
+        return 16
+    }
+
+    var h: *Buf.Handle = Buf.make()
+    var hc: #const *Buf.Handle = Buf.wrap(h)
+    var h_arr: [*Buf.Handle, 1] = [h]
+    var hv: #volatile [*Buf.Handle] = Buf.view(@slice(h_arr))
+    if hc != h || hv.len != 1 {
+        return 17
+    }
+
+    return 0
+}

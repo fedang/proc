@@ -1,0 +1,57 @@
+type BadInt = #const i32
+type BadArr = #volatile [i32, 4]
+type BadDup = #const #const *i32
+type BadArg = #const(1) *i32
+
+struct S {
+    x: u32
+    arr: [u32, 4]
+}
+
+proc main(): int {
+    #const {
+        var inner: i32 = 1
+    }
+
+    var x: u32 = 10
+    var p: *u32 = &x
+    var cp: #const *u32 = p
+    var vp: #volatile *u32 = p
+    var cvp: #const #volatile *u32 = cp
+
+    var arr: [u32, 4] = [1, 2, 3, 4]
+    var cs: #const [u32] = @slice(arr)
+
+    var s: S = S { x = 1; arr = [1, 2, 3, 4] }
+    var cs_ptr: #const *S = &s
+    var pp_const: *#const *S = &cs_ptr
+
+    *cp = 20
+    *cp += 5
+    cs[0] = 9
+    cs_ptr.x = 2
+    cs_ptr.arr[1] = 3
+    pp_const.x = 4
+
+    var drop_c: *u32 = cp
+    var drop_v: *u32 = vp
+    var drop_cv1: #const *u32 = cvp
+    var drop_cv2: #volatile *u32 = cvp
+    var drop_sl: [u32] = cs
+    var drop_addr: *u32 = &(*cp)
+    var drop_msl: [u32] = @slice(cs_ptr.arr)
+    var drop_rsl: [u32] = cs_ptr.arr[0..2]
+    var drop_fld: *u32 = cs.ptr
+
+    var pp_mut: **u32 = &p
+    var deep_ptr: *#const *u32 = pp_mut
+
+    var ptr_arr: [*u32, 1] = [p]
+    var ptr_sl: [*u32] = @slice(ptr_arr)
+    var deep_sl: [#const *u32] = ptr_sl
+
+    var bad_add1 = p + cp
+    var bad_add2 = cp + vp
+
+    return 0
+}

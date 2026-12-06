@@ -284,6 +284,60 @@ expr_is_mem(const struct expr *expr)
     }
 }
 
+unsigned
+expr_lvalue_quals(const struct expr *expr)
+{
+    const struct expr_unop *unop;
+    const struct expr_index *index;
+    const struct expr_access *access;
+    const struct expr_macro *macro;
+    const struct type *type;
+
+    switch (expr->tag) {
+        case EXPR_IDENT:
+            return TYPE_QUAL_NONE;
+
+        case EXPR_UNOP:
+            unop = (const struct expr_unop *)expr;
+            if (unop->unop == UNOP_DEREF && unop->op->type)
+                return unop->op->type->quals;
+            return TYPE_QUAL_NONE;
+
+        case EXPR_INDEX:
+            index = (const struct expr_index *)expr;
+            if (!index->op->type ||
+                (index->index->type && TYPE_IS_RANGE(index->index->type)))
+                return TYPE_QUAL_NONE;
+            if (TYPE_IS_PTR(index->op->type) ||
+                TYPE_IS_SLICE(index->op->type))
+                return index->op->type->quals;
+            if (TYPE_IS_ARRAY(index->op->type))
+                return expr_lvalue_quals(index->op);
+            return TYPE_QUAL_NONE;
+
+        case EXPR_ACCESS:
+            access = (const struct expr_access *)expr;
+            if (access->bind || !access->op->type)
+                return TYPE_QUAL_NONE;
+            type = access->op->type;
+            if (TYPE_IS_PTR(type)) {
+                while (TYPE_IS_PTR(type->pointer))
+                    type = type->pointer;
+                return type->quals;
+            }
+            return expr_lvalue_quals(access->op);
+
+        case EXPR_MACRO:
+            macro = (const struct expr_macro *)expr;
+            if (macro->macro.tag == MACRO_EXPR)
+                return expr_lvalue_quals(macro->macro.expr);
+            return TYPE_QUAL_NONE;
+
+        default:
+            return TYPE_QUAL_NONE;
+    }
+}
+
 bool
 expr_returns(const struct expr *expr)
 {

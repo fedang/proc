@@ -2036,6 +2036,38 @@ checker_coerce_const_int(struct checker *state, struct expr *expr,
 }
 
 static bool
+checker_can_widen(const struct type *src, const struct type *dst)
+{
+    if (src->tag != dst->tag || src->attr != dst->attr ||
+        (src->quals & ~dst->quals) != 0)
+        return false;
+
+    if (TYPE_IS_PTR(src))
+        return type_same(src->pointer, dst->pointer);
+
+    if (TYPE_IS_SLICE(src))
+        return type_same(src->slice.item, dst->slice.item);
+
+    return false;
+}
+
+static struct type *
+checker_join_quals(struct type *t1, struct type *t2)
+{
+    if (t1->tag != t2->tag || t1->attr != t2->attr)
+        return NULL;
+
+    if (TYPE_IS_PTR(t1) && type_same(t1->pointer, t2->pointer))
+        return type_get_ptr_qual(t1->attr, t1->quals | t2->quals, t1->pointer);
+
+    if (TYPE_IS_SLICE(t1) && type_same(t1->slice.item, t2->slice.item))
+        return type_get_slice_qual(t1->attr, t1->quals | t2->quals,
+                                   t1->slice.item);
+
+    return NULL;
+}
+
+static bool
 checker_expr_coerce(struct checker *state, struct expr *expr,
                     struct type *target)
 {
@@ -2064,8 +2096,23 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
     if (target && type_is_untyped(target))
         return false;
 
-    if (!type_is_untyped(expr->type))
-        return !target || checker_cmp(state, expr->type, target);
+    if (!type_is_untyped(expr->type)) {
+        if (!target || checker_cmp(state, expr->type, target))
+            return true;
+
+        if (checker_can_widen(expr->type, target)) {
+            expr->type = target;
+            return true;
+        }
+
+        if (!EXPR_IS_ARRAY(expr) &&
+            !(EXPR_IS_STRUCT(expr) && !EXPR_AS_STRUCT(expr)->op) &&
+            !(EXPR_IS_MACRO(expr) &&
+              (EXPR_AS_MACRO(expr)->macro.tag == MACRO_FILL ||
+               EXPR_AS_MACRO(expr)->macro.tag == MACRO_EXPR))) {
+            return false;
+        }
+    }
 
     /*
      * Reject impossible coercion to non-integer type
@@ -2176,6 +2223,9 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
             type = array->args[0]->type;
             for (i = 1; i < array->args_count && TYPE_IS_NEVER(type); i++) {
                 type = array->args[i]->type;
+            }
+            if (TYPE_IS_NEVER(type) && target) {
+                type = target->array.item;
             }
             type = checker_resolve_array(state, expr->span, type,
                                          array->args_count);
@@ -2417,8 +2467,11 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
 
                 COERCE_PROPAGATE(macro->args[0], type);
 
-                type = checker_resolve_array(state, expr->span,
-                                             macro->args[0]->type,
+                type = macro->args[0]->type;
+                if (TYPE_IS_NEVER(type) && target)
+                    type = target->array.item;
+
+                type = checker_resolve_array(state, expr->span, type,
                                              expr->type->array.count);
                 if (!type) {
                     expr->type = type_get_invalid();
@@ -2450,7 +2503,15 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
 
 #undef COERCE_PROPAGATE
 
-    return !target || checker_cmp(state, expr->type, target);
+    if (!target || checker_cmp(state, expr->type, target))
+        return true;
+
+    if (checker_can_widen(expr->type, target)) {
+        expr->type = target;
+        return true;
+    }
+
+    return false;
 }
 
 static bool
@@ -2638,6 +2699,13 @@ checker_expr_assign(struct checker *state, struct expr_binop *expr)
         return false;
     }
 
+    if (expr_lvalue_quals(expr->op_lhs) & TYPE_QUAL_CONST) {
+        TYCHK_ERROR(state, expr->expr.span,
+                    "Cannot assign to read-only location\n");
+        expr->expr.type = type_get_invalid();
+        return false;
+    }
+
     if (!type_is_untyped(expr->op_lhs->type) &&
         !type_is_sized(expr->op_lhs->type)) {
         TYCHK_ERROR(state, expr->expr.span,
@@ -2716,12 +2784,29 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr,
      * Try to coerce the operands into each other
      */
     if (!checker_cmp(state, expr->op_lhs->type, expr->op_rhs->type)) {
-        if (!checker_expr_coerce(state, expr->op_rhs, expr->op_lhs->type)) {
+        op_type = NULL;
+        if (expr->binop >= BINOP_EQ && expr->binop <= BINOP_LTEQ &&
+            TYPE_IS_PTR(expr->op_lhs->type) &&
+            TYPE_IS_PTR(expr->op_rhs->type)) {
+            op_type = checker_join_quals(expr->op_lhs->type,
+                                         expr->op_rhs->type);
+        }
+
+        if (op_type) {
+            checker_expr_coerce(state, expr->op_lhs, op_type);
+            checker_expr_coerce(state, expr->op_rhs, op_type);
+        } else if (!(type_is_untyped(expr->op_rhs->type) ||
+                     TYPE_IS_NEVER(expr->op_rhs->type)) ||
+                   !checker_expr_coerce(state, expr->op_rhs,
+                                        expr->op_lhs->type)) {
             if (type_is_invalid(expr->op_rhs->type)) {
                 expr->expr.type = type_get_invalid();
                 return false;
             }
-            if (!checker_expr_coerce(state, expr->op_lhs, expr->op_rhs->type)) {
+            if (!(type_is_untyped(expr->op_lhs->type) ||
+                  TYPE_IS_NEVER(expr->op_lhs->type)) ||
+                !checker_expr_coerce(state, expr->op_lhs,
+                                     expr->op_rhs->type)) {
                 if (!type_is_invalid(expr->op_lhs->type)) {
                     TYCHK_ERROR(state, expr->expr.span,
                                 "Cannot apply binary operator to '%pT' and '%pT'\n",
@@ -2911,7 +2996,9 @@ checker_expr_unop(struct checker *state, struct expr_unop *expr,
             break;
 
         case UNOP_ADDROF:
-            expr->expr.type = type_get_ptr(NULL, expr->op->type);
+            expr->expr.type = type_get_ptr_qual(NULL,
+                                                expr_lvalue_quals(expr->op),
+                                                expr->op->type);
             break;
 
         case UNOP_NOT:
@@ -3049,7 +3136,9 @@ checker_expr_index(struct checker *state, struct expr_index *expr)
                             "Cannot slice non-memory array value\n");
                 return false;
             }
-            expr->expr.type = type_get_slice(NULL, expr->op->type->array.item);
+            expr->expr.type = type_get_slice_qual(NULL,
+                                                  expr_lvalue_quals(expr->op),
+                                                  expr->op->type->array.item);
             return true;
         }
 
@@ -3274,7 +3363,7 @@ static bool
 checker_expr_array(struct checker *state, struct expr_array *expr,
                    struct type *target)
 {
-    struct type *type, *item_target;
+    struct type *type, *item_target, *join;
     size_t i, j;
 
     // XXX: Allow [] in the future?
@@ -3354,11 +3443,14 @@ checker_expr_array(struct checker *state, struct expr_array *expr,
         }
 
         /*
-         * If the accumulated type was untyped, coerce all previous elements
-         * to this element's type and make this the reference
+         * Coerce all elements up to a common joined or concrete type
          */
-        for (j = 0; j < i; j++) {
-            if (!checker_expr_coerce(state, expr->args[j], expr->args[i]->type)) {
+        join = checker_join_quals(type, expr->args[i]->type);
+        if (!join)
+            join = expr->args[i]->type;
+
+        for (j = 0; j <= i; j++) {
+            if (!checker_expr_coerce(state, expr->args[j], join)) {
                 if (!type_is_invalid(expr->args[j]->type)) {
                     TYCHK_ERROR(state, expr->args[j]->span,
                                 "Elements have mismatched types '%pT' and '%pT'\n",
@@ -3369,7 +3461,7 @@ checker_expr_array(struct checker *state, struct expr_array *expr,
             }
         }
 
-        type = expr->args[i]->type;
+        type = join;
     }
 
     if (TYPE_IS_NEVER(type) && item_target) {
@@ -3654,6 +3746,7 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
 {
     struct type *arg, *op_target, *type;
     enum eval_status status;
+    unsigned quals;
     size_t offset, bits;
     int64_t count;
     bool neg;
@@ -3863,8 +3956,10 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
                             "Cannot slice non-memory array value\n");
                 return false;
             }
+            quals = expr_lvalue_quals(expr->args[0]);
             type = arg->array.item;
         } else if (TYPE_IS_PTR(arg) && TYPE_IS_ARRAY(arg->pointer)) {
+            quals = arg->quals;
             type = arg->pointer->array.item;
         } else {
             TYCHK_ERROR(state, expr->expr.span,
@@ -3874,7 +3969,7 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
         }
 
         expr->macro.tag = MACRO_SLICE;
-        expr->expr.type = type_get_slice_qual(NULL, arg->quals, type);
+        expr->expr.type = type_get_slice_qual(NULL, quals, type);
         return true;
     }
 

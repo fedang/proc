@@ -1,0 +1,74 @@
+=== COMPILE EXIT: 1 ===
+main.lang:1: error: Qualifier '#const' is only allowed on pointer and slice types
+    1 | type BadInt = #const i32
+      |               ^~~~~~
+main.lang:2: error: Qualifier '#volatile' is only allowed on pointer and slice types
+    2 | type BadArr = #volatile [i32, 4]
+      |               ^~~~~~~~~
+main.lang:3: error: Duplicate attribute '#const'
+    3 | type BadDup = #const #const *i32
+      |                      ^~~~~~
+main.lang:4: error: Attribute '#const' does not take arguments
+    4 | type BadArg = #const(1) *i32
+      |               ^~~~~~~~~
+main.lang:12: error: Attribute '#const' is not allowed on expressions
+   12 |     #const {
+      |     ^~~~~~
+main.lang:29: error: Cannot assign to read-only location
+   29 |     *cp = 20
+      |     ^~~~~~~~
+main.lang:30: error: Cannot assign to read-only location
+   30 |     *cp += 5
+      |     ^~~~~~~~
+main.lang:31: error: Cannot assign to read-only location
+   31 |     cs[0] = 9
+      |     ^~~~~~~~~
+main.lang:32: error: Cannot assign to read-only location
+   32 |     cs_ptr.x = 2
+      |     ^~~~~~~~~~~~
+main.lang:33: error: Cannot assign to read-only location
+   33 |     cs_ptr.arr[1] = 3
+      |     ^~~~~~~~~~~~~~~~~
+main.lang:34: error: Cannot assign to read-only location
+   34 |     pp_const.x = 4
+      |     ^~~~~~~~~~~~~~
+main.lang:36: error: Cannot initialize variable of type '*u32' with type '#const *u32'
+   36 |     var drop_c: *u32 = cp
+      |     ^~~~~~~~~~~~~~~~~~~~~
+main.lang:37: error: Cannot initialize variable of type '*u32' with type '#volatile *u32'
+   37 |     var drop_v: *u32 = vp
+      |     ^~~~~~~~~~~~~~~~~~~~~
+main.lang:38: error: Cannot initialize variable of type '#const *u32' with type '#const #volatile *u32'
+   38 |     var drop_cv1: #const *u32 = cvp
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:39: error: Cannot initialize variable of type '#volatile *u32' with type '#const #volatile *u32'
+   39 |     var drop_cv2: #volatile *u32 = cvp
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:40: error: Cannot initialize variable of type '[u32]' with type '#const [u32]'
+   40 |     var drop_sl: [u32] = cs
+      |     ^~~~~~~~~~~~~~~~~~~~~~~
+main.lang:41: error: Cannot initialize variable of type '*u32' with type '#const *u32'
+   41 |     var drop_addr: *u32 = &(*cp)
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:42: error: Cannot initialize variable of type '[u32]' with type '#const [u32]'
+   42 |     var drop_msl: [u32] = @slice(cs_ptr.arr)
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:43: error: Cannot initialize variable of type '[u32]' with type '#const [u32]'
+   43 |     var drop_rsl: [u32] = cs_ptr.arr[0..2]
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:44: error: Cannot initialize variable of type '*u32' with type '#const *u32'
+   44 |     var drop_fld: *u32 = cs.ptr
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:47: error: Cannot initialize variable of type '*#const *u32' with type '**u32'
+   47 |     var deep_ptr: *#const *u32 = pp_mut
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:51: error: Cannot initialize variable of type '[#const *u32]' with type '[*u32]'
+   51 |     var deep_sl: [#const *u32] = ptr_sl
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:53: error: Cannot apply binary operator to '*u32' and '#const *u32'
+   53 |     var bad_add1 = p + cp
+      |                    ^~~~~~
+main.lang:54: error: Cannot apply binary operator to '#const *u32' and '#volatile *u32'
+   54 |     var bad_add2 = cp + vp
+      |                    ^~~~~~~
+info: Failed semantic analysis
