@@ -5,29 +5,29 @@ main.lang:1: error: Attribute '#sig_attr' is not allowed on signatures
 main.lang:4: error: Attribute '#sig_type' is not allowed on type declarations
     4 |     #sig_type type T
       |     ^~~~~~~~~
-main.lang:7: error: Attribute '#file_mod' is not allowed on modules
-    7 | #file_mod module main: S
+main.lang:8: error: Attribute '#file_mod' is not allowed on modules
+    8 | #file_mod module main: S
       | ^~~~~~~~~
-main.lang:9: error: Attribute '#mod_attr' is not allowed on modules
-    9 | #mod_attr module M {
+main.lang:10: error: Attribute '#mod_attr' is not allowed on modules
+   10 | #mod_attr module M {
       | ^~~~~~~~~
-main.lang:18: error: Attribute '#struct_attr' is not allowed on structs
-   18 | #struct_attr struct Box {
+main.lang:19: error: Attribute '#struct_attr' is not allowed on structs
+   19 | #struct_attr struct Box {
       | ^~~~~~~~~~~~
-main.lang:22: error: Attribute '#type_attr' is not allowed on type declarations
-   22 | #type_attr type Alias = i32
+main.lang:23: error: Attribute '#type_attr' is not allowed on type declarations
+   23 | #type_attr type Alias = i32
       | ^~~~~~~~~~
-main.lang:26: error: Attribute '#imp_decl' is not allowed on imports
-   26 | #imp_decl import M.Sub
+main.lang:27: error: Attribute '#imp_decl' is not allowed on imports
+   27 | #imp_decl import M.Sub
       | ^~~~~~~~~
-main.lang:27: error: Attribute '#imp_ext' is not allowed on imports
-   27 | import #imp_ext M.Sub { a = #imp_val x }
+main.lang:28: error: Attribute '#imp_ext' is not allowed on imports
+   28 | import #imp_ext M.Sub { a = #imp_val x }
       |        ^~~~~~~~
-main.lang:27: error: Attribute '#imp_val' is not allowed on imports
-   27 | import #imp_ext M.Sub { a = #imp_val x }
+main.lang:28: error: Attribute '#imp_val' is not allowed on imports
+   28 | import #imp_ext M.Sub { a = #imp_val x }
       |                             ^~~~~~~~
-main.lang:28: error: Attribute '#imp_path' is not allowed on imports
-   28 | import (#imp_path M).Sub { b = x }
+main.lang:29: error: Attribute '#imp_path' is not allowed on imports
+   29 | import (#imp_path M).Sub { b = x }
       |         ^~~~~~~~~
 main.lang:2: error: Attribute '#sig_proc' is not allowed on signature declarations
     2 |     #sig_proc proc p()
@@ -35,46 +35,49 @@ main.lang:2: error: Attribute '#sig_proc' is not allowed on signature declaratio
 main.lang:3: error: Attribute '#sig_var' is not allowed on signature declarations
     3 |     #sig_var var v: i32
       |     ^~~~~~~~
-main.lang:15: error: Attribute '#x' is not allowed on variables
-   15 | #M.Sub.x
+main.lang:5: error: Attribute '#sig_const_attr' is not allowed on signature declarations
+    5 |     #sig_const_attr const K: i32 = 1
+      |     ^~~~~~~~~~~~~~~
+main.lang:16: error: Attribute '#x' is not allowed on variables
+   16 | #M.Sub.x
       | ^~~~~~~~
-main.lang:23: error: Attribute '#ptr_attr' is not allowed on types
-   23 | type BadPtr = #ptr_attr *i32
+main.lang:24: error: Attribute '#ptr_attr' is not allowed on types
+   24 | type BadPtr = #ptr_attr *i32
       |               ^~~~~~~~~
-main.lang:24: error: Attribute '#arrow_lhs' is not allowed on types
-   24 | type BadArrow = (#arrow_lhs proc(i32)) -> i32
+main.lang:25: error: Attribute '#arrow_lhs' is not allowed on types
+   25 | type BadArrow = (#arrow_lhs proc(i32)) -> i32
       |                  ^~~~~~~~~~
-main.lang:30: error: Attribute '#var_attr' is not allowed on variables
-   30 | #var_attr var g: i32 = 1
+main.lang:31: error: Attribute '#var_attr' is not allowed on variables
+   31 | #var_attr var g: i32 = 1
       | ^~~~~~~~~
-main.lang:31: error: Attribute '#const_attr' is not allowed on constants
-   31 | #const_attr const C: i32 = 1
+main.lang:32: error: Attribute '#const_attr' is not allowed on constants
+   32 | #const_attr const C: i32 = 1
       | ^~~~~~~~~~~
-main.lang:37: error: Attribute '#proc_attr' is not allowed on procedures
-   37 | #proc_attr(42)
+main.lang:38: error: Attribute '#proc_attr' is not allowed on procedures
+   38 | #proc_attr(42)
       | ^~~~~~~~~~~~~~
-main.lang:39: error: Attribute '#local_attr' is not allowed on local variables
-   39 |     #local_attr var loc: i32 = 1
+main.lang:40: error: Attribute '#local_attr' is not allowed on local variables
+   40 |     #local_attr var loc: i32 = 1
       |     ^~~~~~~~~~~
-main.lang:40: error: Attribute '#local_const_attr' is not allowed on local constants
-   40 |     #local_const_attr const loc_const: i32 = 1
+main.lang:41: error: Attribute '#local_const_attr' is not allowed on local constants
+   41 |     #local_const_attr const loc_const: i32 = 1
       |     ^~~~~~~~~~~~~~~~~
-main.lang:42: error: Attribute '#expr_a' is not allowed on expressions
-   42 |     var e1: i32 = #expr_a 1
+main.lang:43: error: Attribute '#expr_a' is not allowed on expressions
+   43 |     var e1: i32 = #expr_a 1
       |                   ^~~~~~~
-main.lang:43: error: Attribute '#expr_b' is not allowed on expressions
-   43 |     var e2: i32 = #expr_b (2)
+main.lang:44: error: Attribute '#expr_b' is not allowed on expressions
+   44 |     var e2: i32 = #expr_b (2)
       |                   ^~~~~~~
-main.lang:44: error: Attribute '#block_attr' is not allowed on expressions
-   44 |     #block_attr {
+main.lang:45: error: Attribute '#block_attr' is not allowed on expressions
+   45 |     #block_attr {
       |     ^~~~~~~~~~~
-main.lang:47: error: Attribute '#stmt_attr' is not allowed on expressions
-   47 |     #stmt_attr *ptr = 2
+main.lang:48: error: Attribute '#stmt_attr' is not allowed on expressions
+   48 |     #stmt_attr *ptr = 2
       |     ^~~~~~~~~~
-main.lang:48: error: Attribute '#disc_attr' is not allowed on expressions
-   48 |     #disc_attr _ = 1
+main.lang:49: error: Attribute '#disc_attr' is not allowed on expressions
+   49 |     #disc_attr _ = 1
       |     ^~~~~~~~~~
-main.lang:49: error: Attribute '#off_attr' is not allowed on @offset_of field
-   49 |     var off: int = @offset_of(Box, #off_attr x)
+main.lang:50: error: Attribute '#off_attr' is not allowed on @offset_of field
+   50 |     var off: int = @offset_of(Box, #off_attr x)
       |                                    ^~~~~~~~~
 info: Failed semantic analysis

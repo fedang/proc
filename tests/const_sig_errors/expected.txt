@@ -1,0 +1,68 @@
+=== COMPILE EXIT: 1 ===
+main.lang:2: error: Constant 'NO_INIT' in signature must have an initializer
+    2 |     const NO_INIT: i32
+      |     ^~~~~~~~~~~~~~~~~~
+main.lang:3: error: Constant 'BARE' in signature must have an initializer
+    3 |     const BARE
+      |     ^~~~~~~~~~
+main.lang:17: error: Symbol 'C_VAL' in module 'M' is a value, but signature 'S' expects a constant
+   17 |     var C_VAL: i32 = 10
+      |     ^~~~~~~~~~~~~~~~~~~
+main.lang:7: info: Symbol 'C_VAL' was declared in signature here
+    7 |     const C_VAL = 10
+      |     ^~~~~~~~~~~~~~~~
+main.lang:18: error: Symbol 'C_TYPE' in module 'M' is a type, but signature 'S' expects a constant
+   18 |     type C_TYPE = i32
+      |     ^~~~~~~~~~~~~~~~~
+main.lang:8: info: Symbol 'C_TYPE' was declared in signature here
+    8 |     const C_TYPE = 20
+      |     ^~~~~~~~~~~~~~~~~
+main.lang:19: error: Symbol 'V_REQ' in module 'M' is a constant, but signature 'S' expects a value
+   19 |     const V_REQ: i32 = 5
+      |     ^~~~~~~~~~~~~~~~~~~~
+main.lang:9: info: Symbol 'V_REQ' was declared in signature here
+    9 |     var V_REQ: i32
+      |     ^~~~~~~~~~~~~~
+main.lang:20: error: Type mismatch for 'TYPED' in module 'M': got 'i64', but signature 'S' expects 'i32'
+   20 |     const TYPED: i64 = 10
+      |     ^~~~~~~~~~~~~~~~~~~~~
+main.lang:10: info: Expected type declared in signature 'S' here
+   10 |     const TYPED: i32 = 10
+      |     ^~~~~~~~~~~~~~~~~~~~~
+main.lang:21: error: Value mismatch for constant 'NUM' in module 'M' sealed by signature 'S'
+   21 |     const NUM = 99
+      |     ^~~~~~~~~~~~~~
+main.lang:11: info: Expected value declared in signature here
+   11 |     const NUM = 10
+      |     ^~~~~~~~~~~~~~
+main.lang:22: error: Value mismatch for constant 'STR' in module 'M' sealed by signature 'S'
+   22 |     const STR = "xyz"
+      |     ^~~~~~~~~~~~~~~~~
+main.lang:12: info: Expected value declared in signature here
+   12 |     const STR = "abc"
+      |     ^~~~~~~~~~~~~~~~~
+main.lang:23: error: Value mismatch for constant 'FLAG' in module 'M' sealed by signature 'S'
+   23 |     const FLAG: bool = false
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:13: info: Expected value declared in signature here
+   13 |     const FLAG: bool = true
+      |     ^~~~~~~~~~~~~~~~~~~~~~~
+main.lang:36: error: Symbol 'HIDDEN' is not exposed by signature 'PubSig' of module 'Pub'
+   36 |     _ = Pub.HIDDEN
+      |         ^~~~~~~~~~
+main.lang:27: info: Module 'Pub' is sealed by signature declared here
+   27 | sig PubSig {
+      | ^~~~~~~~~~~~~
+   28 |     const PUB = 1
+   29 | }
+      |
+main.lang:32: info: Symbol 'HIDDEN' was declared in module 'Pub' here
+   32 |     const HIDDEN = 2
+      |     ^~~~~~~~~~~~~~~~
+main.lang:37: error: Assignments require an lvalue as left operand
+   37 |     Pub.PUB = 3
+      |     ^~~~~~~~~~~
+main.lang:38: error: Address-of operator requires a memory location
+   38 |     _ = &Pub.PUB
+      |         ^~~~~~~~
+info: Failed semantic analysis

@@ -1,5 +1,6 @@
 #include <assert.h>
 #include <inttypes.h>
+#include <string.h>
 
 #include "value.h"
 #include "type.h"
@@ -79,5 +80,44 @@ value_format(FILE *out, const struct value *val)
 
         default:
             assert(false);
+    }
+}
+
+bool
+value_equal(struct value v1, struct value v2)
+{
+    size_t i;
+
+    if (v1.tag != v2.tag)
+        return false;
+
+    switch (v1.tag) {
+        case VALUE_VOID:
+            return true;
+
+        case VALUE_INTEGER:
+            return value_magnitude(v1) == value_magnitude(v2) &&
+                   value_is_negative(v1) == value_is_negative(v2);
+
+        case VALUE_BOOL:
+            return value_is_zero(v1) == value_is_zero(v2);
+
+        case VALUE_STRING:
+            if (v1.string.len != v2.string.len)
+                return false;
+            return v1.string.len == 0 ||
+                   !memcmp(v1.string.data, v2.string.data, v1.string.len);
+
+        case VALUE_AGGREGATE:
+            if (v1.agg.count != v2.agg.count)
+                return false;
+            for (i = 0; i < v1.agg.count; i++) {
+                if (!value_equal(v1.agg.items[i], v2.agg.items[i]))
+                    return false;
+            }
+            return true;
+
+        default:
+            return false;
     }
 }

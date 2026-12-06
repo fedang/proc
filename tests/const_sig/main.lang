@@ -1,0 +1,62 @@
+sig Config {
+    const SIZE = 4
+    const SCALE: i32 = 3
+    const ENABLED: bool = true
+    const TAG = "sig"
+    type Handle
+    const NIL: *Handle = @zero()
+    proc is_nil(_: *Handle): bool
+    proc make_buf(): [i32, SIZE]
+}
+
+module M : Config {
+    const LOCAL_NIL = NIL
+    const SCALE: i32 = 3
+    const SECRET = 5
+    type Handle = i32
+
+    proc is_nil(h: *Handle): bool {
+        var zero_i32: *i32 = LOCAL_NIL
+        return h == zero_i32
+    }
+
+    proc make_buf(): [i32, SIZE] {
+        return @fill(SCALE + SECRET, SIZE)
+    }
+}
+
+module Early : LateSig {
+    proc get(): i32 {
+        return K
+    }
+}
+
+sig LateSig {
+    const K = 42
+    proc get(): i32
+}
+
+import M { SIZE; NIL }
+
+var g_buf: [i32, M.SIZE] = @fill(SIZE, M.SIZE)
+
+proc main(): i32 {
+    var u: u8 = M.SIZE
+    var w: i64 = SIZE
+    var h: *M.Handle = NIL
+    var b: [i32, SIZE] = M.make_buf()
+
+    if !M.ENABLED || u != 4 || w != 4 || M.SCALE != 3 {
+        return 1
+    }
+    if @count_of(@type_of(g_buf)) != 4 || g_buf[3] != 4 || b[0] != 8 {
+        return 2
+    }
+    if !M.is_nil(h) || !M.is_nil(M.NIL) {
+        return 3
+    }
+    if M.TAG[0] != 115 || Early.get() != 42 || Early.K != 42 {
+        return 4
+    }
+    return 0
+}

@@ -2,6 +2,7 @@
     #sig_proc proc p()
     #sig_var var v: i32
     #sig_type type T
+    #sig_const_attr const K: i32 = 1
 }
 
 #file_mod module main: S

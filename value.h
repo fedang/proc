@@ -172,5 +172,6 @@ value_negate(struct value val)
 bool value_fits_type(struct value val, const struct type *type);
 
 void value_format(FILE *out, const struct value *val);
+bool value_equal(struct value v1, struct value v2);
 
 #endif

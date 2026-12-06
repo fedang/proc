@@ -1,0 +1,40 @@
+sig BadSig {
+    const NO_INIT: i32
+    const BARE
+}
+
+sig S {
+    const C_VAL = 10
+    const C_TYPE = 20
+    var V_REQ: i32
+    const TYPED: i32 = 10
+    const NUM = 10
+    const STR = "abc"
+    const FLAG: bool = true
+}
+
+module M : S {
+    var C_VAL: i32 = 10
+    type C_TYPE = i32
+    const V_REQ: i32 = 5
+    const TYPED: i64 = 10
+    const NUM = 99
+    const STR = "xyz"
+    const FLAG: bool = false
+    const PRIVATE = 7
+}
+
+sig PubSig {
+    const PUB = 1
+}
+
+module Pub : PubSig {
+    const HIDDEN = 2
+}
+
+proc main(): i32 {
+    _ = Pub.HIDDEN
+    Pub.PUB = 3
+    _ = &Pub.PUB
+    return 0
+}

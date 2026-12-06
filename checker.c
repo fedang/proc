@@ -1329,6 +1329,16 @@ checker_resolve_import(struct checker *state, struct binding *bind)
     return !type_is_invalid(bind->type);
 }
 
+static const char *
+checker_binding_kind(const struct binding *bind)
+{
+    if (BIND_IS_TYPE(bind))
+        return "type";
+    if (BIND_IS_CONST(bind))
+        return "constant";
+    return "value";
+}
+
 static bool
 checker_seal_module(struct checker *state, struct decl_module *mod)
 {
@@ -1364,13 +1374,22 @@ checker_seal_module(struct checker *state, struct decl_module *mod)
             continue;
         }
 
-        if (BIND_IS_TYPE(sig_bind) != BIND_IS_TYPE(bind)) {
-            TYCHK_ERROR(state, bind->decl->span,
-                        "Symbol '%pS' in module '%pS' is a %s, but signature '%pS' expects a %s\n",
-                        sig_bind->sym, mod->sym,
-                        BIND_IS_TYPE(bind) ? "type" : "value",
-                        sig_scope->name,
-                        BIND_IS_TYPE(sig_bind) ? "type" : "value");
+        if (BIND_IS_TYPE(sig_bind) != BIND_IS_TYPE(bind) ||
+            BIND_IS_CONST(sig_bind) != BIND_IS_CONST(bind)) {
+            if (sig_scope->name) {
+                TYCHK_ERROR(state, bind->decl->span,
+                            "Symbol '%pS' in module '%pS' is a %s, but signature '%pS' expects a %s\n",
+                            sig_bind->sym, mod->sym,
+                            checker_binding_kind(bind),
+                            sig_scope->name,
+                            checker_binding_kind(sig_bind));
+            } else {
+                TYCHK_ERROR(state, bind->decl->span,
+                            "Symbol '%pS' in module '%pS' is a %s, but anonymous signature expects a %s\n",
+                            sig_bind->sym, mod->sym,
+                            checker_binding_kind(bind),
+                            checker_binding_kind(sig_bind));
+            }
 
             if (sig_bind->decl) {
                 TYCHK_INFO(state, sig_bind->decl->span,
@@ -1396,15 +1415,45 @@ checker_seal_module(struct checker *state, struct decl_module *mod)
              : sig_bind->type;
 
         if (!checker_cmp(state, bind->type, type)) {
-            TYCHK_ERROR(state, bind->decl->span,
-                        "Type mismatch for '%pS' in module '%pS': got '%pT', but signature '%pS' expects '%pT'\n",
-                        sig_bind->sym, mod->sym, bind->type,
-                        sig_scope->name, type);
+            if (sig_scope->name) {
+                TYCHK_ERROR(state, bind->decl->span,
+                            "Type mismatch for '%pS' in module '%pS': got '%pT', but signature '%pS' expects '%pT'\n",
+                            sig_bind->sym, mod->sym, bind->type,
+                            sig_scope->name, type);
+            } else {
+                TYCHK_ERROR(state, bind->decl->span,
+                            "Type mismatch for '%pS' in module '%pS': got '%pT', but anonymous signature expects '%pT'\n",
+                            sig_bind->sym, mod->sym, bind->type, type);
+            }
+
+            if (sig_bind->decl) {
+                if (sig_scope->name) {
+                    TYCHK_INFO(state, sig_bind->decl->span,
+                               "Expected type declared in signature '%pS' here\n",
+                               sig_scope->name);
+                } else {
+                    TYCHK_INFO(state, sig_bind->decl->span,
+                               "Expected type declared in signature here\n");
+                }
+            }
+            ok = false;
+        } else if (BIND_IS_CONST(sig_bind) &&
+                   sig_bind->ctval.tag != VALUE_INVALID &&
+                   bind->ctval.tag != VALUE_INVALID &&
+                   !value_equal(bind->ctval, sig_bind->ctval)) {
+            if (sig_scope->name) {
+                TYCHK_ERROR(state, bind->decl->span,
+                            "Value mismatch for constant '%pS' in module '%pS' sealed by signature '%pS'\n",
+                            sig_bind->sym, mod->sym, sig_scope->name);
+            } else {
+                TYCHK_ERROR(state, bind->decl->span,
+                            "Value mismatch for constant '%pS' in module '%pS' sealed by anonymous signature\n",
+                            sig_bind->sym, mod->sym);
+            }
 
             if (sig_bind->decl) {
                 TYCHK_INFO(state, sig_bind->decl->span,
-                           "Expected type declared in signature '%pS' here\n",
-                           sig_scope->name);
+                           "Expected value declared in signature here\n");
             }
             ok = false;
         }
@@ -1457,7 +1506,7 @@ checker_resolve_module(struct checker *state, struct decl_module *mod)
 
     if (seal) {
         sig_scope = mod->sig->sig.scope;
-        ok = sig_forward_types(scope, sig_scope);
+        ok = sig_forward_decls(scope, sig_scope);
 
         /*
          * Pre-seal non-exported bindings and opaque seal types before
@@ -1590,6 +1639,26 @@ checker_eval_const_decl(struct checker *state, struct decl_const *konst,
     return false;
 }
 
+static struct type *
+checker_rebind_forwarded(struct checker *state, struct binding *bind)
+{
+    struct scratch_frame scratch;
+    struct binding *orig, **deps;
+    size_t i, count;
+
+    orig = bind->decl->bind;
+    scratch_begin(&scratch);
+    count = sig_collect_unresolved(&scratch, orig->type, bind->scope,
+                                   orig->scope);
+    deps = scratch_data(&scratch);
+    for (i = 0; i < count; i++) {
+        checker_resolve_binding(state, deps[i]);
+    }
+    scratch_end(&scratch);
+
+    return sig_rebind_type(orig->type, bind->scope, orig->scope, false);
+}
+
 static bool
 checker_resolve_binding_span(struct checker *state, struct binding *bind,
                              const struct span *span)
@@ -1603,8 +1672,8 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
     struct scratch_frame scratch;
     struct proc_arg *ptr, *prev;
     struct scope *saved, *scope;
-    struct binding *inner, **deps;
-    size_t i, j, count;
+    struct binding *inner;
+    size_t i, j;
     bool ok = true;
 
     if (bind->resolved == RESOLVE_DONE)
@@ -1650,21 +1719,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
              * rebind any opaque signature types in it to this module's scope
              */
             if (bind->decl->bind && bind->decl->bind != bind) {
-                scratch_begin(&scratch);
-                count = sig_collect_unresolved(&scratch,
-                                                    bind->decl->bind->type,
-                                                    bind->scope,
-                                                    bind->decl->bind->scope);
-                deps = scratch_data(&scratch);
-                for (i = 0; i < count; i++) {
-                    checker_resolve_binding(state, deps[i]);
-                }
-                scratch_end(&scratch);
-
-                bind->type = sig_rebind_type(bind->decl->bind->type,
-                                             bind->scope,
-                                             bind->decl->bind->scope,
-                                             false);
+                bind->type = checker_rebind_forwarded(state, bind);
                 break;
             }
 
@@ -1858,6 +1913,12 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                                       : "constants"))
                 ok = false;
 
+            if (bind->decl->bind && bind->decl->bind != bind) {
+                bind->type = checker_rebind_forwarded(state, bind);
+                bind->ctval = bind->decl->bind->ctval;
+                ok = !type_is_invalid(bind->type) && ok;
+                break;
+            }
             konst = DECL_AS_CONST(bind->decl);
             ok = checker_eval_const_decl(state, konst, &bind->ctval) && ok;
             bind->type = konst->type;
@@ -4445,6 +4506,7 @@ checker_register_sig(struct checker *state, struct decl_sig *decl)
     struct decl *item;
     struct decl_proc *proc;
     struct decl_var *var;
+    struct decl_const *konst;
     size_t i;
     bool ok = true;
 
@@ -4490,6 +4552,17 @@ checker_register_sig(struct checker *state, struct decl_sig *decl)
                 break;
 
             case DECL_TYPE:
+                break;
+
+            case DECL_CONST:
+                konst = DECL_AS_CONST(item);
+                if (!konst->value) {
+                    TYCHK_ERROR(state, item->span,
+                                "Constant '%pS' in signature must have an initializer\n",
+                                konst->sym);
+                    ok = false;
+                    continue;
+                }
                 break;
 
             case DECL_STRUCT:

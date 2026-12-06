@@ -35,36 +35,42 @@ sig_binding_visible(const struct scope *scope, struct binding *bind,
 }
 
 bool
-sig_forward_types(struct scope *scope, struct scope *sig_scope)
+sig_forward_decls(struct scope *scope, struct scope *sig_scope)
 {
     struct binding *bind, *sig_bind;
-    struct decl_type *d_type;
 
     /*
-     * Forward complete types from the signature into the module scope
-     * if they were not explicitly redeclared
+     * Forward complete types and constants from the signature into the
+     * module scope if they were not explicitly redeclared
      */
     for (sig_bind = sig_scope->head; sig_bind != NULL; sig_bind = sig_bind->next) {
-        if (!BIND_IS_TYPE(sig_bind) || sig_bind->resolved != RESOLVE_DONE)
+        if (sig_bind->resolved != RESOLVE_DONE)
             continue;
 
-        if (sig_bind->decl && DECL_IS_TYPE(sig_bind->decl)) {
-            d_type = DECL_AS_TYPE(sig_bind->decl);
-            if (!d_type->type)
+        if (BIND_IS_TYPE(sig_bind)) {
+            if (sig_bind->decl && DECL_IS_TYPE(sig_bind->decl) &&
+                !DECL_AS_TYPE(sig_bind->decl)->type)
                 continue;
+        } else if (BIND_IS_CONST(sig_bind)) {
+            if (!sig_bind->decl || !DECL_IS_CONST(sig_bind->decl) ||
+                !DECL_AS_CONST(sig_bind->decl)->value)
+                continue;
+        } else {
+            continue;
         }
 
         if (scope_lookup_local(scope, sig_bind->sym))
             continue;
 
         /*
-         * When the signature has no opaque types, forwarded types can be
-         * bound directly, otherwise delay resolution to rebind opaques
+         * When the signature has no opaque types, forwarded declarations can
+         * be bound directly, otherwise delay resolution to rebind opaques
          */
         bind = scope_push(scope, sig_bind->sym,
                           SCOPE_IS_OPAQUE(sig_scope) ? NULL : sig_bind->type,
                           sig_bind->decl, sig_bind->flags);
         bind->link_sym = sig_bind->link_sym;
+        bind->ctval = sig_bind->ctval;
         bind->orig_decl = sig_bind->orig_decl
                         ? sig_bind->orig_decl
                         : sig_bind->decl;
