@@ -924,6 +924,14 @@ parser_expr_simple(struct parser *state, struct expr **expr)
 
             if (!parser_expr_struct(state, NULL, expr))
                 return false;
+        } else if (sym == symbol_sig) {
+            if (!parser_check(state, TOKEN_LBRACE, "Expected '{' after 'sig'"))
+                return false;
+
+            if (!parser_expr_block(state, &op))
+                return false;
+
+            *expr = expr_make_sig(op);
         } else if (sym == symbol_true || sym == symbol_false) {
             *expr = expr_make_literal();
             expr_set_ctval(*expr, value_make_bool(sym == symbol_true));
@@ -1596,6 +1604,9 @@ parser_decl(struct parser *state, struct decl **decl)
             parser_advance(state);
             ok = parser_decl_module(state, decl);
         } else if (sym == symbol_sig) {
+            if (parser_peek_two(state) == TOKEN_LBRACE)
+                goto expr;
+
             parser_advance(state);
             ok = parser_decl_sig(state, decl);
         } else if (sym == symbol_import) {

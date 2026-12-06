@@ -33,6 +33,8 @@
 #define EXPR_AS_ARRAY(x)    EXPR_AS_T(x, expr_array)
 #define EXPR_IS_STRUCT(x)   EXPR_IS_T(x, EXPR_STRUCT)
 #define EXPR_AS_STRUCT(x)   EXPR_AS_T(x, expr_struct)
+#define EXPR_IS_SIG(x)      EXPR_IS_T(x, EXPR_SIG)
+#define EXPR_AS_SIG(x)      EXPR_AS_T(x, expr_sig)
 #define EXPR_IS_MACRO(x)    EXPR_IS_T(x, EXPR_MACRO)
 #define EXPR_AS_MACRO(x)    EXPR_AS_T(x, expr_macro)
 #define EXPR_IS_BLOCK(x)    EXPR_IS_T(x, EXPR_BLOCK)
@@ -63,6 +65,7 @@ enum expr_tag {
     EXPR_ACCESS,
     EXPR_ARRAY,
     EXPR_STRUCT,
+    EXPR_SIG,
     EXPR_MACRO,
     /* Statement expressions */
     EXPR_BLOCK,
@@ -212,6 +215,11 @@ struct expr_struct {
     struct struct_init fields[];
 };
 
+struct expr_sig {
+    struct expr expr;
+    struct expr *block;
+};
+
 struct expr_macro {
     struct expr expr;
     struct symbol *name;
@@ -287,6 +295,8 @@ struct expr *expr_make_access(struct expr *op, struct symbol *field);
 struct expr *expr_make_array(size_t args_count);
 
 struct expr *expr_make_struct(struct expr *op, size_t fields_count);
+
+struct expr *expr_make_sig(struct expr *block);
 
 struct expr *expr_make_macro(struct symbol *name, struct expr *body,
                              size_t args_count);
