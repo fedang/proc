@@ -1,0 +1,55 @@
+#extern var c_counter: i32
+#extern("c_renamed_var") var ext_var2: i32
+
+module Other {
+    #extern #link_name("c_renamed_var") var ext_var3: i32
+}
+
+#extern proc c_add(a: i32, b: i32): i32
+#extern("c_mul_impl") proc c_mul(a: i32, b: i32): i32
+#link_name("c_verify_exports") proc verify_exports(): i32
+
+#export var lang_exported_var: i32 = 3
+#export("lang_custom_var") var internal_var_name: i32 = 4
+
+#export proc lang_exported_fn(x: i32): i32 {
+    return x + 1
+}
+
+#export("lang_custom_fn") proc internal_fn_name(x: i32): i32 {
+    return x + 2
+}
+
+#export #link_name("lang_linkname_fn") proc ln_fn(x: i32): i32 {
+    return x + 3
+}
+
+proc same_name_collision(): i32 {
+    return 11
+}
+
+var private_var: i32 = 5
+
+proc main(): int {
+    if c_counter != 10 || ext_var2 != 20 || Other.ext_var3 != 20 {
+        return 1
+    }
+    c_counter = 15
+    Other.ext_var3 = 25
+    if ext_var2 != 25 || c_add(c_counter, ext_var2) != 40 {
+        return 2
+    }
+    if c_mul(6, 7) != 42 {
+        return 3
+    }
+    if same_name_collision() != 11 || private_var != 5 {
+        return 4
+    }
+    if verify_exports() != 0 {
+        return 5
+    }
+    if lang_exported_var != 30 || internal_var_name != 40 {
+        return 6
+    }
+    return 0
+}

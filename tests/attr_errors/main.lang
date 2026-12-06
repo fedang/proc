@@ -1,0 +1,34 @@
+sig S {
+    #extern proc p()
+    #export var v: i32
+}
+
+#extern #extern proc dup_ext()
+#export #export proc dup_exp() {}
+#extern #link_name("a") #link_name("b") proc dup_ln()
+#extern #export proc both_ext_exp() {}
+#extern("a") #link_name("b") proc ext_and_ln()
+#export("a") #link_name("b") proc exp_and_ln() {}
+#link_name("only_ln_proc") proc internal_ln_proc() {}
+#link_name("only_ln_var") var internal_ln_var: i32 = 1
+#extern proc ext_with_body() {}
+#export proc exp_without_body()
+#extern var ext_var_with_init: i32 = 42
+
+#link_name proc ln_no_arg()
+#extern(123) proc ext_int_arg()
+#export("") proc exp_empty_arg() {}
+#extern("a\0b") proc ext_nul_arg()
+#extern("a\"b") proc ext_quote_arg()
+#extern("a\nb") proc ext_nl_arg()
+#extern("a\\b") proc ext_bs_arg()
+
+var rt_str: *u8 = "dyn"
+#extern(rt_str) proc ext_non_const()
+
+proc main(): int {
+    #extern var loc_ext: i32 = 1
+    #export var loc_exp: i32 = 2
+    #link_name("loc") var loc_ln: i32 = 3
+    return 0
+}

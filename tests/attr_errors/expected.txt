@@ -1,0 +1,74 @@
+=== COMPILE EXIT: 1 ===
+main.lang:2: error: Attribute '#extern' is not allowed on signature declarations
+    2 |     #extern proc p()
+      |     ^~~~~~~
+main.lang:3: error: Attribute '#export' is not allowed on signature declarations
+    3 |     #export var v: i32
+      |     ^~~~~~~
+main.lang:6: error: Duplicate attribute '#extern'
+    6 | #extern #extern proc dup_ext()
+      |         ^~~~~~~
+main.lang:7: error: Duplicate attribute '#export'
+    7 | #export #export proc dup_exp() {}
+      |         ^~~~~~~
+main.lang:8: error: Duplicate attribute '#link_name'
+    8 | #extern #link_name("a") #link_name("b") proc dup_ln()
+      |                         ^~~~~~~~~~~~~~~
+main.lang:9: error: Cannot combine '#extern' and '#export' on 'both_ext_exp'
+    9 | #extern #export proc both_ext_exp() {}
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:10: error: Cannot combine '#link_name' with symbol argument on '#extern'
+   10 | #extern("a") #link_name("b") proc ext_and_ln()
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:11: error: Cannot combine '#link_name' with symbol argument on '#export'
+   11 | #export("a") #link_name("b") proc exp_and_ln() {}
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:12: error: Attribute '#link_name' requires '#extern' or '#export' on 'internal_ln_proc'
+   12 | #link_name("only_ln_proc") proc internal_ln_proc() {}
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:13: error: Attribute '#link_name' requires '#extern' or '#export' on 'internal_ln_var'
+   13 | #link_name("only_ln_var") var internal_ln_var: i32 = 1
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:14: error: External procedure 'ext_with_body' cannot have a body
+   14 | #extern proc ext_with_body() {}
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:15: error: Exported procedure 'exp_without_body' must have a body
+   15 | #export proc exp_without_body()
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:18: error: Attribute '#link_name' requires a string argument
+   18 | #link_name proc ln_no_arg()
+      | ^~~~~~~~~~
+main.lang:19: error: Attribute '#extern' expects a string constant, but got '<integer>'
+   19 | #extern(123) proc ext_int_arg()
+      |         ^~~
+main.lang:20: error: Attribute '#export' string cannot be empty
+   20 | #export("") proc exp_empty_arg() {}
+      |         ^~
+main.lang:21: error: Attribute '#extern' string contains invalid characters
+   21 | #extern("a\0b") proc ext_nul_arg()
+      |         ^~~~~~
+main.lang:22: error: Attribute '#extern' string contains invalid characters
+   22 | #extern("a\"b") proc ext_quote_arg()
+      |         ^~~~~~
+main.lang:23: error: Attribute '#extern' string contains invalid characters
+   23 | #extern("a\nb") proc ext_nl_arg()
+      |         ^~~~~~
+main.lang:24: error: Attribute '#extern' string contains invalid characters
+   24 | #extern("a\\b") proc ext_bs_arg()
+      |         ^~~~~~
+main.lang:27: error: Attribute '#extern' argument is not a compile-time constant
+   27 | #extern(rt_str) proc ext_non_const()
+      |         ^~~~~~
+main.lang:16: error: External variable 'ext_var_with_init' cannot have an initializer
+   16 | #extern var ext_var_with_init: i32 = 42
+      |                                      ^~
+main.lang:30: error: Attribute '#extern' is not allowed on local variables
+   30 |     #extern var loc_ext: i32 = 1
+      |     ^~~~~~~
+main.lang:31: error: Attribute '#export' is not allowed on local variables
+   31 |     #export var loc_exp: i32 = 2
+      |     ^~~~~~~
+main.lang:32: error: Attribute '#link_name' is not allowed on local variables
+   32 |     #link_name("loc") var loc_ln: i32 = 3
+      |     ^~~~~~~~~~~~~~~~~
+info: Failed semantic analysis

@@ -1649,7 +1649,8 @@ irgen_decl_proc(struct irgen *state, struct decl_proc *decl)
     state->regs = 0;
     state->labels = 0;
 
-    IR_EMITF(state, "\ndefine ");
+    IR_EMITF(state, "\ndefine %s",
+             BIND_IS_EXPORT(decl->decl.bind) ? "" : "internal ");
     irgen_type_ret(state, decl->out);
     IR_EMITF(state, " @\"%s\"(", link_sym->str);
 
@@ -1881,7 +1882,9 @@ irgen_decl_var(struct irgen *state, struct decl_var *decl)
         return;
     }
 
-    IR_EMITF(state, "\n@\"%s\" = %s ", link_sym->str, kind);
+    IR_EMITF(state, "\n@\"%s\" = %s%s ", link_sym->str,
+             BIND_IS_EXPORT(decl->decl.bind) ? "" : "internal ",
+             kind);
     irgen_type(state, decl->type);
 
     IR_EMITC(state, ' ');

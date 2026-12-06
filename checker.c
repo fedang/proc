@@ -370,6 +370,175 @@ checker_type_quals(struct checker *state, struct attr *list,
 }
 
 static bool
+checker_attr_string(struct checker *state, struct attr *attr,
+                    struct symbol **out)
+{
+    struct value_string s;
+
+    if (!attr->payload) {
+        TYCHK_ERROR(state, attr->span,
+                    "Attribute '#%pS' requires a string argument\n",
+                    attr->name);
+        return false;
+    }
+
+    if (!checker_expr(state, attr->payload, NULL) ||
+        type_is_invalid(attr->payload->type))
+        return false;
+
+    switch (eval_try_ctval(&state->eval, attr->payload)) {
+        case EVAL_OK:
+            if (attr->payload->ctval.tag == VALUE_STRING)
+                break;
+            TYCHK_ERROR(state, attr->payload->span,
+                        "Attribute '#%pS' expects a string constant, but got '%pT'\n",
+                        attr->name, attr->payload->type);
+            return false;
+
+        case EVAL_NOT_CONST:
+            TYCHK_ERROR(state, attr->payload->span,
+                        "Attribute '#%pS' argument is not a compile-time constant\n",
+                        attr->name);
+            return false;
+
+        case EVAL_ERROR:
+            return false;
+
+        default:
+            TYCHK_ERROR(state, attr->payload->span,
+                        "Unexpected control flow in attribute '#%pS' argument\n",
+                        attr->name);
+            return false;
+    }
+
+    s = attr->payload->ctval.string;
+    if (s.len == 0) {
+        TYCHK_ERROR(state, attr->payload->span,
+                    "Attribute '#%pS' string cannot be empty\n",
+                    attr->name);
+        return false;
+    }
+
+    if (strlen(s.data) != s.len || strpbrk(s.data, "\"\n\r\\")) {
+        TYCHK_ERROR(state, attr->payload->span,
+                    "Attribute '#%pS' string contains invalid characters\n",
+                    attr->name);
+        return false;
+    }
+
+    *out = symbol_intern(s.data, s.len);
+    return true;
+}
+
+static bool
+checker_decl_attrs(struct checker *state, struct binding *bind)
+{
+    struct decl *decl = bind->decl;
+    struct decl_proc *proc;
+    struct attr *attr;
+    struct symbol *custom_sym = NULL;
+    bool *seen, is_proc, has_extern = false, has_export = false;
+    bool has_link_name = false, has_sym_arg = false, ok = true;
+
+    if (bind->scope->decl && DECL_IS_SIG(bind->scope->decl))
+        return checker_reject_attrs(state, decl->attr,
+                                    "signature declarations");
+
+    if (!decl->attr)
+        return true;
+
+    is_proc = DECL_IS_PROC(decl);
+    proc = is_proc ? DECL_AS_PROC(decl) : NULL;
+
+    for (attr = decl->attr; attr != NULL; attr = attr->next) {
+        checker_attr_lookup(state, attr);
+        if (attr->def == state->builtin_attrs[ATTR_EXTERN] ||
+            attr->def == state->builtin_attrs[ATTR_EXPORT]) {
+            seen = attr->def == state->builtin_attrs[ATTR_EXTERN]
+                 ? &has_extern : &has_export;
+            if (*seen) {
+                TYCHK_ERROR(state, attr->span,
+                            "Duplicate attribute '#%pS'\n", attr->name);
+                ok = false;
+                continue;
+            }
+            *seen = true;
+            if (attr->payload) {
+                has_sym_arg = true;
+                if (!checker_attr_string(state, attr, &custom_sym))
+                    ok = false;
+            }
+        } else if (attr->def == state->builtin_attrs[ATTR_LINK_NAME]) {
+            if (has_link_name) {
+                TYCHK_ERROR(state, attr->span,
+                            "Duplicate attribute '#%pS'\n", attr->name);
+                ok = false;
+                continue;
+            }
+            has_link_name = true;
+            if (!checker_attr_string(state, attr, &custom_sym))
+                ok = false;
+        } else {
+            TYCHK_ERROR(state, attr->span,
+                        "Attribute '#%pS' is not allowed on %s\n",
+                        attr->name, is_proc ? "procedures" : "variables");
+            ok = false;
+        }
+    }
+
+    if (has_extern && has_export) {
+        TYCHK_ERROR(state, decl->span,
+                    "Cannot combine '#extern' and '#export' on '%pS'\n",
+                    bind->sym);
+        return false;
+    }
+
+    if (has_link_name && has_sym_arg) {
+        TYCHK_ERROR(state, decl->span,
+                    "Cannot combine '#link_name' with symbol argument on '#%s'\n",
+                    has_extern ? "extern" : "export");
+        ok = false;
+    }
+
+    if (is_proc) {
+        if (has_extern && proc->body) {
+            TYCHK_ERROR(state, decl->span,
+                        "External procedure '%pS' cannot have a body\n",
+                        proc->sym);
+            return false;
+        }
+        if (has_export && !proc->body) {
+            TYCHK_ERROR(state, decl->span,
+                        "Exported procedure '%pS' must have a body\n",
+                        proc->sym);
+            return false;
+        }
+    }
+
+    if (has_extern)
+        BIND_SET_FLAG(bind, BIND_EXTERN);
+    if (has_export)
+        BIND_SET_FLAG(bind, BIND_EXPORT);
+
+    if (has_link_name && !BIND_IS_EXTERN(bind) && !BIND_IS_EXPORT(bind)) {
+        TYCHK_ERROR(state, decl->span,
+                    "Attribute '#link_name' requires '#extern' or '#export' on '%pS'\n",
+                    bind->sym);
+        return false;
+    }
+
+    if (!ok)
+        return false;
+
+    if (custom_sym) {
+        bind->link_sym = custom_sym;
+    } else if (BIND_IS_EXTERN(bind) || BIND_IS_EXPORT(bind)) {
+        bind->link_sym = bind->sym;
+    }
+    return true;
+}
+
+static bool
 checker_eval_const(struct checker *state, struct expr *expr, int64_t *out)
 {
     if (!type_is_integer(expr->type)) {
@@ -1881,11 +2050,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
 
         case DECL_PROC:
             proc = DECL_AS_PROC(bind->decl);
-            if (!checker_reject_attrs(state, proc->decl.attr,
-                                      (bind->scope->decl &&
-                                       DECL_IS_SIG(bind->scope->decl))
-                                      ? "signature declarations"
-                                      : "procedures"))
+            if (!checker_decl_attrs(state, bind))
                 ok = false;
 
             if (!checker_resolve_type(state, &proc->out)) {
@@ -1966,11 +2131,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
 
         case DECL_VAR:
             var = DECL_AS_VAR(bind->decl);
-            if (!checker_reject_attrs(state, var->decl.attr,
-                                      (bind->scope->decl &&
-                                       DECL_IS_SIG(bind->scope->decl))
-                                      ? "signature declarations"
-                                      : "variables"))
+            if (!checker_decl_attrs(state, bind))
                 ok = false;
 
             if (!var->type) {
@@ -4884,11 +5045,9 @@ checker_register_decl(struct checker *state, struct decl *decl)
                  */
                 bind = scope_push(state->curr_scope, proc->sym, NULL, decl, 0);
             } else if (!proc->body) {
-                // XXX: do this with attrs/#extern
                 bind = scope_push(state->curr_scope, proc->sym, NULL, decl,
                                   BIND_LINKED | BIND_EMIT | BIND_EXTERN);
-            } else if (!strcmp(proc->sym->str, "main")) {
-                // XXX: do this with attrs/#export
+            } else if (proc->sym == symbol_main) {
                 bind = scope_push(state->curr_scope, proc->sym, NULL, decl,
                                   BIND_LINKED | BIND_EMIT | BIND_EXPORT);
             } else {
