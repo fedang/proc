@@ -1,0 +1,45 @@
+module M1 {
+    proc clash(): i32 { return 1 }
+    proc a(): i32 { return 2 }
+}
+
+module M2 {
+    proc clash(): i32 { return 3 }
+}
+
+sig PubSig {
+    proc shown(): i32
+}
+
+module Sealed : PubSig {
+    proc shown(): i32 { return 4 }
+    proc secret(): i32 { return 5 }
+}
+
+module BadSyntax {
+    import _
+    import M1 { _ = a }
+    import M1 { x = _ }
+    import M1 { _; a }
+}
+
+module BadClash1 {
+    import M1 { _ }
+    import M2 { _ }
+}
+
+module BadClash2 {
+    proc a(): i32 { return 0 }
+    import M1 { _ }
+}
+
+module BadSealed {
+    import Sealed { _ }
+    proc test(): i32 {
+        return shown() + secret()
+    }
+}
+
+proc main(): i32 {
+    return 0
+}

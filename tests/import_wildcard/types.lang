@@ -1,0 +1,6 @@
+type Word = i32
+
+struct Pair {
+    a: Word
+    b: Word
+}

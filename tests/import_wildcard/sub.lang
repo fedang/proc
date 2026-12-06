@@ -1,0 +1,15 @@
+import types { _ }
+
+sig SubSig {
+    proc scale(v: Pair): Word
+}
+
+module sub : SubSig
+
+proc helper(): Word {
+    return 2
+}
+
+proc scale(v: Pair): Word {
+    return (v.a + v.b) * helper()
+}

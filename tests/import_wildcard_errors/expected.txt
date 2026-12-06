@@ -1,0 +1,29 @@
+=== COMPILE EXIT: 1 ===
+main.lang:20: error: Identifier '_' cannot be used as a declaration name
+   20 |     import _
+      |     ^~~~~~~~
+main.lang:21: error: Wildcard import '_' cannot have an alias
+   21 |     import M1 { _ = a }
+      |                 ^
+main.lang:22: error: Identifier '_' cannot be imported as a member
+   22 |     import M1 { x = _ }
+      |                     ^
+main.lang:23: error: Wildcard import '_' cannot be combined with other items
+   23 |     import M1 { _; a }
+      |                 ^
+main.lang:28: error: Redefinition of symbol 'clash'
+   28 |     import M2 { _ }
+      |     ^~~~~~~~~~~~~~~
+main.lang:27: info: Symbol 'clash' was originally declared here
+   27 |     import M1 { _ }
+      |     ^~~~~~~~~~~~~~~
+main.lang:33: error: Redefinition of symbol 'a'
+   33 |     import M1 { _ }
+      |     ^~~~~~~~~~~~~~~
+main.lang:32: info: Symbol 'a' was originally declared here
+   32 |     proc a(): i32 { return 0 }
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:39: error: Undefined variable 'secret'
+   39 |         return shown() + secret()
+      |                          ^~~~~~
+info: Failed semantic analysis

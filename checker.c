@@ -1308,7 +1308,7 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
 
                 for (bind = type->sig.scope->head; bind != NULL; bind = bind->next) {
                     if (sig_binding_is_slot(bind) &&
-                        bind->status == RESOLVE_NONE &&
+                        bind->resolved == RESOLVE_NONE &&
                         !checker_resolve_binding(state, bind)) {
                         return NULL;
                     }
@@ -1718,7 +1718,9 @@ checker_resolve_import(struct checker *state, struct binding *bind)
 {
     struct decl_import *import;
     struct expr *path;
-    struct binding *orig_bind;
+    struct binding *orig_bind, *existing, *new_bind;
+    struct decl *orig_decl, *existing_orig;
+    bool ok;
 
     import = DECL_AS_IMPORT(bind->decl);
     if (!import->resolved) {
@@ -1755,6 +1757,73 @@ checker_resolve_import(struct checker *state, struct binding *bind)
                               state->curr_scope, import->target_scope)) {
         bind->type = type_get_invalid();
         return false;
+    }
+
+    if (bind->sym == symbol_underscore &&
+        bind->import_sym == symbol_underscore) {
+        ok = true;
+        for (orig_bind = import->target_scope->head;
+             orig_bind != NULL;
+             orig_bind = orig_bind->next) {
+            if (orig_bind->sym == symbol_underscore ||
+                BIND_IS_SEALED(orig_bind))
+                continue;
+
+            orig_decl = orig_bind->orig_decl
+                      ? orig_bind->orig_decl
+                      : orig_bind->decl;
+
+            existing = scope_lookup_local(bind->scope, orig_bind->sym);
+            if (existing) {
+                if (!orig_bind->orig_decl && orig_bind->decl &&
+                    DECL_IS_IMPORT(orig_bind->decl) &&
+                    orig_bind->resolved == RESOLVE_NONE) {
+                    if (!checker_resolve_binding(state, orig_bind)) {
+                        ok = false;
+                        continue;
+                    }
+                    orig_decl = orig_bind->orig_decl
+                              ? orig_bind->orig_decl
+                              : orig_bind->decl;
+                }
+
+                if (!existing->orig_decl && existing->decl &&
+                    DECL_IS_IMPORT(existing->decl) &&
+                    existing->resolved == RESOLVE_NONE) {
+                    if (!checker_resolve_binding(state, existing)) {
+                        ok = false;
+                        continue;
+                    }
+                }
+
+                existing_orig = existing->orig_decl
+                              ? existing->orig_decl
+                              : existing->decl;
+                if (orig_decl && existing_orig == orig_decl &&
+                    !(orig_decl->bind &&
+                      SCOPE_IS_OPAQUE(orig_decl->bind->scope)))
+                    continue;
+
+                TYCHK_ERROR(state, bind->decl->span,
+                            "Redefinition of symbol '%pS'\n",
+                            orig_bind->sym);
+                if (existing->decl) {
+                    TYCHK_INFO(state, existing->decl->span,
+                               "Symbol '%pS' was originally declared here\n",
+                               existing->sym);
+                }
+                ok = false;
+                continue;
+            }
+
+            new_bind = scope_push(bind->scope, orig_bind->sym, NULL,
+                                  bind->decl, 0);
+            new_bind->import_sym = orig_bind->sym;
+            new_bind->orig_decl = orig_decl;
+        }
+
+        bind->type = ok ? type_get_void(NULL) : type_get_invalid();
+        return ok;
     }
 
     orig_bind = scope_lookup_local(import->target_scope, bind->import_sym);
@@ -1998,6 +2067,15 @@ checker_resolve_module(struct checker *state, struct decl_module *mod)
 
     scope = mod->type->module.scope;
     saved = state->curr_scope;
+
+    for (bind = scope->head; bind != NULL; bind = bind->next) {
+        if (bind->decl && DECL_IS_IMPORT(bind->decl) &&
+            bind->sym == symbol_underscore &&
+            bind->import_sym == symbol_underscore) {
+            if (!checker_resolve_binding(state, bind))
+                ok = false;
+        }
+    }
 
     /*
      * Nested modules resolve their signature in their enclosing scope,
@@ -5142,6 +5220,31 @@ checker_decl_import(struct checker *state, struct decl_import *decl)
                 continue;
             }
             orig = EXPR_AS_IDENT(extract->fields[i].value)->sym;
+            if (orig == symbol_underscore) {
+                TYCHK_ERROR(state, value->span,
+                            "Identifier '_' cannot be imported as a member\n");
+                ok = false;
+                continue;
+            }
+        }
+
+        if (local == symbol_underscore) {
+            if (value) {
+                TYCHK_ERROR(state, extract->fields[i].field->expr.span,
+                            "Wildcard import '_' cannot have an alias\n");
+                ok = false;
+                continue;
+            }
+            if (extract->fields_count > 1) {
+                TYCHK_ERROR(state, extract->fields[i].field->expr.span,
+                            "Wildcard import '_' cannot be combined with other items\n");
+                ok = false;
+                continue;
+            }
+
+            bind = scope_push(state->curr_scope, local, NULL, &decl->decl, 0);
+            bind->import_sym = local;
+            continue;
         }
 
         if (!checker_register_binding(state, &decl->decl, local)) {

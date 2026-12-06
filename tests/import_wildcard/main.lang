@@ -1,0 +1,30 @@
+import types { _ }
+import sub { _ }
+
+module A {
+    import B { _ }
+    proc fa(): i32 { return fc() + 1 }
+}
+
+module B {
+    import C { _ }
+    proc fb(): i32 { return fa() + 2 }
+}
+
+module C {
+    import A { _ }
+    proc fc(): i32 { return 10 }
+}
+
+proc main(): i32 {
+    var p = Pair { a = 6; b = 9 }
+    var w: Word = scale(p)
+
+    if w != 30 {
+        return 1
+    }
+    if B.fb() != 13 {
+        return 2
+    }
+    return 0
+}
