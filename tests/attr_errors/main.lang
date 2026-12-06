@@ -32,3 +32,28 @@ proc main(): int {
     #link_name("loc") var loc_ln: i32 = 3
     return 0
 }
+
+#align(16) proc align_on_proc() {}
+#align(0) var bad_align_zero: i32 = 0
+#align(-4) var bad_align_neg: i32 = 0
+#align(3) var bad_align_nonpow2: i32 = 0
+#align("16") var bad_align_str: i32 = 0
+#align var bad_align_noarg: i32 = 0
+#align(8) #align(16) var dup_align: i32 = 0
+#align(1) var under_align_global: u64 = 42
+#align(2) var under_align_struct: BigAlign = @zero()
+
+struct BigAlign {
+    x: u64
+}
+
+#section(".sec") #section(".sec2") var dup_sec: i32 = 0
+#extern #section(".sec") proc ext_sec_proc()
+#extern #section(".sec") var ext_sec_var: i32
+
+proc test_local_align_errors() {
+    #section(".sec") var loc_sec: i32 = 1
+    #align(1) var loc_under: u64 = 42
+    #align(6) var loc_bad: i32 = 1
+    #align(8) #align(8) var loc_dup: i32 = 1
+}

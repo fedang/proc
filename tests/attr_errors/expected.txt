@@ -59,6 +59,42 @@ main.lang:24: error: Attribute '#extern' string contains invalid characters
 main.lang:27: error: Attribute '#extern' argument is not a compile-time constant
    27 | #extern(rt_str) proc ext_non_const()
       |         ^~~~~~
+main.lang:36: error: Attribute '#align' is not allowed on procedures
+   36 | #align(16) proc align_on_proc() {}
+      | ^~~~~~~~~~
+main.lang:37: error: Alignment '0' must be a positive power of two
+   37 | #align(0) var bad_align_zero: i32 = 0
+      |        ^
+main.lang:38: error: Alignment '-4' must be a positive power of two
+   38 | #align(-4) var bad_align_neg: i32 = 0
+      |        ^~
+main.lang:39: error: Alignment '3' must be a positive power of two
+   39 | #align(3) var bad_align_nonpow2: i32 = 0
+      |        ^
+main.lang:40: error: Expected integer constant expression, but got '*u8'
+   40 | #align("16") var bad_align_str: i32 = 0
+      |        ^~~~
+main.lang:41: error: Attribute '#align' requires an integer argument
+   41 | #align var bad_align_noarg: i32 = 0
+      | ^~~~~~
+main.lang:42: error: Duplicate attribute '#align'
+   42 | #align(8) #align(16) var dup_align: i32 = 0
+      |           ^~~~~~~~~~
+main.lang:43: error: Alignment '1' is smaller than minimum alignment '8' of type 'u64'
+   43 | #align(1) var under_align_global: u64 = 42
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:44: error: Alignment '2' is smaller than minimum alignment '8' of type 'BigAlign'
+   44 | #align(2) var under_align_struct: BigAlign = @zero()
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:50: error: Duplicate attribute '#section'
+   50 | #section(".sec") #section(".sec2") var dup_sec: i32 = 0
+      |                  ^~~~~~~~~~~~~~~~~
+main.lang:51: error: External procedure 'ext_sec_proc' cannot have '#section'
+   51 | #extern #section(".sec") proc ext_sec_proc()
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:52: error: External variable 'ext_sec_var' cannot have '#section'
+   52 | #extern #section(".sec") var ext_sec_var: i32
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 main.lang:16: error: External variable 'ext_var_with_init' cannot have an initializer
    16 | #extern var ext_var_with_init: i32 = 42
       |                                      ^~
@@ -71,4 +107,16 @@ main.lang:31: error: Attribute '#export' is not allowed on local variables
 main.lang:32: error: Attribute '#link_name' is not allowed on local variables
    32 |     #link_name("loc") var loc_ln: i32 = 3
       |     ^~~~~~~~~~~~~~~~~
+main.lang:55: error: Attribute '#section' is not allowed on local variables
+   55 |     #section(".sec") var loc_sec: i32 = 1
+      |     ^~~~~~~~~~~~~~~~
+main.lang:56: error: Alignment '1' is smaller than minimum alignment '8' of type 'u64'
+   56 |     #align(1) var loc_under: u64 = 42
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:57: error: Alignment '6' must be a positive power of two
+   57 |     #align(6) var loc_bad: i32 = 1
+      |            ^
+main.lang:58: error: Duplicate attribute '#align'
+   58 |     #align(8) #align(8) var loc_dup: i32 = 1
+      |               ^~~~~~~~~
 info: Failed semantic analysis

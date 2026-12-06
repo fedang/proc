@@ -1,0 +1,59 @@
+#extern #align(32) var c_aligned32: i32
+#extern proc verify_section(): i32
+
+#section("lang_test_sec")
+var sec_item: i32 = 111
+
+module Sub {
+    #section("lang_test_sec")
+    var sec_item: i32 = 222
+}
+
+#section(".text.custom_proc")
+proc custom_sec_proc(x: i32): i32 {
+    return x * 3
+}
+
+struct Big {
+    a: u64
+    b: u64
+}
+
+#align(64)
+var global_aligned: u32 = 99
+
+#align(@align_of(Big) * 4)
+var struct_aligned: Big = @zero()
+
+proc main(): int {
+    #align(1 << 7) var local_aligned: u8 = 7
+
+    struct_aligned.a = 10
+    struct_aligned.b = 20
+
+    if (@cast(uint, &global_aligned) % 64) != 0 {
+        return 1
+    }
+    if (@cast(uint, &struct_aligned) % 32) != 0 {
+        return 2
+    }
+    if (@cast(uint, &local_aligned) % 128) != 0 {
+        return 3
+    }
+    if (@cast(uint, &c_aligned32) % 32) != 0 || c_aligned32 != 55 {
+        return 4
+    }
+    if global_aligned != 99 || local_aligned != 7 {
+        return 5
+    }
+    if struct_aligned.a + struct_aligned.b != 30 {
+        return 6
+    }
+    if custom_sec_proc(14) != 42 {
+        return 7
+    }
+    if verify_section() != 0 {
+        return 8
+    }
+    return 0
+}

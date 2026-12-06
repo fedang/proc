@@ -66,6 +66,7 @@ struct decl {
 struct decl_proc {
     struct decl decl;
     struct symbol *sym;
+    struct symbol *section;
     struct type *out;
     struct expr *body;
     size_t args_count;
@@ -119,8 +120,10 @@ struct decl_import {
 struct decl_var {
     struct decl decl;
     struct symbol *sym;
+    struct symbol *section;
     struct type *type;
     struct expr *value;
+    size_t align;
     unsigned slot;
     bool is_let;
 };

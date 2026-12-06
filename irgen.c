@@ -194,13 +194,15 @@ irgen_type_ret(struct irgen *state, struct type *type)
  * IR instruction helpers
  */
 static struct irval
-irgen_emit_simple0(struct irgen *state, const char *instr, struct type *type)
+irgen_emit_alloca(struct irgen *state, struct type *type, size_t align)
 {
     struct irval out;
 
     out = IRVAL_REG(irgen_fresh_reg(state));
-    IR_EMITF(state, "\t%%%u = %s ", out.reg, instr);
+    IR_EMITF(state, "\t%%%u = alloca ", out.reg);
     irgen_type(state, type);
+    if (align)
+        IR_EMITF(state, ", align %zu", align);
     IR_EMITC(state, '\n');
     return out;
 }
@@ -1472,7 +1474,7 @@ irgen_hoist_decl(struct irgen *state, struct decl *decl)
         case DECL_VAR:
             var = DECL_AS_VAR(decl);
             if (var->sym != symbol_underscore) {
-                slot = irgen_emit_simple0(state, "alloca", var->type);
+                slot = irgen_emit_alloca(state, var->type, var->align);
                 irgen_alloc_slot(state, var->slot, slot);
             }
             irgen_hoist_expr(state, var->value);
@@ -1529,8 +1531,7 @@ irgen_hoist_expr(struct irgen *state, struct expr *expr)
         case EXPR_INDEX:
             index = EXPR_AS_INDEX(expr);
             if (TYPE_IS_ARRAY(index->op->type) && !expr_is_mem(index->op)) {
-                index->slot = irgen_emit_simple0(state, "alloca",
-                                                 index->op->type).reg;
+                index->slot = irgen_emit_alloca(state, index->op->type, 0).reg;
             }
             irgen_hoist_expr(state, index->op);
             irgen_hoist_expr(state, index->index);
@@ -1542,7 +1543,7 @@ irgen_hoist_expr(struct irgen *state, struct expr *expr)
 
         case EXPR_ARRAY:
             array = EXPR_AS_ARRAY(expr);
-            array->slot = irgen_emit_simple0(state, "alloca", expr->type).reg;
+            array->slot = irgen_emit_alloca(state, expr->type, 0).reg;
             for (i = 0; i < array->args_count; i++) {
                 irgen_hoist_expr(state, array->args[i]);
             }
@@ -1550,7 +1551,7 @@ irgen_hoist_expr(struct irgen *state, struct expr *expr)
 
         case EXPR_STRUCT:
             strukt = EXPR_AS_STRUCT(expr);
-            strukt->slot = irgen_emit_simple0(state, "alloca", expr->type).reg;
+            strukt->slot = irgen_emit_alloca(state, expr->type, 0).reg;
             for (i = 0; i < strukt->fields_count; i++) {
                 irgen_hoist_expr(state, strukt->fields[i].value);
             }
@@ -1567,9 +1568,10 @@ irgen_hoist_expr(struct irgen *state, struct expr *expr)
                 irgen_hoist_expr(state, macro->args[0]);
             } else if (macro->macro.tag == MACRO_FILL) {
                 if (!type_is_zst(expr->type) && expr->type->array.count > 0) {
-                    macro->slot = irgen_emit_simple0(state, "alloca", expr->type).reg;
-                    macro->idx_slot = irgen_emit_simple0(state, "alloca",
-                                                         type_get_uint(NULL, type_ptr_bits())).reg;
+                    macro->slot = irgen_emit_alloca(state, expr->type, 0).reg;
+                    macro->idx_slot = irgen_emit_alloca(state,
+                                                        type_get_uint(NULL, type_ptr_bits()),
+                                                        0).reg;
                 }
                 irgen_hoist_expr(state, macro->args[0]);
             }
@@ -1650,7 +1652,8 @@ irgen_decl_proc(struct irgen *state, struct decl_proc *decl)
     state->labels = 0;
 
     IR_EMITF(state, "\ndefine %s",
-             BIND_IS_EXPORT(decl->decl.bind) ? "" : "internal ");
+             (BIND_IS_EXPORT(decl->decl.bind) || decl->section)
+             ? "" : "internal ");
     irgen_type_ret(state, decl->out);
     IR_EMITF(state, " @\"%s\"(", link_sym->str);
 
@@ -1672,6 +1675,8 @@ irgen_decl_proc(struct irgen *state, struct decl_proc *decl)
         IR_EMITF(state, " noreturn");
     if (opts.target->fn_attrs)
         IR_EMITF(state, " #0");
+    if (decl->section)
+        IR_EMITF(state, " section \"%s\"", decl->section->str);
     IR_EMITF(state, " {\n");
 
     irgen_emit_block(state, 0);
@@ -1685,7 +1690,7 @@ irgen_decl_proc(struct irgen *state, struct decl_proc *decl)
             continue;
         }
 
-        slot = irgen_emit_simple0(state, "alloca", ptr->type);
+        slot = irgen_emit_alloca(state, ptr->type, 0);
         if (!type_is_zst(ptr->type))
             irgen_emit_store(state, ptr->type, slot, IRVAL_REG(reg++), false);
 
@@ -1878,17 +1883,24 @@ irgen_decl_var(struct irgen *state, struct decl_var *decl)
     if (BIND_IS_EXTERN(decl->decl.bind)) {
         IR_EMITF(state, "\n@\"%s\" = external %s ", link_sym->str, kind);
         irgen_type(state, decl->type);
+        if (decl->align)
+            IR_EMITF(state, ", align %zu", decl->align);
         IR_EMITC(state, '\n');
         return;
     }
 
     IR_EMITF(state, "\n@\"%s\" = %s%s ", link_sym->str,
-             BIND_IS_EXPORT(decl->decl.bind) ? "" : "internal ",
+             (BIND_IS_EXPORT(decl->decl.bind) || decl->section)
+             ? "" : "internal ",
              kind);
     irgen_type(state, decl->type);
 
     IR_EMITC(state, ' ');
     irgen_const_value(state, decl->type, decl->value);
+    if (decl->section)
+        IR_EMITF(state, ", section \"%s\"", decl->section->str);
+    if (decl->align)
+        IR_EMITF(state, ", align %zu", decl->align);
     IR_EMITC(state, '\n');
 }
 

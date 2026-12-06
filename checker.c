@@ -430,15 +430,70 @@ checker_attr_string(struct checker *state, struct attr *attr,
     return true;
 }
 
+static bool checker_eval_const(struct checker *state, struct expr *expr,
+                               int64_t *out);
+
+static bool checker_resolve_layout(struct checker *state, struct type *type);
+
+static bool
+checker_attr_align(struct checker *state, struct attr *attr, size_t *out)
+{
+    int64_t val;
+
+    if (!attr->payload) {
+        TYCHK_ERROR(state, attr->span,
+                    "Attribute '#%pS' requires an integer argument\n",
+                    attr->name);
+        return false;
+    }
+
+    if (!checker_expr(state, attr->payload, NULL) ||
+        type_is_invalid(attr->payload->type) ||
+        !checker_eval_const(state, attr->payload, &val))
+        return false;
+
+    if (val <= 0 || ((uint64_t)val & ((uint64_t)val - 1)) != 0 ||
+        val > (1LL << 29)) {
+        TYCHK_ERROR(state, attr->payload->span,
+                    "Alignment '%" PRId64 "' must be a positive power of two\n",
+                    val);
+        return false;
+    }
+
+    *out = (size_t)val;
+    return true;
+}
+
+static bool
+checker_check_var_align(struct checker *state, struct decl_var *var)
+{
+    if (!var->align || !var->type || type_is_invalid(var->type) ||
+        !type_is_sized(var->type))
+        return true;
+
+    if (!checker_resolve_layout(state, var->type))
+        return false;
+
+    if (var->align < type_alignof(var->type)) {
+        TYCHK_ERROR(state, var->decl.span,
+                    "Alignment '%zu' is smaller than minimum alignment '%zu' of type '%pT'\n",
+                    var->align, type_alignof(var->type), var->type);
+        return false;
+    }
+    return true;
+}
+
 static bool
 checker_decl_attrs(struct checker *state, struct binding *bind)
 {
     struct decl *decl = bind->decl;
     struct decl_proc *proc;
+    struct decl_var *var;
     struct attr *attr;
-    struct symbol *custom_sym = NULL;
+    struct symbol *custom_sym = NULL, **sec_out;
     bool *seen, is_proc, has_extern = false, has_export = false;
-    bool has_link_name = false, has_sym_arg = false, ok = true;
+    bool has_link_name = false, has_sym_arg = false;
+    bool has_section = false, has_align = false, ok = true;
 
     if (bind->scope->decl && DECL_IS_SIG(bind->scope->decl))
         return checker_reject_attrs(state, decl->attr,
@@ -449,6 +504,7 @@ checker_decl_attrs(struct checker *state, struct binding *bind)
 
     is_proc = DECL_IS_PROC(decl);
     proc = is_proc ? DECL_AS_PROC(decl) : NULL;
+    var = is_proc ? NULL : DECL_AS_VAR(decl);
 
     for (attr = decl->attr; attr != NULL; attr = attr->next) {
         checker_attr_lookup(state, attr);
@@ -477,6 +533,27 @@ checker_decl_attrs(struct checker *state, struct binding *bind)
             }
             has_link_name = true;
             if (!checker_attr_string(state, attr, &custom_sym))
+                ok = false;
+        } else if (attr->def == state->builtin_attrs[ATTR_SECTION]) {
+            if (has_section) {
+                TYCHK_ERROR(state, attr->span,
+                            "Duplicate attribute '#%pS'\n", attr->name);
+                ok = false;
+                continue;
+            }
+            has_section = true;
+            sec_out = is_proc ? &proc->section : &var->section;
+            if (!checker_attr_string(state, attr, sec_out))
+                ok = false;
+        } else if (!is_proc && attr->def == state->builtin_attrs[ATTR_ALIGN]) {
+            if (has_align) {
+                TYCHK_ERROR(state, attr->span,
+                            "Duplicate attribute '#%pS'\n", attr->name);
+                ok = false;
+                continue;
+            }
+            has_align = true;
+            if (!checker_attr_align(state, attr, &var->align))
                 ok = false;
         } else {
             TYCHK_ERROR(state, attr->span,
@@ -519,6 +596,13 @@ checker_decl_attrs(struct checker *state, struct binding *bind)
         BIND_SET_FLAG(bind, BIND_EXTERN);
     if (has_export)
         BIND_SET_FLAG(bind, BIND_EXPORT);
+
+    if (has_section && BIND_IS_EXTERN(bind)) {
+        TYCHK_ERROR(state, decl->span,
+                    "External %s '%pS' cannot have '#section'\n",
+                    is_proc ? "procedure" : "variable", bind->sym);
+        return false;
+    }
 
     if (has_link_name && !BIND_IS_EXTERN(bind) && !BIND_IS_EXPORT(bind)) {
         TYCHK_ERROR(state, decl->span,
@@ -2157,6 +2241,8 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
             }
 
             bind->type = var->type;
+            if (!checker_check_var_align(state, var))
+                ok = false;
             if (ok && !checker_register_link(state, bind))
                 ok = false;
             break;
@@ -4753,10 +4839,28 @@ checker_decl_import(struct checker *state, struct decl_import *decl)
 static bool
 checker_decl_var(struct checker *state, struct decl_var *decl)
 {
-    bool ok = true;
+    struct attr *attr;
+    bool has_align = false, ok = true;
 
-    if (!checker_reject_attrs(state, decl->decl.attr, "local variables"))
-        ok = false;
+    for (attr = decl->decl.attr; attr != NULL; attr = attr->next) {
+        checker_attr_lookup(state, attr);
+        if (attr->def == state->builtin_attrs[ATTR_ALIGN]) {
+            if (has_align) {
+                TYCHK_ERROR(state, attr->span,
+                            "Duplicate attribute '#%pS'\n", attr->name);
+                ok = false;
+                continue;
+            }
+            has_align = true;
+            if (!checker_attr_align(state, attr, &decl->align))
+                ok = false;
+        } else {
+            TYCHK_ERROR(state, attr->span,
+                        "Attribute '#%pS' is not allowed on local variables\n",
+                        attr->name);
+            ok = false;
+        }
+    }
 
     /*
      * The user could have provided an explicit type
@@ -4820,6 +4924,9 @@ checker_decl_var(struct checker *state, struct decl_var *decl)
         ok = false;
         decl->type = type_get_invalid();
     }
+
+    if (!checker_check_var_align(state, decl))
+        ok = false;
 
     // TODO: Allow underscore redefinition? (var _ = ...)
     if (decl->sym != symbol_underscore) {
