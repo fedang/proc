@@ -33,7 +33,8 @@ scope_push(struct scope *scope, struct symbol *sym,
     scope->tail = bind;
 
     bind->sym = sym;
-    bind->status = decl ? RESOLVE_NONE : RESOLVE_DONE;
+    bind->resolved = decl ? RESOLVE_NONE : RESOLVE_DONE;
+    bind->validated = decl ? VALIDATE_NONE : VALIDATE_DONE;
     bind->scope = scope;
     bind->decl = decl;
     bind->type = type;

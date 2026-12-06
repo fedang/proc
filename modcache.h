@@ -22,6 +22,7 @@ struct modfile {
     char *dir_path;
     bool registered;
     bool resolved;
+    enum validate_status validated;
 };
 
 struct modcache {

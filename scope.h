@@ -43,6 +43,14 @@ enum resolve_status {
     RESOLVE_NONE,
     RESOLVE_PENDING,
     RESOLVE_DONE,
+    RESOLVE_INVALID,
+};
+
+enum validate_status {
+    VALIDATE_NONE,
+    VALIDATE_PENDING,
+    VALIDATE_DONE,
+    VALIDATE_INVALID,
 };
 
 struct binding {
@@ -50,7 +58,8 @@ struct binding {
     struct symbol *link_sym;
     struct symbol *import_sym;
     struct scope *scope;
-    enum resolve_status status;
+    enum resolve_status resolved;
+    enum validate_status validated;
     struct decl *decl;
     struct decl *orig_decl;
     struct type *type;
