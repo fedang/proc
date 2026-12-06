@@ -212,7 +212,8 @@ parser_sync(struct parser *state)
         if (parser_peek_sym(state, &sym)) {
             if (sym == symbol_proc || sym == symbol_struct ||
                 sym == symbol_type || sym == symbol_var ||
-                sym == symbol_module || sym == symbol_sig)
+                sym == symbol_const || sym == symbol_module ||
+                sym == symbol_sig)
                 return;
         }
 
@@ -1520,7 +1521,7 @@ parser_decl_import(struct parser *state, struct decl **decl)
 }
 
 static bool
-parser_decl_var(struct parser *state, struct decl **decl)
+parser_decl_binding(struct parser *state, struct decl **decl, bool is_const)
 {
     struct symbol *name;
     struct type *type;
@@ -1529,7 +1530,9 @@ parser_decl_var(struct parser *state, struct decl **decl)
 
     start = parser_prev(state)->span;
 
-    if (!parser_check_sym(state, &name, "Expected var name"))
+    if (!parser_check_sym(state, &name,
+                          is_const ? "Expected constant name"
+                                   : "Expected var name"))
         return false;
 
     type = NULL;
@@ -1547,7 +1550,9 @@ parser_decl_var(struct parser *state, struct decl **decl)
     if (!parser_check_end(state, "Expected newline or ';' after statement"))
         return false;
 
-    *decl = decl_make_var(name, type, value);
+    *decl = is_const
+          ? decl_make_const(name, type, value)
+          : decl_make_var(name, type, value);
     decl_set_span(*decl, span_merge(start, parser_prev(state)->span));
     return true;
 }
@@ -1586,9 +1591,9 @@ parser_decl(struct parser *state, struct decl **decl)
         } else if (sym == symbol_import) {
             parser_advance(state);
             ok = parser_decl_import(state, decl);
-        } else if (sym == symbol_var) {
+        } else if (sym == symbol_var || sym == symbol_const) {
             parser_advance(state);
-            ok = parser_decl_var(state, decl);
+            ok = parser_decl_binding(state, decl, sym == symbol_const);
         } else {
             goto expr;
         }

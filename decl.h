@@ -26,6 +26,8 @@
 #define DECL_AS_IMPORT(x)  DECL_AS_T(x, decl_import)
 #define DECL_IS_VAR(x)     DECL_IS_T(x, DECL_VAR)
 #define DECL_AS_VAR(x)     DECL_AS_T(x, decl_var)
+#define DECL_IS_CONST(x)   DECL_IS_T(x, DECL_CONST)
+#define DECL_AS_CONST(x)   DECL_AS_T(x, decl_const)
 #define DECL_IS_EXPR(x)    DECL_IS_T(x, DECL_EXPR)
 #define DECL_AS_EXPR(x)    DECL_AS_T(x, decl_expr)
 
@@ -50,6 +52,7 @@ enum decl_tag {
     DECL_SIG,
     DECL_IMPORT,
     DECL_VAR,
+    DECL_CONST,
     DECL_EXPR,
 };
 
@@ -121,6 +124,13 @@ struct decl_var {
     unsigned slot;
 };
 
+struct decl_const {
+    struct decl decl;
+    struct symbol *sym;
+    struct type *type;
+    struct expr *value;
+};
+
 struct decl_expr {
     struct decl decl;
     struct expr *expr;
@@ -159,6 +169,9 @@ struct decl *decl_make_import(struct expr *expr);
 
 struct decl *decl_make_var(struct symbol *sym, struct type *type,
                            struct expr *value);
+
+struct decl *decl_make_const(struct symbol *sym, struct type *type,
+                             struct expr *value);
 
 struct decl *decl_make_expr(struct expr *expr);
 

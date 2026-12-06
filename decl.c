@@ -117,6 +117,18 @@ decl_make_var(struct symbol *sym, struct type *type, struct expr *value)
 }
 
 struct decl *
+decl_make_const(struct symbol *sym, struct type *type, struct expr *value)
+{
+    struct decl_const *decl;
+
+    decl = decl_make(sizeof(struct decl_const), DECL_CONST);
+    decl->sym = sym;
+    decl->type = type;
+    decl->value = value;
+    return &decl->decl;
+}
+
+struct decl *
 decl_make_expr(struct expr *expr)
 {
     struct decl_expr *decl;

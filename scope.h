@@ -15,6 +15,7 @@
 #define BIND_EXPORT (1 << 5)
 #define BIND_EMIT   (1 << 6)
 #define BIND_ATTR   (1 << 7)
+#define BIND_CONST  (1 << 8)
 
 #define BIND_CHECK_FLAG(b, f)   (((b)->flags & (f)) == (f))
 #define BIND_CLEAR_FLAG(b, f)   ((b)->flags &= ~(f))
@@ -28,6 +29,7 @@
 #define BIND_IS_EXPORT(b)   BIND_CHECK_FLAG(b, BIND_EXPORT)
 #define BIND_IS_EMIT(b)     BIND_CHECK_FLAG(b, BIND_EMIT)
 #define BIND_IS_ATTR(b)     BIND_CHECK_FLAG(b, BIND_ATTR)
+#define BIND_IS_CONST(b)    BIND_CHECK_FLAG(b, BIND_CONST)
 
 #define SCOPE_FILE   (1 << 0)
 #define SCOPE_OPAQUE (1 << 1)
@@ -66,6 +68,7 @@ struct binding {
     struct decl *orig_decl;
     struct type *type;
     struct type *seal_type;
+    struct value ctval;
     int flags;
     struct binding *next;
 };
