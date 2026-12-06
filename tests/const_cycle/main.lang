@@ -1,0 +1,18 @@
+const SELF = SELF + 1
+
+const A = B + 1
+const B = A + 1
+
+const SZ = @size_of([u8, SZ])
+
+module M1 {
+    const X = M2.Y + 1
+}
+
+module M2 {
+    const Y = M1.X + 1
+}
+
+proc main(): i32 {
+    return 0
+}

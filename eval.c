@@ -414,6 +414,11 @@ eval_expr(struct eval *state, struct expr *expr, struct value *out)
 {
     EVAL_BURN(state);
 
+    if (expr->ctval.tag != VALUE_INVALID) {
+        *out = expr->ctval;
+        return EVAL_OK;
+    }
+
     switch (expr->tag) {
         case EXPR_LITERAL:
             *out = expr->ctval;

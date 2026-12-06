@@ -1,0 +1,26 @@
+=== COMPILE EXIT: 1 ===
+main.lang:1: error: Cyclic definition involving symbol 'SELF'
+    1 | const SELF = SELF + 1
+      |              ^~~~
+main.lang:1: info: Symbol 'SELF' was originally declared here
+    1 | const SELF = SELF + 1
+      | ^~~~~~~~~~~~~~~~~~~~~
+main.lang:4: error: Cyclic definition involving symbol 'A'
+    4 | const B = A + 1
+      |           ^
+main.lang:3: info: Symbol 'A' was originally declared here
+    3 | const A = B + 1
+      | ^~~~~~~~~~~~~~~
+main.lang:6: error: Cyclic definition involving symbol 'SZ'
+    6 | const SZ = @size_of([u8, SZ])
+      |                          ^~
+main.lang:6: info: Symbol 'SZ' was originally declared here
+    6 | const SZ = @size_of([u8, SZ])
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:13: error: Cyclic definition involving symbol 'X'
+   13 |     const Y = M1.X + 1
+      |               ^~~~
+main.lang:9: info: Symbol 'X' was originally declared here
+    9 |     const X = M2.Y + 1
+      |     ^~~~~~~~~~~~~~~~~~
+info: Failed semantic analysis

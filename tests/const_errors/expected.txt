@@ -1,0 +1,47 @@
+=== COMPILE EXIT: 1 ===
+main.lang:1: error: Cannot infer type of constant
+    1 | const BAD = @zero()
+      |             ^~~~~~~
+main.lang:2: error: Constant 'P' does not have a constant initializer
+    2 | const P = (@slice([1, 2])).ptr
+      |           ^~~~~~~~~~~~~~~~~~~~
+main.lang:3: error: Constant 'NO_INIT' requires an initializer
+    3 | const NO_INIT: i32
+      | ^~~~~~~~~~~~~~~~~~
+main.lang:4: error: Cannot initialize constant of type 'bool' with type '<integer>'
+    4 | const MISMATCH: bool = 1
+      |                        ^
+main.lang:9: error: Constant 'NON_CONST' does not have a constant initializer
+    9 | const NON_CONST = g_rt + 1
+      |                   ^~~~~~~~
+main.lang:16: error: Constant 'UNSIZED' has unsized type 'proc() -> i32'
+   16 |     const UNSIZED = main
+      |     ^~~~~~~~~~~~~~~~~~~~
+main.lang:18: error: Constant value '300' out of range for 'u8'
+   18 |     var bad_u8: u8 = BIG
+      |                      ^~~
+main.lang:19: error: Constant value '-1' out of range for 'u8'
+   19 |     var bad_neg: u8 = NEG
+      |                       ^~~
+main.lang:21: error: Constant 'LOC_BAD' does not have a constant initializer
+   21 |     const LOC_BAD = loc_rt
+      |                     ^~~~~~
+main.lang:25: error: Assignments require an lvalue as left operand
+   25 |     BIG = 1
+      |     ^~~~~~~
+main.lang:26: error: Assignments require an lvalue as left operand
+   26 |     Mod.C = 2
+      |     ^~~~~~~~~
+main.lang:27: error: Assignments require an lvalue as left operand
+   27 |     LOC_OK = 3
+      |     ^~~~~~~~~~
+main.lang:28: error: Address-of operator requires a memory location
+   28 |     _ = &BIG
+      |         ^~~~
+main.lang:29: error: Address-of operator requires a memory location
+   29 |     _ = &Mod.C
+      |         ^~~~~~
+main.lang:30: error: Address-of operator requires a memory location
+   30 |     _ = &LOC_OK
+      |         ^~~~~~~
+info: Failed semantic analysis

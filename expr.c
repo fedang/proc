@@ -1,7 +1,9 @@
 #include <stdlib.h>
+#include <limits.h>
 
 #include "expr.h"
 #include "decl.h"
+#include "scope.h"
 #include "arena.h"
 
 static void *
@@ -187,13 +189,17 @@ expr_make_break(void)
 bool
 expr_is_lvalue(const struct expr *expr)
 {
+    const struct expr_ident *ident;
     const struct expr_index *index;
     const struct expr_access *access;
     const struct expr_macro *macro;
 
     switch (expr->tag) {
         case EXPR_IDENT:
-            return true;
+            ident = EXPR_AS_IDENT(expr);
+            return ident->bind
+                 ? !BIND_IS_CONST(ident->bind)
+                 : ident->slot != UINT_MAX;
 
         case EXPR_INDEX:
             index = (const struct expr_index *)expr;
@@ -207,6 +213,8 @@ expr_is_lvalue(const struct expr *expr)
 
         case EXPR_ACCESS:
             access = (const struct expr_access *)expr;
+            if (access->bind && BIND_IS_CONST(access->bind))
+                return false;
             if (access->op->type && TYPE_IS_PTR(access->op->type))
                 return true;
             return expr_is_lvalue(access->op);
@@ -228,12 +236,18 @@ expr_is_lvalue(const struct expr *expr)
 bool
 expr_is_mem(const struct expr *expr)
 {
+    const struct expr_ident *ident;
     const struct expr_index *index;
     const struct expr_access *access;
     const struct expr_macro *macro;
 
     switch (expr->tag) {
         case EXPR_IDENT:
+            ident = EXPR_AS_IDENT(expr);
+            return ident->bind
+                 ? !BIND_IS_CONST(ident->bind)
+                 : ident->slot != UINT_MAX;
+
         case EXPR_ARRAY:
         case EXPR_STRUCT:
             return true;
@@ -253,6 +267,8 @@ expr_is_mem(const struct expr *expr)
 
         case EXPR_ACCESS:
             access = (const struct expr_access *)expr;
+            if (access->bind && BIND_IS_CONST(access->bind))
+                return false;
             if (access->op->type && TYPE_IS_PTR(access->op->type))
                 return true;
             return expr_is_mem(access->op);

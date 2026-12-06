@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <limits.h>
 #include <inttypes.h>
 
 #include "checker.h"
@@ -39,6 +40,7 @@ checker_local_push(struct checker *state, struct symbol *sym,
     slot = state->next_slot++;
     state->locals[state->locals_count].sym = sym;
     state->locals[state->locals_count].type = type;
+    state->locals[state->locals_count].ctval = value_make_invalid();
     state->locals[state->locals_count].slot = slot;
     state->locals_count++;
     return slot;
@@ -1311,6 +1313,7 @@ checker_resolve_import(struct checker *state, struct binding *bind)
     }
 
     bind->link_sym = orig_bind->link_sym;
+    bind->ctval = orig_bind->ctval;
     bind->orig_decl = orig_bind->orig_decl
                     ? orig_bind->orig_decl
                     : orig_bind->decl;
@@ -1487,6 +1490,107 @@ checker_resolve_module(struct checker *state, struct decl_module *mod)
 }
 
 static bool
+checker_eval_const_decl(struct checker *state, struct decl_const *konst,
+                        struct value *out_val)
+{
+    bool ok = true;
+
+    *out_val = value_make_invalid();
+
+    if (konst->type) {
+        if (!checker_resolve_type(state, &konst->type)) {
+            ok = false;
+        } else if (!type_is_sized(konst->type)) {
+            TYCHK_ERROR(state, konst->decl.span,
+                        "Constant '%pS' has unsized type '%pT'\n",
+                        konst->sym, konst->type);
+            konst->type = type_get_invalid();
+            ok = false;
+        }
+    }
+
+    if (!konst->value) {
+        TYCHK_ERROR(state, konst->decl.span,
+                    "Constant '%pS' requires an initializer\n",
+                    konst->sym);
+        konst->type = type_get_invalid();
+        return false;
+    }
+
+    if (konst->type) {
+        if (!checker_expr_typed(state, konst->value, konst->type, NULL)) {
+            if (!type_is_invalid(konst->type) &&
+                !type_is_invalid(konst->value->type)) {
+                TYCHK_ERROR(state, konst->value->span,
+                            "Cannot initialize constant of type '%pT' with type '%pT'\n",
+                            konst->type, konst->value->type);
+            }
+            konst->type = type_get_invalid();
+            return false;
+        }
+        if (!ok || type_is_invalid(konst->type) ||
+            type_is_invalid(konst->value->type)) {
+            konst->type = type_get_invalid();
+            return false;
+        }
+    } else {
+        if (!checker_expr(state, konst->value, NULL)) {
+            konst->value->type = type_get_invalid();
+            konst->type = type_get_invalid();
+            return false;
+        }
+        if (type_is_invalid(konst->value->type)) {
+            konst->type = type_get_invalid();
+            return false;
+        }
+        if (!TYPE_IS_ANY_INT(konst->value->type) &&
+            !checker_expr_infer(state, konst->value, NULL, "constant")) {
+            konst->type = type_get_invalid();
+            return false;
+        }
+        if (!TYPE_IS_ANY_INT(konst->value->type) &&
+            !type_is_sized(konst->value->type)) {
+            TYCHK_ERROR(state, konst->decl.span,
+                        "Constant '%pS' has unsized type '%pT'\n",
+                        konst->sym, konst->value->type);
+            konst->type = type_get_invalid();
+            return false;
+        }
+        konst->type = konst->value->type;
+    }
+
+    switch (eval_try_ctval(&state->eval, konst->value)) {
+        case EVAL_OK:
+            if (konst->value->ctval.tag == VALUE_INTEGER ||
+                konst->value->ctval.tag == VALUE_BOOL ||
+                konst->value->ctval.tag == VALUE_VOID ||
+                konst->value->ctval.tag == VALUE_STRING) {
+                *out_val = konst->value->ctval;
+                return true;
+            }
+            TYCHK_ERROR(state, konst->value->span,
+                        "Constant '%pS' has unsupported constant type '%pT'\n",
+                        konst->sym, konst->type);
+            break;
+
+        case EVAL_NOT_CONST:
+            TYCHK_ERROR(state, konst->value->span,
+                        "Constant '%pS' does not have a constant initializer\n",
+                        konst->sym);
+            break;
+
+        case EVAL_ERROR:
+            break;
+
+        default:
+            unreachable();
+    }
+
+    konst->type = type_get_invalid();
+    return false;
+}
+
+static bool
 checker_resolve_binding_span(struct checker *state, struct binding *bind,
                              const struct span *span)
 {
@@ -1494,6 +1598,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
     struct decl_type *d_type;
     struct decl_module *mod;
     struct decl_var *var;
+    struct decl_const *konst;
     struct type *type, **slot;
     struct scratch_frame scratch;
     struct proc_arg *ptr, *prev;
@@ -1745,6 +1850,19 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                 ok = false;
             break;
 
+        case DECL_CONST:
+            if (!checker_reject_attrs(state, bind->decl->attr,
+                                      (bind->scope->decl &&
+                                       DECL_IS_SIG(bind->scope->decl))
+                                      ? "signature declarations"
+                                      : "constants"))
+                ok = false;
+
+            konst = DECL_AS_CONST(bind->decl);
+            ok = checker_eval_const_decl(state, konst, &bind->ctval) && ok;
+            bind->type = konst->type;
+            break;
+
         default:
             unreachable();
     }
@@ -1764,6 +1882,31 @@ checker_resolve_binding(struct checker *state, struct binding *bind)
 /*
  * Expressions
  */
+static bool
+checker_coerce_const_int(struct checker *state, struct expr *expr,
+                         struct type *target)
+{
+    struct type *type;
+
+    if (!TYPE_IS_ANY_INT(expr->type))
+        return true;
+
+    type = target ? target : type_get_int(NULL, 0);
+    assert(expr->ctval.tag == VALUE_INTEGER);
+
+    if (!value_fits_type(expr->ctval, type)) {
+        TYCHK_ERROR(state, expr->span,
+                    "Constant value '%s%" PRIu64 "' out of range for '%pT'\n",
+                    value_is_negative(expr->ctval) ? "-" : "",
+                    value_magnitude(expr->ctval), type);
+        expr->type = type_get_invalid();
+        return false;
+    }
+
+    expr->type = type;
+    return true;
+}
+
 static bool
 checker_expr_coerce(struct checker *state, struct expr *expr,
                     struct type *target)
@@ -1827,6 +1970,11 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
                 return false;
             }
             expr->type = type;
+            break;
+
+        case EXPR_IDENT:
+            if (!checker_coerce_const_int(state, expr, target))
+                return false;
             break;
 
         case EXPR_UNOP:
@@ -1947,6 +2095,11 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
 
         case EXPR_ACCESS:
             access = EXPR_AS_ACCESS(expr);
+            if (access->bind && BIND_IS_CONST(access->bind)) {
+                if (!checker_coerce_const_int(state, expr, target))
+                    return false;
+                break;
+            }
 
             type = NULL;
             if (target && TYPE_IS_PTR(target) &&
@@ -2233,6 +2386,7 @@ checker_expr_ident(struct checker *state, struct expr_ident *expr)
     for (i = state->locals_count; i > state->locals_base; i--) {
         if (state->locals[i - 1].sym == expr->sym) {
             expr->expr.type = state->locals[i - 1].type;
+            expr->expr.ctval = state->locals[i - 1].ctval;
             expr->slot = state->locals[i - 1].slot;
             return true;
         }
@@ -2264,6 +2418,8 @@ checker_expr_ident(struct checker *state, struct expr_ident *expr)
         return false;
     }
 
+    if (BIND_IS_CONST(bind))
+        expr->expr.ctval = bind->ctval;
     expr->expr.type = type;
     expr->bind = bind;
     return true;
@@ -2906,6 +3062,8 @@ checker_expr_access(struct checker *state, struct expr_access *expr)
             return false;
         }
 
+        if (BIND_IS_CONST(bind))
+            expr->expr.ctval = bind->ctval;
         expr->expr.type = type;
         expr->bind = bind;
         return true;
@@ -3722,6 +3880,8 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
 
 static bool checker_decl_var(struct checker *state, struct decl_var *decl);
 
+static bool checker_decl_const(struct checker *state, struct decl_const *decl);
+
 static bool
 checker_block_item(struct checker *state, struct decl *decl)
 {
@@ -3730,6 +3890,9 @@ checker_block_item(struct checker *state, struct decl *decl)
     switch (decl->tag) {
         case DECL_VAR:
             return checker_decl_var(state, DECL_AS_VAR(decl));
+
+        case DECL_CONST:
+            return checker_decl_const(state, DECL_AS_CONST(decl));
 
         case DECL_EXPR:
             expr = DECL_AS_EXPR(decl)->expr;
@@ -4234,6 +4397,24 @@ checker_decl_var(struct checker *state, struct decl_var *decl)
 }
 
 static bool
+checker_decl_const(struct checker *state, struct decl_const *decl)
+{
+    struct value ctval;
+    bool ok;
+
+    if (!checker_reject_attrs(state, decl->decl.attr, "local constants"))
+        return false;
+
+    ok = checker_eval_const_decl(state, decl, &ctval);
+    if (decl->sym != symbol_underscore) {
+        checker_local_push(state, decl->sym, decl->type);
+        state->locals[state->locals_count - 1].ctval = ctval;
+        state->locals[state->locals_count - 1].slot = UINT_MAX;
+    }
+    return ok;
+}
+
+static bool
 checker_register_module(struct checker *state, struct decl_module *decl)
 {
     struct expr_block *block;
@@ -4395,6 +4576,7 @@ checker_register_decl(struct checker *state, struct decl *decl)
     struct decl_module *mod;
     struct decl_sig *sig;
     struct decl_var *var;
+    struct decl_const *konst;
     struct scope *saved, *scope;
     struct binding *bind;
     struct symbol *prefix;
@@ -4574,6 +4756,17 @@ checker_register_decl(struct checker *state, struct decl *decl)
                                   BIND_LINKED | BIND_EMIT);
             }
 
+            decl->bind = bind;
+            return ok;
+
+        case DECL_CONST:
+            konst = DECL_AS_CONST(decl);
+            if (!checker_register_binding(state, decl, konst->sym)) {
+                ok = false;
+            }
+
+            bind = scope_push(state->curr_scope, konst->sym, NULL, decl,
+                              BIND_CONST);
             decl->bind = bind;
             return ok;
 

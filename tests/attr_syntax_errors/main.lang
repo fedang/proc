@@ -28,6 +28,7 @@ import #imp_ext M.Sub { a = #imp_val x }
 import (#imp_path M).Sub { b = x }
 
 #var_attr var g: i32 = 1
+#const_attr const C: i32 = 1
 
 proc p() {}
 var v: i32 = 0
@@ -36,6 +37,7 @@ type T = i32
 #proc_attr(42)
 proc main(): int {
     #local_attr var loc: i32 = 1
+    #local_const_attr const loc_const: i32 = 1
     var ptr: *i32 = &loc
     var e1: i32 = #expr_a 1
     var e2: i32 = #expr_b (2)

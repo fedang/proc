@@ -47,28 +47,34 @@ main.lang:24: error: Attribute '#arrow_lhs' is not allowed on types
 main.lang:30: error: Attribute '#var_attr' is not allowed on variables
    30 | #var_attr var g: i32 = 1
       | ^~~~~~~~~
-main.lang:36: error: Attribute '#proc_attr' is not allowed on procedures
-   36 | #proc_attr(42)
+main.lang:31: error: Attribute '#const_attr' is not allowed on constants
+   31 | #const_attr const C: i32 = 1
+      | ^~~~~~~~~~~
+main.lang:37: error: Attribute '#proc_attr' is not allowed on procedures
+   37 | #proc_attr(42)
       | ^~~~~~~~~~~~~~
-main.lang:38: error: Attribute '#local_attr' is not allowed on local variables
-   38 |     #local_attr var loc: i32 = 1
+main.lang:39: error: Attribute '#local_attr' is not allowed on local variables
+   39 |     #local_attr var loc: i32 = 1
       |     ^~~~~~~~~~~
-main.lang:40: error: Attribute '#expr_a' is not allowed on expressions
-   40 |     var e1: i32 = #expr_a 1
+main.lang:40: error: Attribute '#local_const_attr' is not allowed on local constants
+   40 |     #local_const_attr const loc_const: i32 = 1
+      |     ^~~~~~~~~~~~~~~~~
+main.lang:42: error: Attribute '#expr_a' is not allowed on expressions
+   42 |     var e1: i32 = #expr_a 1
       |                   ^~~~~~~
-main.lang:41: error: Attribute '#expr_b' is not allowed on expressions
-   41 |     var e2: i32 = #expr_b (2)
+main.lang:43: error: Attribute '#expr_b' is not allowed on expressions
+   43 |     var e2: i32 = #expr_b (2)
       |                   ^~~~~~~
-main.lang:42: error: Attribute '#block_attr' is not allowed on expressions
-   42 |     #block_attr {
+main.lang:44: error: Attribute '#block_attr' is not allowed on expressions
+   44 |     #block_attr {
       |     ^~~~~~~~~~~
-main.lang:45: error: Attribute '#stmt_attr' is not allowed on expressions
-   45 |     #stmt_attr *ptr = 2
+main.lang:47: error: Attribute '#stmt_attr' is not allowed on expressions
+   47 |     #stmt_attr *ptr = 2
       |     ^~~~~~~~~~
-main.lang:46: error: Attribute '#disc_attr' is not allowed on expressions
-   46 |     #disc_attr _ = 1
+main.lang:48: error: Attribute '#disc_attr' is not allowed on expressions
+   48 |     #disc_attr _ = 1
       |     ^~~~~~~~~~
-main.lang:47: error: Attribute '#off_attr' is not allowed on @offset_of field
-   47 |     var off: int = @offset_of(Box, #off_attr x)
+main.lang:49: error: Attribute '#off_attr' is not allowed on @offset_of field
+   49 |     var off: int = @offset_of(Box, #off_attr x)
       |                                    ^~~~~~~~~
 info: Failed semantic analysis

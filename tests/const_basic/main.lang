@@ -1,0 +1,57 @@
+const BASE = 10
+const NEG = -1
+const COUNT = A - 38
+const A = B + 2
+const B = 40
+const FLAG: bool = true
+const TEXT = "ok!"
+const UNIT: void = {}
+const NULL_PTR: *i32 = @zero()
+const MMIO = @cast(*u16, 0xb8000)
+
+var g_arr: [i32, COUNT] = @fill(BASE, COUNT)
+var g_ptr: *i32 = NULL_PTR
+var g_str: *u8 = TEXT
+
+proc main(): i32 {
+    var u: u8 = BASE
+    var i: i64 = BASE
+    var c_neg: i32 = @cast(i32, NEG)
+    var u_neg: u32 = @cast(u32, NEG)
+    var p: *i32 = NULL_PTR
+    var m: *u16 = MMIO
+    var s: *u8 = TEXT
+    var v: void = UNIT
+    const LOCAL = 3
+    var l_arr: [i32, LOCAL] = @fill(LOCAL + BASE, LOCAL)
+
+    _ = v
+    if !FLAG || u != 10 || i != 10 || A != 42 {
+        return 1
+    }
+    if @count_of(@type_of(g_arr)) != 4 || g_arr[0] != 10 || g_arr[3] != 10 {
+        return 2
+    }
+    if c_neg != -1 || u_neg != 4294967295 {
+        return 3
+    }
+    if p != @zero() || g_ptr != @zero() || @cast(uint, m) != 0xb8000 {
+        return 4
+    }
+    if s[0] != 111 || g_str[2] != 33 {
+        return 5
+    }
+    if @count_of(@type_of(l_arr)) != 3 || l_arr[2] != 13 {
+        return 6
+    }
+    {
+        const LOCAL = 77
+        if LOCAL != 77 {
+            return 7
+        }
+    }
+    if LOCAL != 3 {
+        return 8
+    }
+    return 0
+}

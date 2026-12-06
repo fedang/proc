@@ -1,0 +1,22 @@
+import cfg
+import cfg { LIMIT; DELTA = STEP }
+
+module Inner {
+    const NEG = -5
+    const MSG = "hi"
+}
+
+var buf: [i32, LIMIT] = @fill(DELTA, cfg.LIMIT)
+
+proc main(): i32 {
+    var n: i32 = @cast(i32, Inner.NEG)
+    var p: *i32 = cfg.NIL
+
+    if !cfg.ENABLED || @count_of(@type_of(buf)) != 4 || buf[1] != 11 {
+        return 1
+    }
+    if n != -5 || p != @zero() || Inner.MSG[0] != 104 {
+        return 2
+    }
+    return 0
+}

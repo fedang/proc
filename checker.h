@@ -26,6 +26,7 @@ enum builtin_attr {
 struct local_var {
     struct symbol *sym;
     struct type *type;
+    struct value ctval;
     size_t slot;
 };
 

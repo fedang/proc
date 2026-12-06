@@ -638,7 +638,20 @@ static struct irval
 irgen_expr_literal(struct irgen *state, struct expr *expr)
 {
     switch (expr->ctval.tag) {
+        case VALUE_VOID:
+            return IRVAL_POISON();
+
         case VALUE_INTEGER:
+            if (TYPE_IS_PTR(expr->type)) {
+                if (value_is_zero(expr->ctval))
+                    return IRVAL_ZERO();
+                return irgen_emit_conv(state, "inttoptr",
+                                       IRVAL_INT(value_to_i64(expr->ctval)),
+                                       type_get_uint(NULL, type_ptr_bits()),
+                                       expr->type);
+            }
+            /* fall through */
+
         case VALUE_BOOL:
             return IRVAL_INT(value_to_i64(expr->ctval));
 
@@ -928,6 +941,9 @@ irgen_expr_access(struct irgen *state, struct expr_access *expr)
 {
     struct irval val;
 
+    if (expr->bind && BIND_IS_CONST(expr->bind))
+        return irgen_expr_literal(state, &expr->expr);
+
     val = irgen_expr(state, expr->op);
     if (state->terminated)
         return IRVAL_POISON();
@@ -1192,6 +1208,9 @@ irgen_block_item(struct irgen *state, struct decl *decl)
             }
             break;
 
+        case DECL_CONST:
+            break;
+
         case DECL_EXPR:
             irgen_expr(state, DECL_AS_EXPR(decl)->expr);
             break;
@@ -1366,6 +1385,7 @@ irgen_expr(struct irgen *state, struct expr *expr)
     } else {
         switch (expr->tag) {
             case EXPR_LITERAL:
+            case EXPR_IDENT:
                 val = irgen_expr_literal(state, expr);
                 break;
 
@@ -1450,6 +1470,9 @@ irgen_hoist_decl(struct irgen *state, struct decl *decl)
                 irgen_alloc_slot(state, var->slot, slot);
             }
             irgen_hoist_expr(state, var->value);
+            break;
+
+        case DECL_CONST:
             break;
 
         case DECL_EXPR:
