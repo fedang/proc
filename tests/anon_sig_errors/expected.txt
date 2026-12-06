@@ -1,0 +1,55 @@
+=== COMPILE EXIT: 1 ===
+main.lang:1: error: Module 'M1' is missing 'missing_fn' required by anonymous signature
+    1 | module M1 : sig {
+      | ^~~~~~~~~~~~~~~~~~
+    2 |     proc missing_fn()
+    3 | } {
+    4 | }
+      |
+main.lang:2: info: Symbol 'missing_fn' is required by signature here
+    2 |     proc missing_fn()
+      |     ^~~~~~~~~~~~~~~~~
+main.lang:9: error: Symbol 'kind' in module 'M2' is a type, but anonymous signature expects a value
+    9 |     type kind = i32
+      |     ^~~~~~~~~~~~~~~
+main.lang:7: info: Symbol 'kind' was declared in signature here
+    7 |     proc kind()
+      |     ^~~~~~~~~~~
+main.lang:15: error: Type mismatch for 'bad_ty' in module 'M3': got 'i64', but anonymous signature expects 'i32'
+   15 |     var bad_ty: i64 = 0
+      |     ^~~~~~~~~~~~~~~~~~~
+main.lang:13: info: Expected type declared in signature here
+   13 |     var bad_ty: i32
+      |     ^~~~~~~~~~~~~~~
+main.lang:31: error: Procedure 'body_in_sig' in signature cannot have a body
+   31 |     proc body_in_sig() {
+      |     ^~~~~~~~~~~~~~~~~~~~~
+   32 |     }
+      |
+main.lang:33: error: Struct declarations are not allowed inside signature, use 'type' instead
+   33 |     struct NotAllowed {
+      |     ^~~~~~~~~~~~~~~~~~~~
+   34 |     }
+      |
+main.lang:39: error: Symbol 'hidden' is not exposed by anonymous signature of module 'M4'
+   39 |     _ = M4.hidden()
+      |         ^~~~~~~~~
+main.lang:18: info: Module 'M4' is sealed by signature declared here
+   18 | module M4 : sig {
+      |             ^~~~~~
+   19 |     proc pub(): i32
+   20 | } {
+      |
+main.lang:25: info: Symbol 'hidden' was declared in module 'M4' here
+   25 |     proc hidden(): i32 {
+      |     ^~~~~~~~~~~~~~~~~~~~~
+   26 |         return 2
+   27 |     }
+      |
+main.lang:40: error: Anonymous signature cannot be used as a value
+   40 |     sig { proc p() }
+      |     ^~~~~~~~~~~~~~~~
+main.lang:41: error: Anonymous signature cannot be used as a value
+   41 |     var x = sig { proc q() }
+      |             ^~~~~~~~~~~~~~~~
+info: Failed semantic analysis

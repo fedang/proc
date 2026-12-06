@@ -1,0 +1,43 @@
+module M1 : sig {
+    proc missing_fn()
+} {
+}
+
+module M2 : sig {
+    proc kind()
+} {
+    type kind = i32
+}
+
+module M3 : sig {
+    var bad_ty: i32
+} {
+    var bad_ty: i64 = 0
+}
+
+module M4 : sig {
+    proc pub(): i32
+} {
+    proc pub(): i32 {
+        return 1
+    }
+
+    proc hidden(): i32 {
+        return 2
+    }
+}
+
+module M5 : sig {
+    proc body_in_sig() {
+    }
+    struct NotAllowed {
+    }
+} {
+}
+
+proc main(): i32 {
+    _ = M4.hidden()
+    sig { proc p() }
+    var x = sig { proc q() }
+    return 0
+}

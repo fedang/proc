@@ -15,9 +15,15 @@ sig_binding_visible(const struct scope *scope, struct binding *bind,
     sig = DECL_AS_MODULE(bind->scope->decl)->sig;
     assert(TYPE_IS_SIG(sig));
 
-    report_error(&span,
-                "Symbol '%pS' is not exposed by signature '%pS' of module '%pS'\n",
-                bind->sym, sig->sig.scope->name, bind->scope->name);
+    if (sig->sig.scope->name) {
+        report_error(&span,
+                     "Symbol '%pS' is not exposed by signature '%pS' of module '%pS'\n",
+                     bind->sym, sig->sig.scope->name, bind->scope->name);
+    } else {
+        report_error(&span,
+                     "Symbol '%pS' is not exposed by anonymous signature of module '%pS'\n",
+                     bind->sym, bind->scope->name);
+    }
 
     report_info(&sig->sig.scope->decl->span,
                "Module '%pS' is sealed by signature declared here\n",

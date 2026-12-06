@@ -276,6 +276,8 @@ static bool checker_resolve_binding_span(struct checker *state,
 
 static struct type *checker_resolve_raw(struct checker *state, struct expr *expr);
 
+static bool checker_register_sig(struct checker *state, struct decl_sig *decl);
+
 static bool checker_expr(struct checker *state, struct expr *expr,
                          struct type *target);
 
@@ -1234,13 +1236,16 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
     struct expr_access *access;
     struct expr_array *array;
     struct expr_struct *strukt;
+    struct expr_sig *e_sig;
     struct scratch_frame scratch;
     struct struct_field *slot;
     struct expr_macro *macro;
+    struct scope *sig_scope, *saved;
+    struct decl *sig_decl;
     int64_t count;
     size_t i, j;
     unsigned quals;
-    bool allow_quals, packed;
+    bool allow_quals, packed, ok;
 
     allow_quals = (EXPR_IS_UNOP(expr) &&
                    EXPR_AS_UNOP(expr)->unop == UNOP_DEREF)
@@ -1491,6 +1496,29 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
                 return NULL;
             }
             return type;
+
+        case EXPR_SIG:
+            e_sig = EXPR_AS_SIG(expr);
+            sig_decl = decl_make_sig(NULL, e_sig->block);
+            decl_set_span(sig_decl, expr->span);
+
+            sig_scope = scope_make(NULL, state->curr_scope->prefix,
+                                   state->curr_scope, NULL);
+            sig_scope->decl = sig_decl;
+            type = type_get_sig(NULL, sig_scope);
+            DECL_AS_SIG(sig_decl)->type = type;
+
+            saved = state->curr_scope;
+            state->curr_scope = sig_scope;
+            ok = checker_register_sig(state, DECL_AS_SIG(sig_decl));
+            state->curr_scope = saved;
+
+            for (bind = sig_scope->head; bind != NULL; bind = bind->next) {
+                if (!checker_resolve_binding(state, bind))
+                    ok = false;
+            }
+
+            return ok ? type : type_get_invalid();
 
         case EXPR_MACRO:
             macro = EXPR_AS_MACRO(expr);
@@ -1807,9 +1835,15 @@ checker_seal_module(struct checker *state, struct decl_module *mod)
         bind = scope_lookup_local(scope, sig_bind->sym);
 
         if (!bind) {
-            TYCHK_ERROR(state, mod->decl.span,
-                        "Module '%pS' is missing '%pS' required by signature '%pS'\n",
-                        mod->sym, sig_bind->sym, sig_scope->name);
+            if (sig_scope->name) {
+                TYCHK_ERROR(state, mod->decl.span,
+                            "Module '%pS' is missing '%pS' required by signature '%pS'\n",
+                            mod->sym, sig_bind->sym, sig_scope->name);
+            } else {
+                TYCHK_ERROR(state, mod->decl.span,
+                            "Module '%pS' is missing '%pS' required by anonymous signature\n",
+                            mod->sym, sig_bind->sym);
+            }
 
             if (sig_bind->decl) {
                 TYCHK_INFO(state, sig_bind->decl->span,
@@ -4934,6 +4968,12 @@ checker_expr(struct checker *state, struct expr *expr,
 
         case EXPR_STRUCT:
             return checker_expr_struct(state, EXPR_AS_STRUCT(expr), target);
+
+        case EXPR_SIG:
+            TYCHK_ERROR(state, expr->span,
+                        "Anonymous signature cannot be used as a value\n");
+            expr->type = type_get_invalid();
+            return false;
 
         case EXPR_MACRO:
             return checker_expr_macro(state, EXPR_AS_MACRO(expr), target);
