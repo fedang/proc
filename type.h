@@ -27,6 +27,10 @@
 #define TYPE_IS_MODULE(x)  TYPE_IS_T(x, TYPE_MODULE)
 #define TYPE_IS_SIG(x)     TYPE_IS_T(x, TYPE_SIG)
 
+#define TYPE_QUAL_NONE     0U
+#define TYPE_QUAL_CONST    (1U << 0)
+#define TYPE_QUAL_VOLATILE (1U << 1)
+
 #define TYPE_LIST(X) \
     /* Primitives */ \
     X(i8, type_get_int(NULL, 8)) \
@@ -81,6 +85,7 @@ struct decl;
 struct type {
     struct attr *attr;
     enum type_tag tag;
+    unsigned quals;
     uint32_t hash;
     union {
         struct expr *raw;
@@ -243,9 +248,15 @@ struct type *type_get_uint(struct attr *attr, size_t bit_width);
 
 struct type *type_get_ptr(struct attr *attr, struct type *pointer);
 
+struct type *type_get_ptr_qual(struct attr *attr, unsigned quals,
+                               struct type *pointer);
+
 struct type *type_get_array(struct attr *attr, struct type *item, size_t count);
 
 struct type *type_get_slice(struct attr *attr, struct type *item);
+
+struct type *type_get_slice_qual(struct attr *attr, unsigned quals,
+                                 struct type *item);
 
 struct type *type_get_struct(struct attr *attr, struct decl *decl,
                              struct symbol *name, struct struct_field *fields,

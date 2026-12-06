@@ -308,6 +308,58 @@ checker_reject_attrs(struct checker *state, struct attr *list,
 }
 
 static bool
+checker_type_quals(struct checker *state, struct attr *list,
+                   bool allow_quals, unsigned *out)
+{
+    struct attr *attr;
+    unsigned quals = TYPE_QUAL_NONE, bit;
+    bool ok = true;
+
+    for (attr = list; attr != NULL; attr = attr->next) {
+        checker_attr_lookup(state, attr);
+        if (attr->def == state->builtin_attrs[ATTR_CONST]) {
+            bit = TYPE_QUAL_CONST;
+        } else if (attr->def == state->builtin_attrs[ATTR_VOLATILE]) {
+            bit = TYPE_QUAL_VOLATILE;
+        } else {
+            TYCHK_ERROR(state, attr->span,
+                        "Attribute '#%pS' is not allowed on types\n",
+                        attr->name);
+            ok = false;
+            continue;
+        }
+
+        if (!allow_quals) {
+            TYCHK_ERROR(state, attr->span,
+                        "Qualifier '#%pS' is only allowed on pointer and slice types\n",
+                        attr->name);
+            ok = false;
+            continue;
+        }
+
+        if (quals & bit) {
+            TYCHK_ERROR(state, attr->span,
+                        "Duplicate attribute '#%pS'\n", attr->name);
+            ok = false;
+            continue;
+        }
+
+        if (attr->payload) {
+            TYCHK_ERROR(state, attr->span,
+                        "Attribute '#%pS' does not take arguments\n",
+                        attr->name);
+            ok = false;
+            continue;
+        }
+
+        quals |= bit;
+    }
+
+    *out = quals;
+    return ok;
+}
+
+static bool
 checker_eval_const(struct checker *state, struct expr *expr, int64_t *out)
 {
     if (!type_is_integer(expr->type)) {
@@ -817,8 +869,14 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
     struct expr_macro *macro;
     int64_t count;
     size_t i, j;
+    unsigned quals;
+    bool allow_quals;
 
-    if (!checker_reject_attrs(state, expr->attr, "types"))
+    allow_quals = (EXPR_IS_UNOP(expr) &&
+                   EXPR_AS_UNOP(expr)->unop == UNOP_DEREF)
+               || (EXPR_IS_ARRAY(expr) &&
+                   EXPR_AS_ARRAY(expr)->args_count == 1);
+    if (!checker_type_quals(state, expr->attr, allow_quals, &quals))
         return NULL;
 
     switch (expr->tag) {
@@ -868,7 +926,7 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
                 return NULL;
             }
 
-            return type_get_ptr(NULL, type);
+            return type_get_ptr_qual(NULL, quals, type);
 
         case EXPR_BINOP:
             binop = EXPR_AS_BINOP(expr);
@@ -955,7 +1013,7 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
                                 type);
                     return NULL;
                 }
-                return type_get_slice(NULL, type);
+                return type_get_slice_qual(NULL, quals, type);
             }
 
             /*
@@ -1943,6 +2001,15 @@ checker_resolve_binding(struct checker *state, struct binding *bind)
 /*
  * Expressions
  */
+static struct type *
+checker_rewrap_ptrs(const struct type *orig, struct type *leaf)
+{
+    if (!TYPE_IS_PTR(orig))
+        return leaf;
+    return type_get_ptr_qual(orig->attr, orig->quals,
+                             checker_rewrap_ptrs(orig->pointer, leaf));
+}
+
 static bool
 checker_coerce_const_int(struct checker *state, struct expr *expr,
                          struct type *target)
@@ -2064,7 +2131,8 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
                     break;
                 type = target->pointer;
             } else if (target && unop->unop == UNOP_DEREF) {
-                type = type_get_ptr(NULL, target);
+                type = type_get_ptr_qual(unop->op->type->attr,
+                                         unop->op->type->quals, target);
             }
 
             COERCE_PROPAGATE(unop->op, type);
@@ -2072,7 +2140,9 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
             if (TYPE_IS_ANY_INT(expr->type)) {
                 expr->type = target ? target : type_get_int(NULL, 0);
             } else if (unop->unop == UNOP_ADDROF) {
-                expr->type = type_get_ptr(NULL, unop->op->type);
+                expr->type = type_get_ptr_qual(expr->type->attr,
+                                               expr->type->quals,
+                                               unop->op->type);
             } else if (unop->unop == UNOP_DEREF) {
                 expr->type = unop->op->type->pointer;
             }
@@ -2131,11 +2201,14 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
 
                 inner = index->op->type;
                 if (TYPE_IS_ARRAY(inner)) {
-                    type = type_get_array(NULL, coerce, inner->array.count);
+                    type = type_get_array(inner->attr, coerce,
+                                          inner->array.count);
                 } else if (TYPE_IS_SLICE(inner)) {
-                    type = type_get_slice(NULL, coerce);
+                    type = type_get_slice_qual(inner->attr, inner->quals,
+                                               coerce);
                 } else if (TYPE_IS_PTR(inner)) {
-                    type = type_get_ptr(NULL, coerce);
+                    type = type_get_ptr_qual(inner->attr, inner->quals,
+                                             coerce);
                 }
             }
 
@@ -2150,7 +2223,8 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
             }
 
             expr->type = TYPE_IS_RANGE(index->index->type)
-                       ? type_get_slice(NULL, inner)
+                       ? type_get_slice_qual(expr->type->attr,
+                                             expr->type->quals, inner)
                        : inner;
             break;
 
@@ -2170,12 +2244,10 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
                     inner = inner->pointer;
 
                 if (TYPE_IS_SLICE(inner)) {
-                    type = type_get_slice(NULL, target->pointer);
-                    inner = access->op->type;
-                    while (TYPE_IS_PTR(inner)) {
-                        type = type_get_ptr(NULL, type);
-                        inner = inner->pointer;
-                    }
+                    type = checker_rewrap_ptrs(access->op->type,
+                                               type_get_slice_qual(inner->attr,
+                                                                   inner->quals,
+                                                                   target->pointer));
                 }
             }
 
@@ -2190,7 +2262,8 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
                 expr->type = inner->strukt.fields[access->index].type;
             } else if (TYPE_IS_SLICE(inner)) {
                 expr->type = access->index == 0
-                           ? type_get_ptr(NULL, inner->slice.item)
+                           ? type_get_ptr_qual(inner->attr, inner->quals,
+                                               inner->slice.item)
                            : type_get_int(NULL, 0);
             }
             break;
@@ -2276,7 +2349,9 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
                        ? type_get_array(NULL, type, inner->array.count)
                        : NULL;
                 if (coerce && TYPE_IS_PTR(macro->args[0]->type)) {
-                    coerce = type_get_ptr(NULL, coerce);
+                    coerce = type_get_ptr_qual(macro->args[0]->type->attr,
+                                               macro->args[0]->type->quals,
+                                               coerce);
                 }
 
                 COERCE_PROPAGATE(macro->args[0], coerce);
@@ -2285,9 +2360,9 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
                 if (TYPE_IS_PTR(inner))
                     inner = inner->pointer;
 
-                expr->type = target
-                           ? target
-                           : type_get_slice(NULL, inner->array.item);
+                expr->type = type_get_slice_qual(expr->type->attr,
+                                                 expr->type->quals,
+                                                 inner->array.item);
             } else if (macro->macro.tag == MACRO_ZERO ||
                        macro->macro.tag == MACRO_UNDEF) {
                 if (!TYPE_IS_ANY(expr->type))
@@ -2990,7 +3065,8 @@ checker_expr_index(struct checker *state, struct expr_index *expr)
                 return false;
             }
 
-            expr->expr.type = type_get_slice(NULL, expr->op->type->pointer);
+            expr->expr.type = type_get_slice_qual(NULL, expr->op->type->quals,
+                                                  expr->op->type->pointer);
             return true;
         }
 
@@ -3798,7 +3874,7 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
         }
 
         expr->macro.tag = MACRO_SLICE;
-        expr->expr.type = type_get_slice(NULL, type);
+        expr->expr.type = type_get_slice_qual(NULL, arg->quals, type);
         return true;
     }
 

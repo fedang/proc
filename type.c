@@ -67,6 +67,7 @@ type_hash(const struct type *type)
             break;
 
         case TYPE_PTR:
+            hash = hash_mix(hash, (uint64_t)type->quals);
             hash = hash_mix(hash, (uintptr_t)type->pointer);
             break;
 
@@ -76,6 +77,7 @@ type_hash(const struct type *type)
             break;
 
         case TYPE_SLICE:
+            hash = hash_mix(hash, (uint64_t)type->quals);
             hash = hash_mix(hash, (uintptr_t)type->slice.item);
             break;
 
@@ -136,14 +138,16 @@ type_equal(const struct type *t1, const struct type *t2)
             return t1->bit_width == t2->bit_width;
 
         case TYPE_PTR:
-            return t1->pointer == t2->pointer;
+            return t1->quals == t2->quals
+                && t1->pointer == t2->pointer;
 
         case TYPE_ARRAY:
             return t1->array.item == t2->array.item
                 && t1->array.count == t2->array.count;
 
         case TYPE_SLICE:
-            return t1->slice.item == t2->slice.item;
+            return t1->quals == t2->quals
+                && t1->slice.item == t2->slice.item;
 
         case TYPE_STRUCT:
             /*
@@ -419,15 +423,22 @@ type_get_uint(struct attr *attr, size_t bit_width)
 }
 
 struct type *
-type_get_ptr(struct attr *attr, struct type *pointer)
+type_get_ptr_qual(struct attr *attr, unsigned quals, struct type *pointer)
 {
     struct type key = {
         .tag = TYPE_PTR,
         .attr = attr,
+        .quals = quals,
         .pointer = pointer,
     };
 
     return type_intern(&key);
+}
+
+struct type *
+type_get_ptr(struct attr *attr, struct type *pointer)
+{
+    return type_get_ptr_qual(attr, TYPE_QUAL_NONE, pointer);
 }
 
 struct type *
@@ -446,17 +457,24 @@ type_get_array(struct attr *attr, struct type *item, size_t count)
 }
 
 struct type *
-type_get_slice(struct attr *attr, struct type *item)
+type_get_slice_qual(struct attr *attr, unsigned quals, struct type *item)
 {
     struct type key = {
         .tag = TYPE_SLICE,
         .attr = attr,
+        .quals = quals,
         .slice = {
             .item = item
         },
     };
 
     return type_intern(&key);
+}
+
+struct type *
+type_get_slice(struct attr *attr, struct type *item)
+{
+    return type_get_slice_qual(attr, TYPE_QUAL_NONE, item);
 }
 
 struct type *
@@ -754,7 +772,8 @@ type_field_lookup(const struct type *type, struct symbol *name,
     switch (type->tag) {
         case TYPE_SLICE:
             if (name == symbol_ptr) {
-                field_type = type_get_ptr(NULL, type->slice.item);
+                field_type = type_get_ptr_qual(type->attr, type->quals,
+                                               type->slice.item);
                 index = 0;
             } else if (name == symbol_len) {
                 field_type = type_get_int(NULL, 0);
@@ -819,6 +838,15 @@ type_format_named(FILE *out, struct decl *decl, struct symbol *name)
     fprintf(out, "%.*s", (int)name->len, name->str);
 }
 
+static void
+type_format_quals(FILE *out, unsigned quals)
+{
+    if (quals & TYPE_QUAL_CONST)
+        fprintf(out, "#const ");
+    if (quals & TYPE_QUAL_VOLATILE)
+        fprintf(out, "#volatile ");
+}
+
 void
 type_format(FILE *out, const struct type *type)
 {
@@ -869,6 +897,7 @@ type_format(FILE *out, const struct type *type)
             break;
 
         case TYPE_PTR:
+            type_format_quals(out, type->quals);
             fprintf(out, "*");
             type_format(out, type->pointer);
             break;
@@ -880,6 +909,7 @@ type_format(FILE *out, const struct type *type)
             break;
 
         case TYPE_SLICE:
+            type_format_quals(out, type->quals);
             fprintf(out, "[");
             type_format(out, type->slice.item);
             fprintf(out, "]");

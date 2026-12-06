@@ -181,7 +181,7 @@ sig_rebind_type(struct type *type, struct scope *scope,
             item = sig_rebind_type(type->pointer, scope, sig_scope, seal);
             if (type_same(item, type->pointer))
                 return type;
-            return type_get_ptr(type->attr, item);
+            return type_get_ptr_qual(type->attr, type->quals, item);
 
         case TYPE_ARRAY:
             item = sig_rebind_type(type->array.item, scope, sig_scope, seal);
@@ -193,7 +193,7 @@ sig_rebind_type(struct type *type, struct scope *scope,
             item = sig_rebind_type(type->slice.item, scope, sig_scope, seal);
             if (type_same(item, type->slice.item))
                 return type;
-            return type_get_slice(type->attr, item);
+            return type_get_slice_qual(type->attr, type->quals, item);
 
         case TYPE_PROC:
             item = sig_rebind_type(type->proc.out, scope, sig_scope, seal);
