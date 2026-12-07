@@ -212,8 +212,8 @@ parser_sync(struct parser *state)
         if (parser_peek_sym(state, &sym)) {
             if (sym == symbol_proc || sym == symbol_struct ||
                 sym == symbol_type || sym == symbol_var ||
-                sym == symbol_const || sym == symbol_module ||
-                sym == symbol_sig)
+                sym == symbol_const || sym == symbol_let ||
+                sym == symbol_module || sym == symbol_sig)
                 return;
         }
 
@@ -1521,7 +1521,8 @@ parser_decl_import(struct parser *state, struct decl **decl)
 }
 
 static bool
-parser_decl_binding(struct parser *state, struct decl **decl, bool is_const)
+parser_decl_binding(struct parser *state, struct decl **decl, bool is_const,
+                    bool is_let)
 {
     struct symbol *name;
     struct type *type;
@@ -1532,7 +1533,7 @@ parser_decl_binding(struct parser *state, struct decl **decl, bool is_const)
 
     if (!parser_check_sym(state, &name,
                           is_const ? "Expected constant name"
-                                   : "Expected var name"))
+                                   : "Expected variable name"))
         return false;
 
     type = NULL;
@@ -1552,7 +1553,7 @@ parser_decl_binding(struct parser *state, struct decl **decl, bool is_const)
 
     *decl = is_const
           ? decl_make_const(name, type, value)
-          : decl_make_var(name, type, value);
+          : decl_make_var(name, type, value, is_let);
     decl_set_span(*decl, span_merge(start, parser_prev(state)->span));
     return true;
 }
@@ -1591,9 +1592,11 @@ parser_decl(struct parser *state, struct decl **decl)
         } else if (sym == symbol_import) {
             parser_advance(state);
             ok = parser_decl_import(state, decl);
-        } else if (sym == symbol_var || sym == symbol_const) {
+        } else if (sym == symbol_var || sym == symbol_const ||
+                   sym == symbol_let) {
             parser_advance(state);
-            ok = parser_decl_binding(state, decl, sym == symbol_const);
+            ok = parser_decl_binding(state, decl, sym == symbol_const,
+                                     sym == symbol_let);
         } else {
             goto expr;
         }

@@ -8,6 +8,7 @@
     /* Keywords */ \
     X(var, var) \
     X(const, const) \
+    X(let, let) \
     X(if, if) \
     X(else, else) \
     X(return, return) \

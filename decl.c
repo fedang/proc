@@ -105,7 +105,8 @@ decl_make_import(struct expr *expr)
 }
 
 struct decl *
-decl_make_var(struct symbol *sym, struct type *type, struct expr *value)
+decl_make_var(struct symbol *sym, struct type *type, struct expr *value,
+              bool is_let)
 {
     struct decl_var *decl;
 
@@ -113,6 +114,7 @@ decl_make_var(struct symbol *sym, struct type *type, struct expr *value)
     decl->sym = sym;
     decl->type = type;
     decl->value = value;
+    decl->is_let = is_let;
     return &decl->decl;
 }
 

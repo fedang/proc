@@ -28,6 +28,7 @@ struct local_var {
     struct type *type;
     struct value ctval;
     size_t slot;
+    bool is_let;
 };
 
 // XXX: Mismatch between checker slot (size_t) and irgen

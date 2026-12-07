@@ -1,0 +1,57 @@
+let g_imm: i32 = 10
+let g_no_init: i32
+
+module Mod {
+    let mx: i32 = 3
+}
+
+import Mod { mx }
+
+sig SigExpectsLet {
+    let val: i32
+}
+
+module BadVarImpl : SigExpectsLet {
+    var val: i32 = 1
+}
+
+sig SigExpectsVar {
+    var val: i32
+}
+
+module BadLetImpl : SigExpectsVar {
+    let val: i32 = 1
+}
+
+struct Box {
+    x: i32
+}
+
+proc main(): int {
+    #bad_attr let attr_let: i32 = 1
+    let no_init: i32
+
+    var mut_v: i32 = 5
+    let lx: i32 = 1
+    let lb: Box = Box { x = 2 }
+    let la: [i32, 3] = [1, 2, 3]
+    let lp: *i32 = &mut_v
+
+    lx = 2
+    lx += 1
+    g_imm = 9
+    Mod.mx = 4
+    mx = 5
+    lb.x = 10
+    la[0] = 99
+    lp = &mut_v
+
+    var p1: *i32 = &lx
+    var p2: *i32 = &g_imm
+    var p3: *i32 = &Mod.mx
+    var p4: *i32 = &lb.x
+    var s1: [i32] = la[0..2]
+    var s2: [i32] = @slice(la)
+
+    return 0
+}

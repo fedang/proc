@@ -158,6 +158,7 @@ struct expr_ident {
     struct symbol *sym;
     struct binding *bind;
     unsigned slot;
+    bool is_let;
 };
 
 struct expr_binop {

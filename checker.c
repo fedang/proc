@@ -26,7 +26,7 @@ checker_root_push(struct checker *state, const char *name, struct type *type)
 
 static size_t
 checker_local_push(struct checker *state, struct symbol *sym,
-                   struct type *type)
+                   struct type *type, bool is_let)
 {
     size_t slot;
 
@@ -42,6 +42,7 @@ checker_local_push(struct checker *state, struct symbol *sym,
     state->locals[state->locals_count].type = type;
     state->locals[state->locals_count].ctval = value_make_invalid();
     state->locals[state->locals_count].slot = slot;
+    state->locals[state->locals_count].is_let = is_let;
     state->locals_count++;
     return slot;
 }
@@ -218,6 +219,15 @@ checker_register_link(struct checker *state, struct binding *bind)
                 TYCHK_ERROR(state, bind->decl->span,
     				        "Conflicting declaration for external symbol '%pS': got '%pT', expected '%pT'\n",
                             sym, bind->type, prev->type);
+                TYCHK_INFO(state, prev->decl->span,
+                           "Previous declaration of '%pS' was here\n", sym);
+                return false;
+            }
+
+            if (BIND_IS_LET(prev) != BIND_IS_LET(bind)) {
+                TYCHK_ERROR(state, bind->decl->span,
+                            "Conflicting mutability for external symbol '%pS'\n",
+                            sym);
                 TYCHK_INFO(state, prev->decl->span,
                            "Previous declaration of '%pS' was here\n", sym);
                 return false;
@@ -1458,6 +1468,33 @@ checker_seal_module(struct checker *state, struct decl_module *mod)
             continue;
         }
 
+        if (BIND_IS_LET(sig_bind) != BIND_IS_LET(bind)) {
+            if (sig_scope->name) {
+                TYCHK_ERROR(state, bind->decl->span,
+                            "Mutability mismatch for '%pS' in module '%pS': signature '%pS' expects '%s'\n",
+                            sig_bind->sym, mod->sym, sig_scope->name,
+                            BIND_IS_LET(sig_bind) ? "let" : "var");
+            } else {
+                TYCHK_ERROR(state, bind->decl->span,
+                            "Mutability mismatch for '%pS' in module '%pS': anonymous signature expects '%s'\n",
+                            sig_bind->sym, mod->sym,
+                            BIND_IS_LET(sig_bind) ? "let" : "var");
+            }
+
+            if (sig_bind->decl) {
+                if (sig_scope->name) {
+                    TYCHK_INFO(state, sig_bind->decl->span,
+                               "Symbol '%pS' was declared in signature '%pS' here\n",
+                               sig_bind->sym, sig_scope->name);
+                } else {
+                    TYCHK_INFO(state, sig_bind->decl->span,
+                               "Symbol '%pS' was declared in signature here\n",
+                               sig_bind->sym);
+                }
+            }
+            ok = false;
+        }
+
         if (type_is_invalid(sig_bind->type) || type_is_invalid(bind->type)) {
             ok = false;
             continue;
@@ -2585,6 +2622,7 @@ checker_expr_ident(struct checker *state, struct expr_ident *expr)
             expr->expr.type = state->locals[i - 1].type;
             expr->expr.ctval = state->locals[i - 1].ctval;
             expr->slot = state->locals[i - 1].slot;
+            expr->is_let = state->locals[i - 1].is_let;
             return true;
         }
     }
@@ -2619,6 +2657,7 @@ checker_expr_ident(struct checker *state, struct expr_ident *expr)
         expr->expr.ctval = bind->ctval;
     expr->expr.type = type;
     expr->bind = bind;
+    expr->is_let = BIND_IS_LET(bind);
     return true;
 }
 
@@ -4623,7 +4662,8 @@ checker_decl_var(struct checker *state, struct decl_var *decl)
 
     // TODO: Allow underscore redefinition? (var _ = ...)
     if (decl->sym != symbol_underscore) {
-        decl->slot = checker_local_push(state, decl->sym, decl->type);
+        decl->slot = checker_local_push(state, decl->sym, decl->type,
+                                        decl->is_let);
     }
     return ok;
 }
@@ -4639,7 +4679,7 @@ checker_decl_const(struct checker *state, struct decl_const *decl)
 
     ok = checker_eval_const_decl(state, decl, &ctval);
     if (decl->sym != symbol_underscore) {
-        checker_local_push(state, decl->sym, decl->type);
+        checker_local_push(state, decl->sym, decl->type, false);
         state->locals[state->locals_count - 1].ctval = ctval;
         state->locals[state->locals_count - 1].slot = UINT_MAX;
     }
@@ -4994,10 +5034,12 @@ checker_register_decl(struct checker *state, struct decl *decl)
                 /*
                  * Globals inside a signature should not be linked
                  */
-                bind = scope_push(state->curr_scope, var->sym, NULL, decl, 0);
+                bind = scope_push(state->curr_scope, var->sym, NULL, decl,
+                                  var->is_let ? BIND_LET : 0);
             } else {
                 bind = scope_push(state->curr_scope, var->sym, NULL, decl,
-                                  BIND_LINKED | BIND_EMIT);
+                                  BIND_LINKED | BIND_EMIT |
+                                  (var->is_let ? BIND_LET : 0));
             }
 
             decl->bind = bind;
@@ -5223,7 +5265,8 @@ checker_validate_decl(struct checker *state, struct decl *decl)
             for (i = 0; i < proc->args_count; i++) {
                 ptr = &proc->args[i];
                 if (ptr->sym != symbol_underscore) {
-                    ptr->slot = checker_local_push(state, ptr->sym, ptr->type);
+                    ptr->slot = checker_local_push(state, ptr->sym, ptr->type,
+                                                   false);
                 }
             }
 

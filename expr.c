@@ -295,7 +295,9 @@ expr_lvalue_quals(const struct expr *expr)
 
     switch (expr->tag) {
         case EXPR_IDENT:
-            return TYPE_QUAL_NONE;
+            return ((const struct expr_ident *)expr)->is_let
+                 ? TYPE_QUAL_CONST
+                 : TYPE_QUAL_NONE;
 
         case EXPR_UNOP:
             unop = (const struct expr_unop *)expr;
@@ -317,7 +319,12 @@ expr_lvalue_quals(const struct expr *expr)
 
         case EXPR_ACCESS:
             access = (const struct expr_access *)expr;
-            if (access->bind || !access->op->type)
+            if (access->bind) {
+                return BIND_IS_LET(access->bind)
+                     ? TYPE_QUAL_CONST
+                     : TYPE_QUAL_NONE;
+            }
+            if (!access->op->type)
                 return TYPE_QUAL_NONE;
             type = access->op->type;
             if (TYPE_IS_PTR(type)) {

@@ -1867,19 +1867,21 @@ static void
 irgen_decl_var(struct irgen *state, struct decl_var *decl)
 {
     struct symbol *link_sym;
+    const char *kind;
 
     if (!BIND_IS_EMIT(decl->decl.bind))
         return;
 
+    kind = decl->is_let ? "constant" : "global";
     link_sym = irgen_link_sym(state, &decl->decl);
     if (BIND_IS_EXTERN(decl->decl.bind)) {
-        IR_EMITF(state, "\n@\"%s\" = external global ", link_sym->str);
+        IR_EMITF(state, "\n@\"%s\" = external %s ", link_sym->str, kind);
         irgen_type(state, decl->type);
         IR_EMITC(state, '\n');
         return;
     }
 
-    IR_EMITF(state, "\n@\"%s\" = global ", link_sym->str);
+    IR_EMITF(state, "\n@\"%s\" = %s ", link_sym->str, kind);
     irgen_type(state, decl->type);
 
     IR_EMITC(state, ' ');

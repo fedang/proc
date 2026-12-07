@@ -1,0 +1,65 @@
+=== COMPILE EXIT: 1 ===
+main.lang:15: error: Mutability mismatch for 'val' in module 'BadVarImpl': signature 'SigExpectsLet' expects 'let'
+   15 |     var val: i32 = 1
+      |     ^~~~~~~~~~~~~~~~
+main.lang:11: info: Symbol 'val' was declared in signature 'SigExpectsLet' here
+   11 |     let val: i32
+      |     ^~~~~~~~~~~~
+main.lang:23: error: Mutability mismatch for 'val' in module 'BadLetImpl': signature 'SigExpectsVar' expects 'var'
+   23 |     let val: i32 = 1
+      |     ^~~~~~~~~~~~~~~~
+main.lang:19: info: Symbol 'val' was declared in signature 'SigExpectsVar' here
+   19 |     var val: i32
+      |     ^~~~~~~~~~~~
+main.lang:2: error: Global variable 'g_no_init' requires an initializer
+    2 | let g_no_init: i32
+      | ^~~~~~~~~~~~~~~~~~
+main.lang:31: error: Attribute '#bad_attr' is not allowed on local variables
+   31 |     #bad_attr let attr_let: i32 = 1
+      |     ^~~~~~~~~
+main.lang:32: error: Variable 'no_init' requires an initializer
+   32 |     let no_init: i32
+      |     ^~~~~~~~~~~~~~~~
+main.lang:40: error: Cannot assign to read-only location
+   40 |     lx = 2
+      |     ^~~~~~
+main.lang:41: error: Cannot assign to read-only location
+   41 |     lx += 1
+      |     ^~~~~~~
+main.lang:42: error: Cannot assign to read-only location
+   42 |     g_imm = 9
+      |     ^~~~~~~~~
+main.lang:43: error: Cannot assign to read-only location
+   43 |     Mod.mx = 4
+      |     ^~~~~~~~~~
+main.lang:44: error: Cannot assign to read-only location
+   44 |     mx = 5
+      |     ^~~~~~
+main.lang:45: error: Cannot assign to read-only location
+   45 |     lb.x = 10
+      |     ^~~~~~~~~
+main.lang:46: error: Cannot assign to read-only location
+   46 |     la[0] = 99
+      |     ^~~~~~~~~~
+main.lang:47: error: Cannot assign to read-only location
+   47 |     lp = &mut_v
+      |     ^~~~~~~~~~~
+main.lang:49: error: Cannot initialize variable of type '*i32' with type '#const *i32'
+   49 |     var p1: *i32 = &lx
+      |     ^~~~~~~~~~~~~~~~~~
+main.lang:50: error: Cannot initialize variable of type '*i32' with type '#const *i32'
+   50 |     var p2: *i32 = &g_imm
+      |     ^~~~~~~~~~~~~~~~~~~~~
+main.lang:51: error: Cannot initialize variable of type '*i32' with type '#const *i32'
+   51 |     var p3: *i32 = &Mod.mx
+      |     ^~~~~~~~~~~~~~~~~~~~~~
+main.lang:52: error: Cannot initialize variable of type '*i32' with type '#const *i32'
+   52 |     var p4: *i32 = &lb.x
+      |     ^~~~~~~~~~~~~~~~~~~~
+main.lang:53: error: Cannot initialize variable of type '[i32]' with type '#const [i32]'
+   53 |     var s1: [i32] = la[0..2]
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:54: error: Cannot initialize variable of type '[i32]' with type '#const [i32]'
+   54 |     var s2: [i32] = @slice(la)
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~
+info: Failed semantic analysis

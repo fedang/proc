@@ -122,6 +122,7 @@ struct decl_var {
     struct type *type;
     struct expr *value;
     unsigned slot;
+    bool is_let;
 };
 
 struct decl_const {
@@ -168,7 +169,7 @@ struct decl *decl_make_import(struct expr *expr);
 
 
 struct decl *decl_make_var(struct symbol *sym, struct type *type,
-                           struct expr *value);
+                           struct expr *value, bool is_let);
 
 struct decl *decl_make_const(struct symbol *sym, struct type *type,
                              struct expr *value);
