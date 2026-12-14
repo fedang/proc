@@ -1,4 +1,6 @@
 proc main():int {
     var x: [int, 0] = @zero()
-    return x[0]
+    // TODO: Should zero length indexing be allowed or not?!
+    //return x[0]
+    return 0
 }

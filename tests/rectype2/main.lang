@@ -16,8 +16,19 @@ struct B2 { a: A2 }
 struct A3 { b: *B3 }
 struct B3 { x: struct { a: A3 } }
 
+
+struct KZ { x: YZ }
+struct YZ { k: **KZ ; y: *KZ }
+
 struct OK {
     y: [*OK, 4]
 }
+
+struct OK2 {
+    x: [OK2]
+}
+
+struct L { a: *M }
+struct M { b: L }
 
 proc main(): int { return 0 }
