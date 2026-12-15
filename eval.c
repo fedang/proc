@@ -1,7 +1,10 @@
+#include <inttypes.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "arena.h"
 #include "eval.h"
+#include "scope.h"
 #include "report.h"
 
 #define DEFAULT_FUEL    1000
@@ -51,6 +54,17 @@ eval_cell_alloc(struct eval *state, struct environ *owner, struct value init)
     }
 
     return cell;
+}
+
+static struct environ *
+eval_root_env(struct eval *state)
+{
+    struct environ *env;
+
+    env = state->env;
+    while (env && env->parent)
+        env = env->parent;
+    return env;
 }
 
 void
@@ -241,10 +255,344 @@ eval_normalize(struct type *type, int64_t val)
 static enum eval_status eval_expr(struct eval *state, struct expr *expr,
                                   struct value *out);
 
+static void
+eval_value_assign(struct value *dst, struct value src)
+{
+    size_t i;
+
+    if (dst->tag == VALUE_AGGREGATE && src.tag == VALUE_AGGREGATE &&
+        dst->agg.count == src.agg.count) {
+        if (dst->agg.items == src.agg.items)
+            return;
+        for (i = 0; i < dst->agg.count; i++)
+            eval_value_assign(&dst->agg.items[i], src.agg.items[i]);
+        return;
+    }
+
+    *dst = eval_value_clone(src);
+}
+
+static int64_t
+eval_value_to_i64(struct value val)
+{
+    assert(val.tag == VALUE_INTEGER);
+    return value_to_i64(val);
+}
+
+static enum eval_status
+eval_check_ptr_live(struct eval *state, struct span span, struct value ptr_val,
+                    struct value_ptr *out)
+{
+    if (ptr_val.tag == VALUE_INTEGER) {
+        EVAL_REPORT(state, span,
+                    "Null or raw pointer dereference in compile-time evaluation\n");
+        return EVAL_ERROR;
+    }
+
+    if (ptr_val.tag != VALUE_PTR)
+        return EVAL_NOT_CONST;
+
+    if (!ptr_val.ptr.cell || !ptr_val.ptr.target) {
+        EVAL_REPORT(state, span,
+                    "Null pointer dereference in compile-time evaluation\n");
+        return EVAL_ERROR;
+    }
+
+    if (!ptr_val.ptr.cell->alive) {
+        EVAL_REPORT(state, span,
+                    "Dangling pointer dereference in compile-time evaluation\n");
+        return EVAL_ERROR;
+    }
+
+    *out = ptr_val.ptr;
+    return EVAL_OK;
+}
+
+static enum eval_status
+eval_lvalue(struct eval *state, struct expr *expr, struct value_ptr *out)
+{
+    struct expr_ident *ident;
+    struct expr_unop *unop;
+    struct expr_index *index;
+    struct expr_access *access;
+    struct eval_cell *cell;
+    struct value_ptr base;
+    struct value val, slice_val, idx;
+    const struct type *type;
+    enum eval_status status;
+    int64_t elem;
+    size_t elem_idx;
+
+    switch (expr->tag) {
+        case EXPR_IDENT:
+            ident = EXPR_AS_IDENT(expr);
+            if (ident->bind != NULL)
+                return EVAL_NOT_CONST;
+
+            cell = eval_env_lookup_cell(state, ident->sym);
+            if (!cell)
+                return EVAL_NOT_CONST;
+
+            *out = (struct value_ptr) {
+                .cell = cell,
+                .target = &cell->slot,
+                .parent_agg = NULL,
+                .elem_index = 0,
+            };
+            return EVAL_OK;
+
+        case EXPR_ARRAY:
+        case EXPR_STRUCT:
+            status = eval_expr(state, expr, &val);
+            if (status != EVAL_OK)
+                return status;
+
+            cell = eval_cell_alloc(state, eval_root_env(state), val);
+            *out = (struct value_ptr) {
+                .cell = cell,
+                .target = &cell->slot,
+                .parent_agg = NULL,
+                .elem_index = 0,
+            };
+            return EVAL_OK;
+
+        case EXPR_UNOP:
+            unop = EXPR_AS_UNOP(expr);
+            if (unop->unop != UNOP_DEREF)
+                return EVAL_NOT_CONST;
+
+            status = eval_expr(state, unop->op, &val);
+            if (status != EVAL_OK)
+                return status;
+
+            return eval_check_ptr_live(state, expr->span, val, out);
+
+        case EXPR_INDEX:
+            index = EXPR_AS_INDEX(expr);
+            if (TYPE_IS_RANGE(index->index->type))
+                return EVAL_NOT_CONST;
+
+            if (TYPE_IS_PTR(index->op->type)) {
+                status = eval_expr(state, index->op, &val);
+                if (status != EVAL_OK)
+                    return status;
+
+                status = eval_expr(state, index->index, &idx);
+                if (status != EVAL_OK)
+                    return status;
+
+                if (idx.tag != VALUE_INTEGER)
+                    return EVAL_NOT_CONST;
+
+                status = eval_check_ptr_live(state, index->op->span, val, &base);
+                if (status != EVAL_OK)
+                    return status;
+
+                if (base.parent_agg) {
+                    elem = (int64_t)base.elem_index
+                         + eval_value_to_i64(idx);
+                    if (elem < 0 || (size_t)elem >= base.parent_agg->count) {
+                        EVAL_REPORT(state, expr->span,
+                                    "Pointer index %" PRId64 " out of bounds in compile-time evaluation\n",
+                                    eval_value_to_i64(idx));
+                        return EVAL_ERROR;
+                    }
+                    *out = (struct value_ptr) {
+                        .cell = base.cell,
+                        .target = &base.parent_agg->items[elem],
+                        .parent_agg = base.parent_agg,
+                        .elem_index = (size_t)elem,
+                    };
+                    return EVAL_OK;
+                }
+
+                if (eval_value_to_i64(idx) == 0) {
+                    *out = base;
+                    return EVAL_OK;
+                }
+
+                EVAL_REPORT(state, expr->span,
+                            "Pointer index %" PRId64 " out of bounds in compile-time evaluation\n",
+                            eval_value_to_i64(idx));
+                return EVAL_ERROR;
+            }
+
+            if (TYPE_IS_SLICE(index->op->type)) {
+                status = eval_expr(state, index->op, &slice_val);
+                if (status != EVAL_OK)
+                    return status;
+
+                if (slice_val.tag != VALUE_SLICE)
+                    return EVAL_NOT_CONST;
+
+                status = eval_expr(state, index->index, &idx);
+                if (status != EVAL_OK)
+                    return status;
+
+                if (idx.tag != VALUE_INTEGER)
+                    return EVAL_NOT_CONST;
+
+                if (slice_val.slice.cell && !slice_val.slice.cell->alive) {
+                    EVAL_REPORT(state, expr->span,
+                                "Dangling slice access in compile-time evaluation\n");
+                    return EVAL_ERROR;
+                }
+
+                if (eval_value_to_i64(idx) < 0 ||
+                    (size_t)eval_value_to_i64(idx) >= slice_val.slice.len) {
+                    EVAL_REPORT(state, expr->span,
+                                "Index %" PRId64 " out of bounds in compile-time evaluation\n",
+                                eval_value_to_i64(idx));
+                    return EVAL_ERROR;
+                }
+
+                elem_idx = slice_val.slice.offset
+                         + (size_t)eval_value_to_i64(idx);
+                *out = (struct value_ptr) {
+                    .cell = slice_val.slice.cell,
+                    .target = &slice_val.slice.backing->items[elem_idx],
+                    .parent_agg = slice_val.slice.backing,
+                    .elem_index = elem_idx,
+                };
+                return EVAL_OK;
+            }
+
+            status = eval_lvalue(state, index->op, &base);
+            if (status != EVAL_OK)
+                return status;
+
+            if (base.target->tag != VALUE_AGGREGATE)
+                return EVAL_NOT_CONST;
+
+            status = eval_expr(state, index->index, &idx);
+            if (status != EVAL_OK)
+                return status;
+
+            if (idx.tag != VALUE_INTEGER)
+                return EVAL_NOT_CONST;
+
+            if (eval_value_to_i64(idx) < 0 ||
+                (size_t)eval_value_to_i64(idx) >= base.target->agg.count) {
+                EVAL_REPORT(state, expr->span,
+                            "Index %" PRId64 " out of bounds in compile-time evaluation\n",
+                            eval_value_to_i64(idx));
+                return EVAL_ERROR;
+            }
+
+            *out = (struct value_ptr) {
+                .cell = base.cell,
+                .target = &base.target->agg.items[eval_value_to_i64(idx)],
+                .parent_agg = &base.target->agg,
+                .elem_index = (size_t)eval_value_to_i64(idx),
+            };
+            return EVAL_OK;
+
+        case EXPR_ACCESS:
+            access = EXPR_AS_ACCESS(expr);
+            if (access->bind != NULL)
+                return EVAL_NOT_CONST;
+
+            if (TYPE_IS_SLICE(access->op->type))
+                return EVAL_NOT_CONST;
+
+            if (TYPE_IS_PTR(access->op->type)) {
+                status = eval_expr(state, access->op, &val);
+                if (status != EVAL_OK)
+                    return status;
+
+                status = eval_check_ptr_live(state, access->op->span, val,
+                                             &base);
+                if (status != EVAL_OK)
+                    return status;
+
+                type = access->op->type;
+                while (TYPE_IS_PTR(type->pointer)) {
+                    status = eval_check_ptr_live(state, access->op->span,
+                                                 *base.target, &base);
+                    if (status != EVAL_OK)
+                        return status;
+                    type = type->pointer;
+                }
+            } else {
+                status = eval_lvalue(state, access->op, &base);
+                if (status != EVAL_OK)
+                    return status;
+            }
+
+            if (base.target->tag != VALUE_AGGREGATE ||
+                access->index >= base.target->agg.count)
+                return EVAL_NOT_CONST;
+
+            *out = (struct value_ptr) {
+                .cell = base.cell,
+                .target = &base.target->agg.items[access->index],
+                .parent_agg = NULL,
+                .elem_index = 0,
+            };
+            return EVAL_OK;
+
+        case EXPR_MACRO:
+            if (EXPR_AS_MACRO(expr)->macro.tag == MACRO_EXPR &&
+                EXPR_AS_MACRO(expr)->macro.expr) {
+                return eval_lvalue(state, EXPR_AS_MACRO(expr)->macro.expr, out);
+            }
+            return EVAL_NOT_CONST;
+
+        default:
+            return EVAL_NOT_CONST;
+    }
+}
+
+static enum eval_status
+eval_expr_ident(struct eval *state, struct expr_ident *expr, struct value *out)
+{
+    struct eval_cell *cell;
+
+    if (expr->expr.ctval.tag != VALUE_INVALID) {
+        *out = eval_value_clone(expr->expr.ctval);
+        return EVAL_OK;
+    }
+
+    if (expr->bind != NULL) {
+        if (BIND_IS_CONST(expr->bind) &&
+            expr->bind->ctval.tag != VALUE_INVALID) {
+            *out = eval_value_clone(expr->bind->ctval);
+            return EVAL_OK;
+        }
+        return EVAL_NOT_CONST;
+    }
+
+    cell = eval_env_lookup_cell(state, expr->sym);
+    if (!cell)
+        return EVAL_NOT_CONST;
+
+    *out = eval_value_clone(cell->slot);
+    return EVAL_OK;
+}
+
 static enum eval_status
 eval_expr_unop(struct eval *state, struct expr_unop *expr, struct value *out)
 {
     enum eval_status status;
+    struct value_ptr ptr;
+
+    if (expr->unop == UNOP_ADDROF) {
+        status = eval_lvalue(state, expr->op, &ptr);
+        if (status != EVAL_OK)
+            return status;
+
+        *out = value_make_ptr(ptr);
+        return EVAL_OK;
+    }
+
+    if (expr->unop == UNOP_DEREF) {
+        status = eval_lvalue(state, &expr->expr, &ptr);
+        if (status != EVAL_OK)
+            return status;
+
+        *out = eval_value_clone(*ptr.target);
+        return EVAL_OK;
+    }
 
     status = eval_expr(state, expr->op, out);
     if (status != EVAL_OK)
@@ -286,7 +634,8 @@ eval_expr_unop(struct eval *state, struct expr_unop *expr, struct value *out)
 
 static enum eval_status
 eval_binop_arith(struct eval *state, struct expr_binop *expr,
-                 int64_t lhs, int64_t rhs, struct value *out)
+                 struct type *op_type, int64_t lhs, int64_t rhs,
+                 struct value *out)
 {
     size_t width;
     int64_t result, min_val;
@@ -294,30 +643,34 @@ eval_binop_arith(struct eval *state, struct expr_binop *expr,
     bool unsigned_op;
 
     // XXX
-    width = !TYPE_IS_ANY_INT(expr->expr.type)
-          ? type_bit_width(expr->expr.type)
+    width = !TYPE_IS_ANY_INT(op_type)
+          ? type_bit_width(op_type)
           : 64;
 
-    unsigned_op = TYPE_IS_UINT(expr->expr.type)
-               || TYPE_IS_PTR(expr->expr.type);
+    unsigned_op = TYPE_IS_UINT(op_type)
+               || TYPE_IS_PTR(op_type);
 
     min_val = width >= 64 ? INT64_MIN : -(1LL << (width - 1));
     u_lhs = (uint64_t)lhs;
     u_rhs = (uint64_t)rhs;
 
     switch (expr->binop) {
+        case BINOP_ADD_SET:
         case BINOP_ADD:
             result = (int64_t)(u_lhs + u_rhs);
             break;
 
+        case BINOP_SUB_SET:
         case BINOP_SUB:
             result = (int64_t)(u_lhs - u_rhs);
             break;
 
+        case BINOP_MUL_SET:
         case BINOP_MUL:
             result = (int64_t)(u_lhs * u_rhs);
             break;
 
+        case BINOP_DIV_SET:
         case BINOP_DIV:
             if (rhs == 0) {
                 EVAL_REPORT(state, expr->expr.span,
@@ -332,6 +685,7 @@ eval_binop_arith(struct eval *state, struct expr_binop *expr,
             result = unsigned_op ? (int64_t)(u_lhs / u_rhs) : lhs / rhs;
             break;
 
+        case BINOP_MOD_SET:
         case BINOP_MOD:
             if (rhs == 0) {
                 EVAL_REPORT(state, expr->expr.span,
@@ -346,6 +700,7 @@ eval_binop_arith(struct eval *state, struct expr_binop *expr,
             result = unsigned_op ? (int64_t)(u_lhs % u_rhs) : lhs % rhs;
             break;
 
+        case BINOP_SHL_SET:
         case BINOP_SHL:
             if (rhs < 0 || (size_t)rhs >= width) {
                 EVAL_REPORT(state, expr->expr.span,
@@ -355,6 +710,7 @@ eval_binop_arith(struct eval *state, struct expr_binop *expr,
             result = (int64_t)(u_lhs << rhs);
             break;
 
+        case BINOP_SHR_SET:
         case BINOP_SHR:
             if (rhs < 0 || (size_t)rhs >= width) {
                 EVAL_REPORT(state, expr->expr.span,
@@ -364,14 +720,17 @@ eval_binop_arith(struct eval *state, struct expr_binop *expr,
             result = unsigned_op ? (int64_t)(u_lhs >> rhs) : lhs >> rhs;
             break;
 
+        case BINOP_OR_SET:
         case BINOP_OR:
             result = (int64_t)(u_lhs | u_rhs);
             break;
 
+        case BINOP_AND_SET:
         case BINOP_AND:
             result = (int64_t)(u_lhs & u_rhs);
             break;
 
+        case BINOP_XOR_SET:
         case BINOP_XOR:
             result = (int64_t)(u_lhs ^ u_rhs);
             break;
@@ -380,7 +739,7 @@ eval_binop_arith(struct eval *state, struct expr_binop *expr,
             return EVAL_NOT_CONST;
     }
 
-    *out = value_from_i64(eval_normalize(expr->expr.type, result));
+    *out = value_from_i64(eval_normalize(op_type, result));
     return EVAL_OK;
 }
 
@@ -431,7 +790,59 @@ static enum eval_status
 eval_expr_binop(struct eval *state, struct expr_binop *expr, struct value *out)
 {
     enum eval_status status;
-    struct value lhs, rhs;
+    struct value lhs, rhs, res;
+    struct value_ptr slot;
+    bool eq;
+
+    if (expr->binop >= BINOP_SET && expr->binop <= BINOP_MOD_SET) {
+        if (EXPR_IS_IDENT(expr->op_lhs) &&
+            EXPR_AS_IDENT(expr->op_lhs)->sym == symbol_underscore) {
+            status = eval_expr(state, expr->op_rhs, &rhs);
+            if (status != EVAL_OK)
+                return status;
+
+            *out = value_make_void();
+            return EVAL_OK;
+        }
+
+        status = eval_lvalue(state, expr->op_lhs, &slot);
+        if (status != EVAL_OK)
+            return status;
+
+        status = eval_expr(state, expr->op_rhs, &rhs);
+        if (status != EVAL_OK)
+            return status;
+
+        if (!slot.cell || !slot.cell->alive) {
+            EVAL_REPORT(state, expr->op_lhs->span,
+                        "Dangling pointer store in compile-time evaluation\n");
+            return EVAL_ERROR;
+        }
+
+        if (slot.cell->read_only) {
+            EVAL_REPORT(state, expr->op_lhs->span,
+                        "Cannot mutate immutable compile-time cell in compile-time evaluation\n");
+            return EVAL_ERROR;
+        }
+
+        if (expr->binop == BINOP_SET) {
+            eval_value_assign(slot.target, rhs);
+        } else {
+            if (slot.target->tag != VALUE_INTEGER || rhs.tag != VALUE_INTEGER)
+                return EVAL_NOT_CONST;
+
+            status = eval_binop_arith(state, expr, expr->op_lhs->type,
+                                      value_to_i64(*slot.target),
+                                      value_to_i64(rhs), &res);
+            if (status != EVAL_OK)
+                return status;
+
+            *slot.target = res;
+        }
+
+        *out = value_make_void();
+        return EVAL_OK;
+    }
 
     status = eval_expr(state, expr->op_lhs, &lhs);
     if (status != EVAL_OK)
@@ -464,6 +875,60 @@ eval_expr_binop(struct eval *state, struct expr_binop *expr, struct value *out)
         return EVAL_OK;
     }
 
+    if (expr->binop == BINOP_RANGE) {
+        if (lhs.tag != VALUE_INTEGER || rhs.tag != VALUE_INTEGER)
+            return EVAL_NOT_CONST;
+        res = value_make_aggregate(2, NULL);
+        res.agg.items[0] = lhs;
+        res.agg.items[1] = rhs;
+        *out = res;
+        return EVAL_OK;
+    }
+
+    if ((expr->binop == BINOP_EQ || expr->binop == BINOP_NOTEQ) &&
+        (lhs.tag == VALUE_PTR || rhs.tag == VALUE_PTR)) {
+        if (lhs.tag == VALUE_PTR && rhs.tag == VALUE_PTR) {
+            eq = lhs.ptr.target == rhs.ptr.target;
+        } else if ((lhs.tag == VALUE_PTR &&
+                    (rhs.tag == VALUE_INTEGER || rhs.tag == VALUE_STRING)) ||
+                   (rhs.tag == VALUE_PTR &&
+                    (lhs.tag == VALUE_INTEGER || lhs.tag == VALUE_STRING))) {
+            eq = false;
+        } else {
+            return EVAL_NOT_CONST;
+        }
+        *out = value_make_bool(expr->binop == BINOP_EQ ? eq : !eq);
+        return EVAL_OK;
+    }
+
+    if (expr->binop >= BINOP_GT && expr->binop <= BINOP_LTEQ &&
+        lhs.tag == VALUE_PTR && rhs.tag == VALUE_PTR &&
+        lhs.ptr.parent_agg != NULL &&
+        lhs.ptr.parent_agg == rhs.ptr.parent_agg) {
+        return eval_binop_compare(state, expr,
+                                  (int64_t)lhs.ptr.elem_index,
+                                  (int64_t)rhs.ptr.elem_index, out);
+    }
+
+    if ((expr->binop == BINOP_EQ || expr->binop == BINOP_NOTEQ) &&
+        (lhs.tag == VALUE_STRING || rhs.tag == VALUE_STRING)) {
+        if (lhs.tag == VALUE_STRING && rhs.tag == VALUE_STRING) {
+            eq = lhs.string.len == rhs.string.len &&
+                 (lhs.string.len == 0 ||
+                  memcmp(lhs.string.data, rhs.string.data,
+                         lhs.string.len) == 0);
+        } else if ((lhs.tag == VALUE_STRING &&
+                    rhs.tag == VALUE_INTEGER && value_is_zero(rhs)) ||
+                   (rhs.tag == VALUE_STRING &&
+                    lhs.tag == VALUE_INTEGER && value_is_zero(lhs))) {
+            eq = false;
+        } else {
+            return EVAL_NOT_CONST;
+        }
+        *out = value_make_bool(expr->binop == BINOP_EQ ? eq : !eq);
+        return EVAL_OK;
+    }
+
     if (expr->binop >= BINOP_EQ && expr->binop <= BINOP_LTEQ) {
         if (lhs.tag != VALUE_INTEGER && lhs.tag != VALUE_BOOL)
             return EVAL_NOT_CONST;
@@ -474,13 +939,14 @@ eval_expr_binop(struct eval *state, struct expr_binop *expr, struct value *out)
         return eval_binop_compare(state, expr, value_to_i64(lhs), value_to_i64(rhs), out);
     }
 
-    if (expr->binop == BINOP_RANGE || expr->binop == BINOP_ARROW)
+    if (expr->binop == BINOP_ARROW)
         return EVAL_NOT_CONST;
 
     if (lhs.tag != VALUE_INTEGER || rhs.tag != VALUE_INTEGER)
         return EVAL_NOT_CONST;
 
-    return eval_binop_arith(state, expr, value_to_i64(lhs), value_to_i64(rhs), out);
+    return eval_binop_arith(state, expr, expr->expr.type,
+                            value_to_i64(lhs), value_to_i64(rhs), out);
 }
 
 static enum eval_status
@@ -556,15 +1022,13 @@ eval_expr(struct eval *state, struct expr *expr, struct value *out)
 {
     EVAL_BURN(state);
 
-    if (expr->ctval.tag != VALUE_INVALID) {
-        *out = expr->ctval;
-        return EVAL_OK;
-    }
-
     switch (expr->tag) {
         case EXPR_LITERAL:
             *out = expr->ctval;
             return EVAL_OK;
+
+        case EXPR_IDENT:
+            return eval_expr_ident(state, EXPR_AS_IDENT(expr), out);
 
         case EXPR_UNOP:
             return eval_expr_unop(state, EXPR_AS_UNOP(expr), out);

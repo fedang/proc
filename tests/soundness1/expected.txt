@@ -5,7 +5,7 @@ main.lang:9: error: Cyclic definition involving symbol 'T'
 main.lang:9: info: Symbol 'T' was originally declared here
     9 |     type T = A
       |     ^~~~~~~~~~
-main.lang:1: error: Global variable 'g_range' does not have a constant initializer
+main.lang:1: error: Global variable 'g_range' has unsupported constant type 'range'
     1 | var g_range: range = 0..10
       |                      ^~~~~
 main.lang:13: error: Unknown type 'NoSuchType'
