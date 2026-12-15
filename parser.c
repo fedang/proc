@@ -1115,6 +1115,7 @@ parser_expr_prec(struct parser *state, struct expr **expr, unsigned base_prec)
         }
 
         if (op_tag == TOKEN_DOT) {
+            // TODO: Make this accept arbitrary expression and then check for expr_ident?
             if (!parser_check_sym(state, &field, "Expected field name after '.'"))
                 goto fail;
 

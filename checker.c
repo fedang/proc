@@ -4253,6 +4253,7 @@ checker_validate_var_init(struct checker *state, struct decl_var *var,
 {
     struct expr_macro *macro;
     struct expr_array *array;
+    struct expr_struct *strukt;
     size_t i;
 
     /*
@@ -4276,6 +4277,15 @@ checker_validate_var_init(struct checker *state, struct decl_var *var,
         array = EXPR_AS_ARRAY(init);
         for (i = 0; i < array->args_count; i++) {
             if (!checker_validate_var_init(state, var, array->args[i]))
+                return false;
+        }
+        return true;
+    }
+
+    if (EXPR_IS_STRUCT(init)) {
+        strukt = EXPR_AS_STRUCT(init);
+        for (i = 0; i < strukt->fields_count; i++) {
+            if (!checker_validate_var_init(state, var, strukt->fields[i].value))
                 return false;
         }
         return true;

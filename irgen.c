@@ -1702,10 +1702,11 @@ irgen_const_value(struct irgen *state, struct type *type, struct expr *expr)
 {
     struct expr_macro *macro;
     struct expr_array *array;
-    struct expr *leaf;
-    struct type *leaf_type;
+    struct expr_struct *strukt;
+    struct expr *leaf, *field_val;
+    struct type *leaf_type, *field_type;
     struct irval val;
-    size_t i;
+    size_t i, j;
 
     while (expr && EXPR_IS_MACRO(expr) &&
            EXPR_AS_MACRO(expr)->macro.tag == MACRO_EXPR) {
@@ -1773,6 +1774,38 @@ irgen_const_value(struct irgen *state, struct type *type, struct expr *expr)
             irgen_const_value(state, type->array.item, array->args[i]);
         }
         IR_EMITF(state, " ]");
+        return;
+    }
+
+    if (EXPR_IS_STRUCT(expr)) {
+        if (type->strukt.fields_count == 0) {
+            IR_EMITF(state, "zeroinitializer");
+            return;
+        }
+        strukt = EXPR_AS_STRUCT(expr);
+        IR_EMITF(state, "{ ");
+        for (i = 0; i < type->strukt.fields_count; i++) {
+            if (i != 0)
+                IR_EMITF(state, ", ");
+            field_type = type->strukt.fields[i].type;
+            irgen_type(state, field_type);
+            IR_EMITC(state, ' ');
+
+            field_val = NULL;
+            for (j = 0; j < strukt->fields_count; j++) {
+                if (strukt->fields[j].field->sym == type->strukt.fields[i].name) {
+                    field_val = strukt->fields[j].value;
+                    break;
+                }
+            }
+
+            if (field_val) {
+                irgen_const_value(state, field_type, field_val);
+            } else {
+                IR_EMITF(state, "zeroinitializer");
+            }
+        }
+        IR_EMITF(state, " }");
         return;
     }
 

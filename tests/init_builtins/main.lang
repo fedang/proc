@@ -24,6 +24,10 @@ var g_ct_zero: int = @zero(int) + 9
 var g_fill_null: [*u8, 2] = @fill(@cast(*u8, 0), 2)
 var g_arr_lit: [int, 3] = [10, @zero(), 30]
 var g_arr_2d: [[u8, 2], 2] = [[1, 2], @fill(3, 2)]
+var g_struct_lit: Point = Point { x = 7; y = true }
+var g_struct_part: Point = Point { x = 9 }
+var g_anon_lit: struct { a: u8; b: [i32, 2]; buf: [u8, 64] } = struct { a = 4; b = [5, 6]; buf = @fill(0, 64) }
+var g_empty_lit: Empty = Empty {}
 
 var eval_calls: int = 0
 
@@ -174,6 +178,13 @@ proc main(): int {
     if g_arr_lit[0] != 10 || g_arr_lit[1] != 0 || g_arr_lit[2] != 30 || g_arr_2d[0][1] != 2 || g_arr_2d[1][0] != 3 {
         return 20
     }
+    if g_struct_lit.x != 7 || !g_struct_lit.y || g_struct_part.x != 9 || g_struct_part.y {
+        return 21
+    }
+    if g_anon_lit.a != 4 || g_anon_lit.b[0] != 5 || g_anon_lit.b[1] != 6 || g_anon_lit.buf[63] != 0 {
+        return 22
+    }
+    _ = g_empty_lit
 
     return 0
 }
