@@ -8,6 +8,7 @@
 #include "symbol.h"
 #include "type.h"
 #include "span.h"
+#include "attr.h"
 #include "value.h"
 
 #define EXPR_IS_T(x, t)     (((const struct expr *)(x))->tag == (t))
@@ -146,6 +147,7 @@ struct macro {
 
 struct expr {
     struct span span;
+    struct attr *attr;
     struct type *type;
     enum expr_tag tag;
     struct value ctval;
