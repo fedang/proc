@@ -23,11 +23,11 @@ checker_root_push(struct checker *state, const char *name, struct type *type)
     scope_push(state->root_scope, symbol_make(name), type, NULL, BIND_TYPE);
 }
 
-static unsigned
+static size_t
 checker_local_push(struct checker *state, struct symbol *sym,
                    struct type *type)
 {
-    unsigned slot;
+    size_t slot;
 
     if (state->locals_count >= state->locals_size) {
         state->locals_size = state->locals_size ? state->locals_size * 2 : 64;
@@ -45,17 +45,36 @@ checker_local_push(struct checker *state, struct symbol *sym,
 }
 
 static void
-checker_local_pop(struct checker *state, unsigned n)
+checker_local_pop(struct checker *state, size_t n)
 {
-    assert(state->locals_count >= n && "invalid pop");
+    assert(state->locals_count >= n && n >= state->locals_base && "invalid pop");
     state->locals_count = n;
 }
 
 static void
-checker_local_clear(struct checker *state)
+checker_local_begin(struct checker *state, struct local_frame *frame,
+                    struct type *ret_type)
 {
     checker_local_pop(state, 0);
+    frame->loop_depth = state->loop_depth;
+    frame->ret_type = state->ret_type;
+    frame->locals_base = state->locals_base;
+    frame->next_slot = state->next_slot;
+
+    state->loop_depth = 0;
+    state->ret_type = ret_type;
+    state->locals_base = state->locals_count;
     state->next_slot = 0;
+}
+
+static void
+checker_local_end(struct checker *state, struct local_frame *frame)
+{
+    checker_local_pop(state, state->locals_base);
+    state->loop_depth = frame->loop_depth;
+    state->ret_type = frame->ret_type;
+    state->locals_base = frame->locals_base;
+    state->next_slot = frame->next_slot;
 }
 
 void
@@ -69,6 +88,7 @@ checker_init(struct checker *state, struct modcache *cache)
     state->locals = NULL;
     state->locals_count = 0;
     state->locals_size = 0;
+    state->locals_base = 0;
     state->next_slot = 0;
     state->links = NULL;
     state->links_count = 0;
@@ -1903,7 +1923,7 @@ checker_expr_ident(struct checker *state, struct expr_ident *expr)
 {
     struct binding *bind;
     struct type *type;
-    int i;
+    size_t i;
 
     if (expr->sym == symbol_underscore) {
         TYCHK_ERROR(state, expr->expr.span,
@@ -1912,10 +1932,10 @@ checker_expr_ident(struct checker *state, struct expr_ident *expr)
         return false;
     }
 
-    for (i = state->locals_count - 1; i >= 0; i--) {
-        if (state->locals[i].sym == expr->sym) {
-            expr->expr.type = state->locals[i].type;
-            expr->slot = state->locals[i].slot;
+    for (i = state->locals_count; i > state->locals_base; i--) {
+        if (state->locals[i - 1].sym == expr->sym) {
+            expr->expr.type = state->locals[i - 1].type;
+            expr->slot = state->locals[i - 1].slot;
             return true;
         }
     }
@@ -3412,8 +3432,7 @@ checker_expr_block(struct checker *state, struct expr_block *expr)
 {
     struct decl *item;
     struct expr *item_expr;
-    size_t i;
-    unsigned locals;
+    size_t i, locals;
     bool ok, diverges;
 
     locals = state->locals_count;
@@ -4329,6 +4348,7 @@ checker_validate_decl(struct checker *state, struct decl *decl)
     struct decl_var *var;
     struct proc_arg *ptr;
     struct scope *saved;
+    struct local_frame frame;
     size_t i;
     bool ok = true;
 
@@ -4392,16 +4412,20 @@ checker_validate_decl(struct checker *state, struct decl *decl)
                 return false;
             }
 
+            checker_local_begin(state, &frame, NULL);
             if (!checker_expr_typed(state, var->value, var->type, NULL)) {
                 if (!type_is_invalid(var->value->type)) {
                     TYCHK_ERROR(state, var->value->span,
                                 "Cannot initialize variable of type '%pT' with type '%pT'\n",
                                 var->type, var->value->type);
                 }
+                checker_local_end(state, &frame);
                 return false;
             }
 
-            return checker_validate_var_init(state, var, var->value);
+            ok = checker_validate_var_init(state, var, var->value);
+            checker_local_end(state, &frame);
+            return ok;
 
         case DECL_PROC:
             proc = DECL_AS_PROC(decl);
@@ -4411,7 +4435,7 @@ checker_validate_decl(struct checker *state, struct decl *decl)
             if (!proc->body)
                 return true;
 
-            assert(state->locals_count == 0 && "leftover locals!");
+            checker_local_begin(state, &frame, proc->out);
             for (i = 0; i < proc->args_count; i++) {
                 ptr = &proc->args[i];
                 if (ptr->sym != symbol_underscore) {
@@ -4419,11 +4443,8 @@ checker_validate_decl(struct checker *state, struct decl *decl)
                 }
             }
 
-            state->loop_depth = 0;
-            state->ret_type = proc->out;
             ok = checker_expr(state, proc->body, NULL);
-            state->ret_type = NULL;
-            checker_local_clear(state);
+            checker_local_end(state, &frame);
 
             if (ok && !type_is_invalid(proc->out) && !TYPE_IS_VOID(proc->out)
                    && !expr_returns(proc->body)) {
@@ -4505,5 +4526,6 @@ checker_modcache(struct checker *state)
         }
     }
 
+    assert(state->locals_count == 0 && state->locals_base == 0);
     return ok;
 }

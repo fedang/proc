@@ -15,16 +15,25 @@ struct local_var {
     size_t slot;
 };
 
+// XXX: Mismatch between checker slot (size_t) and irgen
+struct local_frame {
+    struct type *ret_type;
+    size_t loop_depth;
+    size_t locals_base;
+    size_t next_slot;
+};
+
 struct checker {
     struct modcache *cache;
     struct eval eval;
-    unsigned loop_depth;
-    struct type *ret_type;
     struct scope *root_scope;
     struct scope *curr_scope;
     struct local_var *locals;
     size_t locals_count;
     size_t locals_size;
+    struct type *ret_type;
+    size_t loop_depth;
+    size_t locals_base;
     size_t next_slot;
     struct binding **links;
     size_t links_count;
