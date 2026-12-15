@@ -1,0 +1,104 @@
+#comptime
+#comptime
+proc duplicate_attr(): int {
+    return 1
+}
+
+#comptime(1)
+proc attr_with_arg(): int {
+    return 1
+}
+
+#comptime
+#noinline
+proc conflicting_attr(): int {
+    return 1
+}
+
+#comptime
+#extern
+proc external_comptime(): int
+
+#comptime
+proc missing_body(): int
+
+#comptime
+struct CtBox {
+    value: int
+}
+
+#comptime
+proc make_ct(x: int): CtBox {
+    return CtBox { value = x }
+}
+
+// A procedure that mentions a compile-time type is implicitly compile-time
+proc auto_ct(x: int): CtBox {
+    return CtBox { value = x }
+}
+
+#extern
+proc external_ct_type(x: CtBox): int
+
+proc runtime_call(): int {
+    return make_ct(1).value
+}
+
+proc runtime_auto_call(): int {
+    return auto_ct(1).value
+}
+
+proc runtime_local(): int {
+    var box: CtBox = CtBox { value = 1 }
+    return box.value
+}
+
+proc runtime_reference(): int {
+    let p = make_ct
+    return 1
+}
+
+proc runtime_address(): int {
+    let p = &auto_ct
+    return 1
+}
+
+var global_box: CtBox = CtBox { value = 1 }
+
+sig Plugin {
+    #comptime
+    proc init(x: int): int
+    proc run(x: int): int
+}
+
+module Impl : Plugin {
+    #comptime
+    proc init(x: int): int {
+        return x + 1
+    }
+
+    proc run(x: int): int {
+        return x * 2
+    }
+}
+
+var g_vt: *Plugin = &Impl
+
+proc bad_vtable_member(): int {
+    return g_vt.init(1)
+}
+
+sig CtSig {
+    #comptime
+    proc ct(x: int): int
+}
+
+module CtImpl : CtSig {
+    proc ct(x: int): int {
+        return x
+    }
+}
+
+proc main(): int {
+    return 0
+}

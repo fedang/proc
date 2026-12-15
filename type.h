@@ -149,6 +149,7 @@ size_t type_offsetof(const struct type *type, unsigned index);
 bool type_field_lookup(const struct type *type, struct symbol *name,
                        struct type **out_type, unsigned *out_index);
 
+bool type_is_comptime(const struct type *type);
 
 bool type_is_untyped(const struct type *type);
 

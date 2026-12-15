@@ -4,6 +4,7 @@
 #include <assert.h>
 
 #include "type.h"
+#include "decl.h"
 #include "scope.h"
 #include "report.h"
 #include "options.h"
@@ -979,6 +980,58 @@ type_format(FILE *out, const struct type *type)
         default:
             unreachable();
     }
+}
+
+static bool
+type_is_comptime_depth(const struct type *type, unsigned depth)
+{
+    size_t i;
+
+    if (!type || depth > 32)
+        return false;
+
+    switch (type->tag) {
+        case TYPE_PTR:
+            return type_is_comptime_depth(type->pointer, depth + 1);
+
+        case TYPE_ARRAY:
+            return type_is_comptime_depth(type->array.item, depth + 1);
+
+        case TYPE_SLICE:
+            return type_is_comptime_depth(type->slice.item, depth + 1);
+
+        case TYPE_PROC:
+            if (type_is_comptime_depth(type->proc.out, depth + 1))
+                return true;
+            for (i = 0; i < type->proc.args_count; i++) {
+                if (type_is_comptime_depth(type->proc.args[i], depth + 1))
+                    return true;
+            }
+            return false;
+
+        case TYPE_OPAQUE:
+            return type->opaque.bind && BIND_IS_COMPTIME(type->opaque.bind);
+
+        case TYPE_STRUCT:
+            if (type->strukt.decl && type->strukt.decl->decl.bind &&
+                BIND_IS_COMPTIME(type->strukt.decl->decl.bind))
+                return true;
+            for (i = 0; i < type->strukt.fields_count; i++) {
+                if (type_is_comptime_depth(type->strukt.fields[i].type,
+                                           depth + 1))
+                    return true;
+            }
+            return false;
+
+        default:
+            return false;
+    }
+}
+
+bool
+type_is_comptime(const struct type *type)
+{
+    return type_is_comptime_depth(type, 0);
 }
 
 bool

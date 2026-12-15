@@ -1,0 +1,19 @@
+#comptime
+struct Pair {
+    a: int
+    b: int
+}
+
+#comptime
+type PairAlias = Pair
+
+#comptime
+proc make_pair(x: int): PairAlias {
+    return Pair { a = x; b = x * 2 }
+}
+
+#comptime
+proc total(x: int): int {
+    let p: PairAlias = make_pair(x)
+    return p.a + p.b
+}

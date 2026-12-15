@@ -13,10 +13,11 @@
 #define BIND_LINKED (1 << 3)
 #define BIND_EXTERN (1 << 4)
 #define BIND_EXPORT (1 << 5)
-#define BIND_EMIT   (1 << 6)
-#define BIND_ATTR   (1 << 7)
-#define BIND_CONST  (1 << 8)
-#define BIND_LET    (1 << 9)
+#define BIND_EMIT     (1 << 6)
+#define BIND_ATTR     (1 << 7)
+#define BIND_CONST    (1 << 8)
+#define BIND_LET      (1 << 9)
+#define BIND_COMPTIME (1 << 10)
 
 #define BIND_CHECK_FLAG(b, f)   (((b)->flags & (f)) == (f))
 #define BIND_CLEAR_FLAG(b, f)   ((b)->flags &= ~(f))
@@ -32,6 +33,7 @@
 #define BIND_IS_ATTR(b)     BIND_CHECK_FLAG(b, BIND_ATTR)
 #define BIND_IS_CONST(b)    BIND_CHECK_FLAG(b, BIND_CONST)
 #define BIND_IS_LET(b)      BIND_CHECK_FLAG(b, BIND_LET)
+#define BIND_IS_COMPTIME(b) BIND_CHECK_FLAG(b, BIND_COMPTIME)
 
 #define SCOPE_FILE   (1 << 0)
 #define SCOPE_OPAQUE (1 << 1)

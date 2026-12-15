@@ -1,0 +1,62 @@
+=== COMPILE EXIT: 1 ===
+main.lang:2: error: Duplicate attribute '#comptime'
+    2 | #comptime
+      | ^~~~~~~~~
+main.lang:7: error: Attribute '#comptime' does not take arguments
+    7 | #comptime(1)
+      | ^~~~~~~~~~~~
+main.lang:12: error: Compile-time procedure 'conflicting_attr' cannot have linkage or codegen attributes
+   12 | #comptime
+      | ^~~~~~~~~~
+   13 | #noinline
+      | ...
+   15 |     return 1
+   16 | }
+      |
+main.lang:18: error: Compile-time procedure 'external_comptime' cannot have linkage or codegen attributes
+   18 | #comptime
+      | ^~~~~~~~~~
+   19 | #extern
+   20 | proc external_comptime(): int
+      |
+main.lang:22: error: Compile-time procedure 'missing_body' must have a body
+   22 | #comptime
+      | ^~~~~~~~~~
+   23 | proc missing_body(): int
+      |
+main.lang:40: error: External procedure 'external_ct_type' cannot use compile-time types
+   40 | #extern
+      | ^~~~~~~~
+   41 | proc external_ct_type(x: CtBox): int
+      |
+main.lang:66: error: Global variable 'global_box' cannot have compile-time type 'CtBox'
+   66 | var global_box: CtBox = CtBox { value = 1 }
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:97: error: Compile-time mismatch for 'ct' in module 'CtImpl'
+   97 |     proc ct(x: int): int {
+      |     ^~~~~~~~~~~~~~~~~~~~~~~
+   98 |         return x
+   99 |     }
+      |
+main.lang:44: error: Compile-time procedure cannot be called at runtime
+   44 |     return make_ct(1).value
+      |            ^~~~~~~~~~
+main.lang:48: error: Compile-time procedure cannot be called at runtime
+   48 |     return auto_ct(1).value
+      |            ^~~~~~~~~~
+main.lang:52: error: Compile-time struct 'CtBox' cannot be constructed at runtime
+   52 |     var box: CtBox = CtBox { value = 1 }
+      |                      ^~~~~~~~~~~~~~~~~~~
+main.lang:52: error: Variable 'box' cannot have compile-time type 'CtBox' in runtime procedure
+   52 |     var box: CtBox = CtBox { value = 1 }
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:57: error: Compile-time procedure 'make_ct' cannot be used at runtime
+   57 |     let p = make_ct
+      |             ^~~~~~~
+main.lang:62: error: Compile-time procedure 'auto_ct' cannot be used at runtime
+   62 |     let p = &auto_ct
+      |              ^~~~~~~
+main.lang:88: error: Compile-time member 'init' is not available through vtable pointer '*Plugin'
+   88 |     return g_vt.init(1)
+      |            ^~~~~~~~~
+info: Failed semantic analysis

@@ -56,18 +56,20 @@ checker_local_pop(struct checker *state, size_t n)
 
 static void
 checker_local_begin(struct checker *state, struct local_frame *frame,
-                    struct type *ret_type)
+                    struct type *ret_type, bool in_comptime)
 {
     checker_local_pop(state, 0);
     frame->loop_depth = state->loop_depth;
     frame->ret_type = state->ret_type;
     frame->locals_base = state->locals_base;
     frame->next_slot = state->next_slot;
+    frame->in_comptime = state->in_comptime;
 
     state->loop_depth = 0;
     state->ret_type = ret_type;
     state->locals_base = state->locals_count;
     state->next_slot = 0;
+    state->in_comptime = in_comptime;
 }
 
 static void
@@ -78,6 +80,7 @@ checker_local_end(struct checker *state, struct local_frame *frame)
     state->ret_type = frame->ret_type;
     state->locals_base = frame->locals_base;
     state->next_slot = frame->next_slot;
+    state->in_comptime = frame->in_comptime;
 }
 
 static void
@@ -130,6 +133,8 @@ checker_init(struct checker *state, struct modcache *cache)
     root = scope_make(NULL, NULL, NULL, NULL);
     state->root_scope = root;
     state->curr_scope = root;
+    state->in_comptime = false;
+    state->in_call_callee = false;
 
     for (i = 0; i < ATTR_COUNT; i++)
         checker_builtin_attr(state, i, builtin_attrs[i]);
@@ -441,6 +446,7 @@ static bool
 checker_attr_align(struct checker *state, struct attr *attr, size_t *out)
 {
     int64_t val;
+    bool saved_ct, ok;
 
     if (!attr->payload) {
         TYCHK_ERROR(state, attr->span,
@@ -449,7 +455,11 @@ checker_attr_align(struct checker *state, struct attr *attr, size_t *out)
         return false;
     }
 
-    if (!checker_expr(state, attr->payload, NULL) ||
+    saved_ct = state->in_comptime;
+    state->in_comptime = true;
+    ok = checker_expr(state, attr->payload, NULL);
+    state->in_comptime = saved_ct;
+    if (!ok ||
         type_is_invalid(attr->payload->type) ||
         !checker_eval_const(state, attr->payload, &val))
         return false;
@@ -487,14 +497,14 @@ checker_check_var_align(struct checker *state, struct decl_var *var)
 
 static bool
 checker_struct_attrs(struct checker *state, struct attr *list,
-                     const char *where, bool *out_packed)
+                     const char *where, bool *out_packed, bool *out_comptime)
 {
     struct attr *attr;
-    bool packed = false, ok = true;
+    bool packed = false, comptime = false, ok = true;
 
     for (attr = list; attr != NULL; attr = attr->next) {
         checker_attr_lookup(state, attr);
-        if (attr->def == state->builtin_attrs[ATTR_PACKED]) {
+        if (out_packed && attr->def == state->builtin_attrs[ATTR_PACKED]) {
             if (packed) {
                 TYCHK_ERROR(state, attr->span,
                             "Duplicate attribute '#%pS'\n", attr->name);
@@ -509,6 +519,22 @@ checker_struct_attrs(struct checker *state, struct attr *list,
                 continue;
             }
             packed = true;
+        } else if (out_comptime &&
+                   attr->def == state->builtin_attrs[ATTR_COMPTIME]) {
+            if (comptime) {
+                TYCHK_ERROR(state, attr->span,
+                            "Duplicate attribute '#%pS'\n", attr->name);
+                ok = false;
+                continue;
+            }
+            if (attr->payload) {
+                TYCHK_ERROR(state, attr->span,
+                            "Attribute '#%pS' does not take arguments\n",
+                            attr->name);
+                ok = false;
+                continue;
+            }
+            comptime = true;
         } else {
             TYCHK_ERROR(state, attr->span,
                         "Attribute '#%pS' is not allowed on %s\n",
@@ -517,7 +543,10 @@ checker_struct_attrs(struct checker *state, struct attr *list,
         }
     }
 
-    *out_packed = packed;
+    if (out_packed)
+        *out_packed = packed;
+    if (out_comptime)
+        *out_comptime = comptime;
     return ok;
 }
 
@@ -552,7 +581,7 @@ checker_decl_attrs(struct checker *state, struct binding *bind)
     bool *seen, is_proc, has_extern = false, has_export = false;
     bool has_link_name = false, has_sym_arg = false;
     bool has_section = false, has_align = false, has_noinline = false;
-    bool in_sig, ok = true;
+    bool has_comptime = false, in_sig, ok = true;
 
     in_sig = bind->scope->decl && DECL_IS_SIG(bind->scope->decl);
     if (!decl->attr)
@@ -581,6 +610,22 @@ checker_decl_attrs(struct checker *state, struct binding *bind)
                 }
                 has_noinline = true;
                 proc->noinline = true;
+            } else if (is_proc &&
+                   attr->def == state->builtin_attrs[ATTR_COMPTIME]) {
+                if (has_comptime) {
+                    TYCHK_ERROR(state, attr->span,
+                                "Duplicate attribute '#%pS'\n", attr->name);
+                    ok = false;
+                    continue;
+                }
+                if (attr->payload) {
+                    TYCHK_ERROR(state, attr->span,
+                                "Attribute '#%pS' does not take arguments\n",
+                                attr->name);
+                    ok = false;
+                    continue;
+                }
+                has_comptime = true;
             } else {
                 TYCHK_ERROR(state, attr->span,
                             "Attribute '#%pS' is not allowed on signature declarations\n",
@@ -588,6 +633,14 @@ checker_decl_attrs(struct checker *state, struct binding *bind)
                 ok = false;
             }
         }
+        if (has_comptime && has_noinline) {
+            TYCHK_ERROR(state, decl->span,
+                        "Compile-time procedure '%pS' cannot have '#noinline'\n",
+                        bind->sym);
+            return false;
+        }
+        if (has_comptime)
+            BIND_SET_FLAG(bind, BIND_COMPTIME);
         return ok;
     }
 
@@ -647,6 +700,22 @@ checker_decl_attrs(struct checker *state, struct binding *bind)
             }
             has_noinline = true;
             proc->noinline = true;
+        } else if (is_proc &&
+                   attr->def == state->builtin_attrs[ATTR_COMPTIME]) {
+            if (has_comptime) {
+                TYCHK_ERROR(state, attr->span,
+                            "Duplicate attribute '#%pS'\n", attr->name);
+                ok = false;
+                continue;
+            }
+            if (attr->payload) {
+                TYCHK_ERROR(state, attr->span,
+                            "Attribute '#%pS' does not take arguments\n",
+                            attr->name);
+                ok = false;
+                continue;
+            }
+            has_comptime = true;
         } else if (!is_proc && attr->def == state->builtin_attrs[ATTR_ALIGN]) {
             if (has_align) {
                 TYCHK_ERROR(state, attr->span,
@@ -718,6 +787,24 @@ checker_decl_attrs(struct checker *state, struct binding *bind)
                     "Attribute '#link_name' requires '#extern' or '#export' on '%pS'\n",
                     bind->sym);
         return false;
+    }
+
+    if (has_comptime) {
+        if (has_extern || has_export || has_link_name || has_section ||
+            has_noinline || has_align) {
+            TYCHK_ERROR(state, decl->span,
+                        "Compile-time %s '%pS' cannot have linkage or codegen attributes\n",
+                        is_proc ? "procedure" : "variable", bind->sym);
+            return false;
+        }
+        if (is_proc && !proc->body) {
+            TYCHK_ERROR(state, decl->span,
+                        "Compile-time procedure '%pS' must have a body\n",
+                        bind->sym);
+            return false;
+        }
+        BIND_SET_FLAG(bind, BIND_COMPTIME);
+        BIND_CLEAR_FLAG(bind, BIND_EMIT | BIND_LINKED | BIND_EXTERN | BIND_EXPORT);
     }
 
     if (!ok)
@@ -1409,8 +1496,15 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
              * We deliberatly allow untyped integers here as they are safe
              * to evaluate in the constant folder
              */
-            if (!checker_expr(state, array->args[1], NULL))
-                return NULL;
+            {
+                bool saved_ct, ok_cnt;
+                saved_ct = state->in_comptime;
+                state->in_comptime = true;
+                ok_cnt = checker_expr(state, array->args[1], NULL);
+                state->in_comptime = saved_ct;
+                if (!ok_cnt)
+                    return NULL;
+            }
 
             if (type_is_invalid(array->args[1]->type))
                 return type_get_invalid();
@@ -1428,7 +1522,8 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
                 return NULL;
             }
 
-            if (!checker_struct_attrs(state, expr->attr, "types", &packed))
+            if (!checker_struct_attrs(state, expr->attr, "types", &packed,
+                                      NULL))
                 return NULL;
 
             for (i = 0; i < strukt->fields_count; i++) {
@@ -1981,6 +2076,14 @@ checker_seal_module(struct checker *state, struct decl_module *mod)
             continue;
         }
 
+        if (BIND_IS_COMPTIME(sig_bind) != BIND_IS_COMPTIME(bind)) {
+            TYCHK_ERROR(state, bind->decl->span,
+                        "Compile-time mismatch for '%pS' in module '%pS'\n",
+                        sig_bind->sym, mod->sym);
+            ok = false;
+            continue;
+        }
+
         /*
          * The module's binding matches the signature, unseal it
          */
@@ -2141,9 +2244,11 @@ static bool
 checker_eval_const_decl(struct checker *state, struct decl_const *konst,
                         struct value *out_val)
 {
-    bool ok = true;
+    bool saved_ct, ok = true;
 
     *out_val = value_make_invalid();
+    saved_ct = state->in_comptime;
+    state->in_comptime = true;
 
     if (konst->type) {
         if (!checker_resolve_type(state, &konst->type)) {
@@ -2162,6 +2267,7 @@ checker_eval_const_decl(struct checker *state, struct decl_const *konst,
                     "Constant '%pS' requires an initializer\n",
                     konst->sym);
         konst->type = type_get_invalid();
+        state->in_comptime = saved_ct;
         return false;
     }
 
@@ -2174,26 +2280,31 @@ checker_eval_const_decl(struct checker *state, struct decl_const *konst,
                             konst->type, konst->value->type);
             }
             konst->type = type_get_invalid();
+            state->in_comptime = saved_ct;
             return false;
         }
         if (!ok || type_is_invalid(konst->type) ||
             type_is_invalid(konst->value->type)) {
             konst->type = type_get_invalid();
+            state->in_comptime = saved_ct;
             return false;
         }
     } else {
         if (!checker_expr(state, konst->value, NULL)) {
             konst->value->type = type_get_invalid();
             konst->type = type_get_invalid();
+            state->in_comptime = saved_ct;
             return false;
         }
         if (type_is_invalid(konst->value->type)) {
             konst->type = type_get_invalid();
+            state->in_comptime = saved_ct;
             return false;
         }
         if (!TYPE_IS_ANY_INT(konst->value->type) &&
             !checker_expr_infer(state, konst->value, NULL, "constant")) {
             konst->type = type_get_invalid();
+            state->in_comptime = saved_ct;
             return false;
         }
         if (!TYPE_IS_ANY_INT(konst->value->type) &&
@@ -2202,10 +2313,13 @@ checker_eval_const_decl(struct checker *state, struct decl_const *konst,
                         "Constant '%pS' has unsized type '%pT'\n",
                         konst->sym, konst->value->type);
             konst->type = type_get_invalid();
+            state->in_comptime = saved_ct;
             return false;
         }
         konst->type = konst->value->type;
     }
+
+    state->in_comptime = saved_ct;
 
     switch (eval_try_ctval(&state->eval, konst->value)) {
         case EVAL_OK:
@@ -2319,6 +2433,8 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
              */
             if (bind->decl->bind && bind->decl->bind != bind) {
                 bind->type = checker_rebind_forwarded(state, bind);
+                if (bind->type && type_is_comptime(bind->type))
+                    BIND_SET_FLAG(bind, BIND_COMPTIME);
                 break;
             }
 
@@ -2334,6 +2450,8 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
             }
 
             bind->type = d_type->type;
+            if (ok && bind->type && type_is_comptime(bind->type))
+                BIND_SET_FLAG(bind, BIND_COMPTIME);
             break;
 
         case DECL_STRUCT:
@@ -2380,6 +2498,9 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
 
             if (!ok) {
                 bind->type = type_get_invalid();
+            } else if (BIND_IS_COMPTIME(bind) || type_is_comptime(type)) {
+                BIND_SET_FLAG(bind, BIND_COMPTIME);
+                BIND_CLEAR_FLAG(bind, BIND_EMIT | BIND_LINKED);
             }
             break;
 
@@ -2435,8 +2556,20 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                                            scratch_data(&scratch), proc->args_count);
                 scratch_end(&scratch);
 
-                if (!checker_register_link(state, bind))
+                if (BIND_IS_COMPTIME(bind) || type_is_comptime(bind->type)) {
+                    if (BIND_IS_EXTERN(bind)) {
+                        TYCHK_ERROR(state, proc->decl.span,
+                                    "External procedure '%pS' cannot use compile-time types\n",
+                                    proc->sym);
+                        bind->type = type_get_invalid();
+                        ok = false;
+                    } else {
+                        BIND_SET_FLAG(bind, BIND_COMPTIME);
+                        BIND_CLEAR_FLAG(bind, BIND_EMIT | BIND_LINKED);
+                    }
+                } else if (!checker_register_link(state, bind)) {
                     ok = false;
+                }
             } else {
                 bind->type = type_get_invalid();
             }
@@ -2488,13 +2621,24 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                                 var->sym, var->type);
                     ok = false;
                     var->type = type_get_invalid();
+                } else if (!BIND_IS_COMPTIME(bind) &&
+                           type_is_comptime(var->type)) {
+                    TYCHK_ERROR(state, var->decl.span,
+                                "Global variable '%pS' cannot have compile-time type '%pT'\n",
+                                var->sym, var->type);
+                    ok = false;
+                    var->type = type_get_invalid();
                 }
             }
+
+            if (BIND_IS_COMPTIME(bind))
+                BIND_CLEAR_FLAG(bind, BIND_EMIT | BIND_LINKED);
 
             bind->type = var->type;
             if (!checker_check_var_align(state, var))
                 ok = false;
-            if (ok && !checker_register_link(state, bind))
+            if (ok && !BIND_IS_COMPTIME(bind) &&
+                !checker_register_link(state, bind))
                 ok = false;
             break;
 
@@ -3163,6 +3307,25 @@ checker_expr_ident(struct checker *state, struct expr_ident *expr)
         return false;
     }
 
+    if (!state->in_comptime && BIND_IS_COMPTIME(bind)) {
+        struct decl *orig_decl;
+        orig_decl = bind->orig_decl ? bind->orig_decl : bind->decl;
+        if (orig_decl && DECL_IS_VAR(orig_decl)) {
+            TYCHK_ERROR(state, expr->expr.span,
+                        "Compile-time variable '%pS' cannot be used at runtime\n",
+                        expr->sym);
+            expr->expr.type = type_get_invalid();
+            return false;
+        }
+        if (!state->in_call_callee) {
+            TYCHK_ERROR(state, expr->expr.span,
+                        "Compile-time procedure '%pS' cannot be used at runtime\n",
+                        expr->sym);
+            expr->expr.type = type_get_invalid();
+            return false;
+        }
+    }
+
     if (BIND_IS_CONST(bind))
         expr->expr.ctval = bind->ctval;
     expr->expr.type = type;
@@ -3625,18 +3788,37 @@ static bool
 checker_expr_call(struct checker *state, struct expr_call *expr)
 {
     struct binding *bind;
+    struct decl *callee_decl;
     struct type *proc;
     size_t i;
-    bool diverges;
+    bool saved_callee, ok_op, diverges;
 
-    if (!checker_expr_typed(state, expr->op, NULL,
-                            "callee expression"))
+    saved_callee = state->in_call_callee;
+    state->in_call_callee = true;
+    ok_op = checker_expr_typed(state, expr->op, NULL, "callee expression");
+    state->in_call_callee = saved_callee;
+    if (!ok_op)
         return false;
 
     proc = expr->op->type;
     if (type_is_invalid(proc)) {
         expr->expr.type = type_get_invalid();
         return true;
+    }
+
+    if (!state->in_comptime) {
+        bind = expr_get_binding(expr->op);
+        callee_decl = bind ? (bind->orig_decl ? bind->orig_decl : bind->decl)
+                           : NULL;
+        if (type_is_comptime(proc) ||
+            (bind && BIND_IS_COMPTIME(bind)) ||
+            (callee_decl && callee_decl->bind &&
+             BIND_IS_COMPTIME(callee_decl->bind))) {
+            TYCHK_ERROR(state, expr->expr.span,
+                        "Compile-time procedure cannot be called at runtime\n");
+            expr->expr.type = type_get_invalid();
+            return false;
+        }
     }
 
     if (TYPE_IS_NEVER(proc)) {
@@ -3885,6 +4067,25 @@ checker_expr_access(struct checker *state, struct expr_access *expr)
             return false;
         }
 
+        if (!state->in_comptime && BIND_IS_COMPTIME(bind)) {
+            struct decl *orig_decl;
+            orig_decl = bind->orig_decl ? bind->orig_decl : bind->decl;
+            if (orig_decl && DECL_IS_VAR(orig_decl)) {
+                TYCHK_ERROR(state, expr->expr.span,
+                            "Compile-time variable '%pS' cannot be used at runtime\n",
+                            expr->field);
+                expr->expr.type = type_get_invalid();
+                return false;
+            }
+            if (!state->in_call_callee) {
+                TYCHK_ERROR(state, expr->expr.span,
+                            "Compile-time procedure '%pS' cannot be used at runtime\n",
+                            expr->field);
+                expr->expr.type = type_get_invalid();
+                return false;
+            }
+        }
+
         if (BIND_IS_CONST(bind))
             expr->expr.ctval = bind->ctval;
         expr->expr.type = type;
@@ -3915,6 +4116,10 @@ checker_expr_access(struct checker *state, struct expr_access *expr)
                 TYCHK_ERROR(state, expr->expr.span,
                             "Type '%pS' cannot be used as a value\n",
                             expr->field);
+            } else if (bind && BIND_IS_COMPTIME(bind)) {
+                TYCHK_ERROR(state, expr->expr.span,
+                            "Compile-time member '%pS' is not available through vtable pointer '*%pT'\n",
+                            expr->field, type);
             } else {
                 TYCHK_ERROR(state, expr->expr.span,
                             "Signature '%pT' has no member named '%pS'\n",
@@ -4239,6 +4444,14 @@ checker_expr_struct(struct checker *state, struct expr_struct *expr,
         return false;
     }
 
+    if (!state->in_comptime && type_is_comptime(type)) {
+        TYCHK_ERROR(state, expr->expr.span,
+                    "Compile-time struct '%pT' cannot be constructed at runtime\n",
+                    type);
+        expr->expr.type = type_get_invalid();
+        return false;
+    }
+
     if (!checker_resolve_layout(state, type)) {
         expr->expr.type = type_get_invalid();
         return false;
@@ -4496,8 +4709,15 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
             return false;
         }
 
-        if (!checker_expr(state, expr->args[1], NULL))
-            return false;
+        {
+            bool saved_ct, ok_cnt;
+            saved_ct = state->in_comptime;
+            state->in_comptime = true;
+            ok_cnt = checker_expr(state, expr->args[1], NULL);
+            state->in_comptime = saved_ct;
+            if (!ok_cnt)
+                return false;
+        }
 
         type = checker_resolve_raw(state, expr->args[0]);
         if (!type)
@@ -5346,6 +5566,13 @@ checker_decl_var(struct checker *state, struct decl_var *decl)
                     decl->sym, decl->type);
         ok = false;
         decl->type = type_get_invalid();
+    } else if (!state->in_comptime && !type_is_invalid(decl->type) &&
+               type_is_comptime(decl->type)) {
+        TYCHK_ERROR(state, decl->decl.span,
+                    "Variable '%pS' cannot have compile-time type '%pT' in runtime procedure\n",
+                    decl->sym, decl->type);
+        ok = false;
+        decl->type = type_get_invalid();
     }
 
     if (!checker_check_var_align(state, decl))
@@ -5555,7 +5782,7 @@ checker_register_decl(struct checker *state, struct decl *decl)
     struct scope *saved, *scope;
     struct binding *bind;
     struct symbol *prefix;
-    bool packed, ok = true;
+    bool packed, comptime, ok = true;
 
     switch (decl->tag) {
         case DECL_PROC:
@@ -5590,7 +5817,8 @@ checker_register_decl(struct checker *state, struct decl *decl)
 
         case DECL_STRUCT:
             strukt = DECL_AS_STRUCT(decl);
-            if (!checker_struct_attrs(state, decl->attr, "structs", &packed))
+            if (!checker_struct_attrs(state, decl->attr, "structs", &packed,
+                                      &comptime))
                 ok = false;
             if (!checker_register_binding(state, decl, strukt->sym)) {
                 ok = false;
@@ -5604,20 +5832,25 @@ checker_register_decl(struct checker *state, struct decl *decl)
 
             bind = scope_push(state->curr_scope, strukt->sym,
                               strukt->type, decl,
-                              BIND_TYPE | BIND_LINKED | BIND_EMIT);
+                              comptime
+                              ? (BIND_TYPE | BIND_COMPTIME)
+                              : (BIND_TYPE | BIND_LINKED | BIND_EMIT));
             decl->bind = bind;
             return ok;
 
         case DECL_TYPE:
             d_type = DECL_AS_TYPE(decl);
-            if (!checker_reject_attrs(state, decl->attr, "type declarations"))
+            if (!checker_struct_attrs(state, decl->attr, "type declarations",
+                                      NULL, &comptime))
                 ok = false;
             if (!checker_register_binding(state, decl, d_type->sym)) {
                 ok = false;
             }
 
             bind = scope_push(state->curr_scope, d_type->sym, NULL, decl,
-                              BIND_TYPE);
+                              comptime
+                              ? (BIND_TYPE | BIND_COMPTIME)
+                              : BIND_TYPE);
 
             /*
              * If no alias type is given, treat as opaque
@@ -5964,7 +6197,7 @@ checker_validate_decl(struct checker *state, struct decl *decl)
                 return false;
             }
 
-            checker_local_begin(state, &frame, NULL);
+            checker_local_begin(state, &frame, NULL, false);
             if (!checker_expr_typed(state, var->value, var->type, NULL)) {
                 if (!type_is_invalid(var->value->type)) {
                     TYCHK_ERROR(state, var->value->span,
@@ -5987,7 +6220,11 @@ checker_validate_decl(struct checker *state, struct decl *decl)
             if (!proc->body)
                 return true;
 
-            checker_local_begin(state, &frame, proc->out);
+            checker_local_begin(state, &frame, proc->out,
+                                (proc->decl.bind &&
+                                 BIND_IS_COMPTIME(proc->decl.bind)) ||
+                                (proc->decl.bind &&
+                                 type_is_comptime(proc->decl.bind->type)));
             for (i = 0; i < proc->args_count; i++) {
                 ptr = &proc->args[i];
                 if (ptr->sym != symbol_underscore) {

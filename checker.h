@@ -37,6 +37,7 @@ struct local_frame {
     size_t loop_depth;
     size_t locals_base;
     size_t next_slot;
+    bool in_comptime;
 };
 
 struct checker {
@@ -45,6 +46,8 @@ struct checker {
     struct scope *root_scope;
     struct binding *builtin_attrs[ATTR_COUNT];
     struct scope *curr_scope;
+    bool in_comptime;
+    bool in_call_callee;
     struct local_var *locals;
     size_t locals_count;
     size_t locals_size;

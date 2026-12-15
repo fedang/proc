@@ -1,0 +1,98 @@
+import ct_mod { ct_total = total; ct_make_pair = make_pair; CtPair = PairAlias }
+
+#comptime
+struct Box {
+    value: int
+}
+
+#comptime
+type BoxAlias = Box
+
+#comptime
+proc make_box(x: int): Box {
+    return Box { value = x * 2 }
+}
+
+#comptime
+proc box_plus_one(x: int): int {
+    let b: Box = Box { value = x }
+    return b.value + 1
+}
+
+#comptime
+proc align_for(x: int): int {
+    return 1 << x
+}
+
+#comptime
+proc array_len(x: int): int {
+    return x + 2
+}
+
+// A procedure that mentions a compile-time type is implicitly compile-time,
+// even without its own '#comptime' attribute
+proc auto_box(x: int): Box {
+    return Box { value = x }
+}
+
+#comptime
+proc total_plus_one(x: int): int {
+    return ct_total(x) + 1
+}
+
+const CT_BOXED: int = box_plus_one(41)
+const CT_AUTO: int = auto_box(42).value
+const CT_IMPORTED: int = ct_total(14)
+const CT_NESTED: int = total_plus_one(13)
+const CT_ALIASED: int = ct_make_pair(6).b
+const ARR_LEN: int = array_len(2)
+
+#align(align_for(3))
+var g_aligned: int = 1
+
+var g_arr: [int, ARR_LEN] = @zero([int, ARR_LEN])
+
+sig Plugin {
+    #comptime
+    proc init(x: int): int
+    proc run(x: int): int
+}
+
+module Impl : Plugin {
+    #comptime
+    proc init(x: int): int {
+        return x + 1
+    }
+
+    proc run(x: int): int {
+        return x * 2
+    }
+}
+
+var g_vt: *Plugin = &Impl
+
+#comptime
+proc impl_init(x: int): int {
+    return Impl.init(x) + 1
+}
+
+const CT_MODULE: int = impl_init(41)
+
+proc main(): int {
+    if CT_BOXED != 42 || CT_AUTO != 42 {
+        return 1
+    }
+    if CT_IMPORTED != 42 || CT_NESTED != 40 || CT_ALIASED != 12 {
+        return 2
+    }
+    if ARR_LEN != 4 || g_arr[3] != 0 {
+        return 3
+    }
+    if g_vt.run(21) != 42 {
+        return 4
+    }
+    if CT_MODULE != 43 {
+        return 5
+    }
+    return 0
+}

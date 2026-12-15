@@ -305,6 +305,7 @@ bool
 sig_binding_is_slot(const struct binding *bind)
 {
     return !BIND_IS_TYPE(bind)
+        && !BIND_IS_COMPTIME(bind)
         && bind->decl
         && (DECL_IS_PROC(bind->decl) || DECL_IS_VAR(bind->decl));
 }
