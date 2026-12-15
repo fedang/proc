@@ -1,0 +1,12 @@
+sig Counter {
+    type Word = int
+    var val: Word
+    proc step(delta: Word): Word
+}
+
+sig Tag {
+}
+
+sig Chain {
+    proc eval(next: *Chain, x: int): int
+}

@@ -319,6 +319,8 @@ expr_lvalue_quals(const struct expr *expr)
 
         case EXPR_ACCESS:
             access = (const struct expr_access *)expr;
+            if (access->is_let)
+                return TYPE_QUAL_CONST;
             if (access->bind) {
                 return BIND_IS_LET(access->bind)
                      ? TYPE_QUAL_CONST

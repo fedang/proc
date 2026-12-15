@@ -7,6 +7,7 @@
 #include "options.h"
 #include "report.h"
 #include "scratch.h"
+#include "sig.h"
 
 #define IR_EMITF(state, ...) \
     fprintf((state)->out, __VA_ARGS__)
@@ -110,6 +111,13 @@ irgen_link_sym(struct irgen *state, struct decl *decl)
     assert(decl->bind && "unresolved decl?");
     assert(BIND_IS_LINKED(decl->bind) && "unlinked struct?");
     return decl->bind->link_sym;
+}
+
+static struct symbol *
+irgen_vtable_sym(struct scope *mod_scope)
+{
+    assert(mod_scope && mod_scope->prefix);
+    return symbol_mangle(symbol_make(".vtable"), mod_scope->prefix);
 }
 
 /*
@@ -576,6 +584,13 @@ irgen_expr_addr(struct irgen *state, struct expr *expr)
                     return IRVAL_POISON();
             }
 
+            if (TYPE_IS_SIG(type)) {
+                ptr = irgen_emit_gep(state, access->op->type, ptr, 1,
+                                     IRVAL_INT(access->index), NULL);
+                return irgen_emit_load(state, access->op->type, ptr,
+                                       false, false);
+            }
+
             return irgen_emit_gep(state, type, ptr, 2,
                                   IRVAL_INT(0), NULL,
                                   IRVAL_INT(access->index), NULL);
@@ -868,6 +883,10 @@ irgen_expr_unop(struct irgen *state, struct expr_unop *expr)
     struct irval op;
 
     if (expr->unop == UNOP_ADDROF) {
+        if (TYPE_IS_MODULE(expr->op->type)) {
+            return IRVAL_GLOBAL(irgen_vtable_sym(
+                                expr->op->type->module.scope)->str);
+        }
         return irgen_expr_addr(state, expr->op);
     }
 
@@ -1857,6 +1876,14 @@ irgen_const_value(struct irgen *state, struct type *type, struct expr *expr)
         return;
     }
 
+    if (EXPR_IS_UNOP(expr) && EXPR_AS_UNOP(expr)->unop == UNOP_ADDROF &&
+        TYPE_IS_MODULE(EXPR_AS_UNOP(expr)->op->type)) {
+        val = IRVAL_GLOBAL(irgen_vtable_sym(
+                           EXPR_AS_UNOP(expr)->op->type->module.scope)->str);
+        irgen_val(state, val);
+        return;
+    }
+
     switch (expr->ctval.tag) {
         case VALUE_INTEGER:
             if (TYPE_IS_PTR(type)) {
@@ -1947,6 +1974,49 @@ irgen_decl_types(struct irgen *state, struct decl *decl)
 }
 
 static void
+irgen_decl_vtable(struct irgen *state, struct decl_module *mod)
+{
+    struct scope *mod_scope, *sig_scope;
+    struct binding *sig_bind, *bind;
+    struct symbol *vtable_sym;
+    size_t count = 0, i = 0;
+
+    mod_scope = mod->type->module.scope;
+    assert(mod->sig && TYPE_IS_SIG(mod->sig));
+    sig_scope = mod->sig->sig.scope;
+    vtable_sym = irgen_vtable_sym(mod_scope);
+
+    for (sig_bind = sig_scope->head; sig_bind != NULL; sig_bind = sig_bind->next) {
+        if (sig_binding_is_slot(sig_bind))
+            count++;
+    }
+
+    if (count == 0) {
+        IR_EMITF(state, "\n@\"%s\" = private constant [1 x i8] zeroinitializer\n",
+                 vtable_sym->str);
+        return;
+    }
+
+    IR_EMITF(state, "\n@\"%s\" = private constant [%zu x ptr] [ ",
+             vtable_sym->str, count);
+
+    for (sig_bind = sig_scope->head; sig_bind != NULL; sig_bind = sig_bind->next) {
+        if (!sig_binding_is_slot(sig_bind))
+            continue;
+
+        bind = scope_lookup_local(mod_scope, sig_bind->sym);
+        assert(bind && BIND_IS_LINKED(bind) && bind->link_sym);
+
+        if (i++ != 0)
+            IR_EMITF(state, ", ");
+
+        IR_EMITF(state, "ptr @\"%s\"", bind->link_sym->str);
+    }
+
+    IR_EMITF(state, " ]\n");
+}
+
+static void
 irgen_decl_bodies(struct irgen *state, struct decl *decl)
 {
     struct decl_module *mod;
@@ -1966,6 +2036,10 @@ irgen_decl_bodies(struct irgen *state, struct decl *decl)
                 block = EXPR_AS_BLOCK(mod->block);
                 for (i = 0; i < block->items_count; i++) {
                     irgen_decl_bodies(state, block->items[i]);
+                }
+
+                if (SCOPE_IS_VTABLE(mod->type->module.scope)) {
+                    irgen_decl_vtable(state, mod);
                 }
             }
             break;

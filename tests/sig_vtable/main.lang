@@ -1,0 +1,103 @@
+import defs { Counter; Tag; Chain }
+import sub
+
+module Inc : Counter {
+    var val: int = 10
+    proc step(delta: int): int {
+        val += delta
+        return val
+    }
+}
+
+module Outer {
+    import defs { Counter }
+
+    module Mul : Counter {
+        var val: int = 2
+        proc step(delta: int): int {
+            val *= delta
+            return val
+        }
+    }
+}
+
+module T1 : Tag {}
+module T2 : Tag {}
+
+module Base : Chain {
+    proc eval(next: *Chain, x: int): int {
+        return x + 1
+    }
+}
+
+module Double : Chain {
+    proc eval(next: *Chain, x: int): int {
+        return next.eval(next, x * 2)
+    }
+}
+
+struct Holder {
+    vt: *Counter
+    bias: int
+}
+
+var g_curr: *Counter = &Inc
+var g_null_vt: *Counter = @null()
+var g_table: [*Counter, 3] = [&sub, &Inc, &Outer.Mul]
+var g_filled: [*Counter, 2] = @fill(&Outer.Mul, 2)
+var g_tag: *Tag = &T1
+
+proc apply_twice(pp: **Counter, d: int): int {
+    pp.val += 1
+    return pp.step(d)
+}
+
+proc main(): int {
+    if g_curr != &Inc || g_curr == &sub {
+        return 1
+    }
+
+    // Dispatch proc and mutate live module var through *Sig
+    if g_table[0].step(3) != 110 || sub.val != 110 {
+        return 2
+    }
+    g_table[0].val = 50
+    if sub.val != 50 || g_table[0].step(2) != 59 {
+        return 3
+    }
+
+    // Nested module vtables, struct embedding, and **Sig auto-deref
+    var h = Holder { vt = &Outer.Mul; bias = 5 }
+    if h.vt.step(3) != 6 || Outer.Mul.val != 6 {
+        return 4
+    }
+    if g_filled[1].val != 6 {
+        return 5
+    }
+
+    var p: *Counter = g_curr
+    if apply_twice(&p, 4) != 15 || Inc.val != 15 {
+        return 6
+    }
+
+    // Zero-slot signature vtables preserve distinct module identity
+    var t2: *Tag = &T2
+    if g_tag != &T1 || g_tag == t2 {
+        return 7
+    }
+
+    // Self-referential *Sig parameter inside signature
+    var c1: *Chain = &Double
+    var c0: *Chain = &Base
+    if c1.eval(c0, 20) != 41 {
+        return 8
+    }
+
+    // @null() unification with *Sig pointers
+    let n_vt = @null(*Counter)
+    if g_null_vt != @null() || n_vt != @null() || g_curr == @null() {
+        return 9
+    }
+
+    return 0
+}

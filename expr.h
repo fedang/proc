@@ -194,6 +194,7 @@ struct expr_access {
     struct symbol *field;
     unsigned index;
     struct binding *bind;
+    bool is_let;
 };
 
 struct expr_array {

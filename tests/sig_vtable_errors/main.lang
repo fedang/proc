@@ -1,0 +1,50 @@
+sig S1 {
+    type Word = int
+    proc f(): Word
+}
+
+sig S2 {
+    proc f(): int
+}
+
+sig OpaqueSig {
+    type Secret
+    proc make(): *Secret
+}
+
+sig NeverSig {
+    var x: never
+}
+
+module Unsealed {
+    proc f(): int { return 0 }
+}
+
+module M1 : S1 {
+    proc f(): int { return 1 }
+}
+
+module OpaqueMod : OpaqueSig {
+    type Secret = int
+    proc make(): *Secret { return @zero() }
+}
+
+proc bad_opaque_param(p: *OpaqueSig) {}
+
+proc bad_never_slot(t: *NeverSig): never {
+    return t.x
+}
+
+proc main(): int {
+    var u = &Unsealed
+    var op = &OpaqueMod
+    var wrong: *S2 = &M1
+    var bare: S1 = @zero()
+    var val = S1
+    var p1: *S1 = &M1
+    var deref = *p1
+    var idx = p1[0]
+    var nope = p1.missing
+    var ty = p1.Word
+    return 0
+}

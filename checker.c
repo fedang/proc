@@ -1290,11 +1290,24 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
             if (!type || type_is_invalid(type))
                 return type;
 
-            if (TYPE_IS_MODULE(type) || TYPE_IS_SIG(type)) {
+            if (TYPE_IS_MODULE(type)) {
                 TYCHK_ERROR(state, expr->span,
                             "Cannot make a pointer type from '%pT'\n",
                             type);
                 return NULL;
+            }
+
+            if (TYPE_IS_SIG(type)) {
+                if (!sig_check_vtable(type, expr->span))
+                    return NULL;
+
+                for (bind = type->sig.scope->head; bind != NULL; bind = bind->next) {
+                    if (sig_binding_is_slot(bind) &&
+                        bind->status == RESOLVE_NONE &&
+                        !checker_resolve_binding(state, bind)) {
+                        return NULL;
+                    }
+                }
             }
 
             return type_get_ptr_qual(NULL, quals, type);
@@ -1960,11 +1973,13 @@ checker_resolve_module(struct checker *state, struct decl_module *mod)
 
     if (mod->sig) {
         if (!checker_resolve_type(state, &mod->sig)) {
+            mod->sig = type_get_invalid();
             ok = false;
         } else if (!TYPE_IS_SIG(mod->sig)) {
             TYCHK_ERROR(state, mod->decl.span,
                         "Expected signature type to seal module '%pS', but got '%pT'\n",
                         mod->sym, mod->sig);
+            mod->sig = type_get_invalid();
             ok = false;
         }
         seal = ok;
@@ -3340,6 +3355,8 @@ static bool
 checker_expr_unop(struct checker *state, struct expr_unop *expr,
                   struct type *target)
 {
+    struct decl_module *mod;
+    struct scope *mod_scope;
     struct type *op_target;
 
     op_target = NULL;
@@ -3372,19 +3389,10 @@ checker_expr_unop(struct checker *state, struct expr_unop *expr,
     if (!checker_expr(state, expr->op, op_target))
         return false;
 
-    if (expr->unop == UNOP_ADDROF) {
-        if (!expr_is_mem(expr->op)) {
-            TYCHK_ERROR(state, expr->expr.span,
-                        "Address-of operator requires a memory location\n");
-            return false;
-        }
-
-        if (TYPE_IS_MODULE(expr->op->type) ||
-            TYPE_IS_SIG(expr->op->type)) {
-            TYCHK_ERROR(state, expr->expr.span,
-                        "Address-of module is not implemented yet\n");
-            return false;
-        }
+    if (expr->unop == UNOP_ADDROF && !expr_is_mem(expr->op)) {
+        TYCHK_ERROR(state, expr->expr.span,
+                    "Address-of operator requires a memory location\n");
+        return false;
     }
 
     if (type_is_invalid(expr->op->type)) {
@@ -3418,6 +3426,48 @@ checker_expr_unop(struct checker *state, struct expr_unop *expr,
             break;
 
         case UNOP_ADDROF:
+            if (TYPE_IS_MODULE(expr->op->type)) {
+                mod_scope = expr->op->type->module.scope;
+                mod = mod_scope->decl ? DECL_AS_MODULE(mod_scope->decl) : NULL;
+                if (!mod || !mod->sig) {
+                    TYCHK_ERROR(state, expr->expr.span,
+                                "Cannot take address of unsealed module '%pS'\n",
+                                mod_scope->name);
+                    expr->expr.type = type_get_invalid();
+                    return false;
+                }
+
+                if (TYPE_IS_RAW(mod->sig)) {
+                    TYCHK_ERROR(state, expr->expr.span,
+                                "Cyclic signature definition for module '%pS'\n",
+                                mod_scope->name);
+                    expr->expr.type = type_get_invalid();
+                    return false;
+                }
+
+                if (type_is_invalid(mod->sig)) {
+                    expr->expr.type = type_get_invalid();
+                    return true;
+                }
+
+                if (!sig_check_vtable(mod->sig, expr->expr.span)) {
+                    expr->expr.type = type_get_invalid();
+                    return false;
+                }
+
+                SCOPE_SET_FLAG(mod_scope, SCOPE_VTABLE);
+                expr->expr.type = type_get_ptr(NULL, mod->sig);
+                break;
+            }
+
+            if (TYPE_IS_SIG(expr->op->type)) {
+                TYCHK_ERROR(state, expr->expr.span,
+                            "Cannot take address of signature '%pT'\n",
+                            expr->op->type);
+                expr->expr.type = type_get_invalid();
+                return false;
+            }
+
             if (!checker_check_packed_align(state, expr->expr.span, expr->op,
                                             expr->op->type,
                                             "take address of")) {
@@ -3737,22 +3787,61 @@ checker_expr_access(struct checker *state, struct expr_access *expr)
         type = type->pointer;
     }
 
-    if (!TYPE_IS_STRUCT(type) && !TYPE_IS_SLICE(type) && !TYPE_IS_RANGE(type)) {
-        TYCHK_ERROR(state, expr->expr.span,
-                    "Cannot access field '%pS' on non-struct type '%pT'\n",
-                    expr->field, type);
-        return false;
-    }
+    if (TYPE_IS_SIG(type)) {
+        if (!TYPE_IS_PTR(expr->op->type)) {
+            TYCHK_ERROR(state, expr->expr.span,
+                        "Cannot access member '%pS' on bare signature '%pT'\n",
+                        expr->field, type);
+            expr->expr.type = type_get_invalid();
+            return false;
+        }
 
-    if (!checker_resolve_field(state, expr->expr.span, type,
-                               expr->field, &field_type, &index)) {
-        expr->expr.type = type_get_invalid();
-        return false;
-    }
+        bind = sig_lookup_slot(type->sig.scope, expr->field, &index);
+        if (!bind) {
+            bind = scope_lookup_local(type->sig.scope, expr->field);
+            if (bind && BIND_IS_TYPE(bind)) {
+                TYCHK_ERROR(state, expr->expr.span,
+                            "Type '%pS' cannot be used as a value\n",
+                            expr->field);
+            } else {
+                TYCHK_ERROR(state, expr->expr.span,
+                            "Signature '%pT' has no member named '%pS'\n",
+                            type, expr->field);
+            }
+            expr->expr.type = type_get_invalid();
+            return false;
+        }
 
-    if (!field_type) {
-        expr->expr.type = type_get_invalid();
-        return true;
+        field_type = checker_binding_type(state, bind, expr->expr.span);
+        if (!field_type) {
+            expr->expr.type = type_get_invalid();
+            return false;
+        }
+
+        if (type_is_invalid(field_type)) {
+            expr->expr.type = type_get_invalid();
+            return true;
+        }
+        expr->is_let = BIND_IS_LET(bind);
+    } else {
+        if (!TYPE_IS_STRUCT(type) && !TYPE_IS_SLICE(type) &&
+            !TYPE_IS_RANGE(type)) {
+            TYCHK_ERROR(state, expr->expr.span,
+                        "Cannot access field '%pS' on non-struct type '%pT'\n",
+                        expr->field, type);
+            return false;
+        }
+
+        if (!checker_resolve_field(state, expr->expr.span, type,
+                                   expr->field, &field_type, &index)) {
+            expr->expr.type = type_get_invalid();
+            return false;
+        }
+
+        if (!field_type) {
+            expr->expr.type = type_get_invalid();
+            return true;
+        }
     }
 
     if (TYPE_IS_PTR(expr->op->type) && type_is_sized(field_type)) {
@@ -3772,7 +3861,8 @@ checker_expr_access(struct checker *state, struct expr_access *expr)
      * While slice 'ptr' propagates the inner type, struct access and
      * slice 'len' must coerce the operand explicitly
      */
-    if (TYPE_IS_STRUCT(type) || (TYPE_IS_SLICE(type) && expr->field == symbol_len)) {
+    if (TYPE_IS_STRUCT(type) || TYPE_IS_SIG(type) ||
+        (TYPE_IS_SLICE(type) && expr->field == symbol_len)) {
         if (!checker_expr_infer(state, expr->op, NULL, "field access operand")) {
             expr->expr.type = type_get_invalid();
             return false;
@@ -5598,6 +5688,10 @@ checker_validate_var_init(struct checker *state, struct decl_var *var,
         }
         return true;
     }
+
+    if (EXPR_IS_UNOP(init) && EXPR_AS_UNOP(init)->unop == UNOP_ADDROF &&
+        TYPE_IS_MODULE(EXPR_AS_UNOP(init)->op->type))
+        return true;
 
     switch (eval_try_ctval(&state->eval, init)) {
         case EVAL_OK:

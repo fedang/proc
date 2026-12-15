@@ -266,3 +266,61 @@ sig_rebind_type(struct type *type, struct scope *scope,
             return type;
     }
 }
+
+bool
+sig_check_vtable(struct type *sig, struct span span)
+{
+    struct scope *sig_scope;
+    struct binding *bind;
+
+    assert(TYPE_IS_SIG(sig));
+    sig_scope = sig->sig.scope;
+    if (!SCOPE_IS_OPAQUE(sig_scope))
+        return true;
+
+    report_error(&span,
+                 "Signature '%pT' with opaque types cannot be used as a vtable\n",
+                 sig);
+
+    for (bind = sig_scope->head; bind != NULL; bind = bind->next) {
+        if (BIND_IS_TYPE(bind) && bind->decl && DECL_IS_TYPE(bind->decl) &&
+            !DECL_AS_TYPE(bind->decl)->type) {
+            report_info(&bind->decl->span,
+                        "Opaque type '%pS' was declared here\n",
+                        bind->sym);
+            break;
+        }
+    }
+
+    return false;
+}
+
+bool
+sig_binding_is_slot(const struct binding *bind)
+{
+    return !BIND_IS_TYPE(bind)
+        && bind->decl
+        && (DECL_IS_PROC(bind->decl) || DECL_IS_VAR(bind->decl));
+}
+
+struct binding *
+sig_lookup_slot(struct scope *sig_scope, struct symbol *name,
+                unsigned *out_slot)
+{
+    struct binding *bind;
+    unsigned slot = 0;
+
+    for (bind = sig_scope->head; bind != NULL; bind = bind->next) {
+        if (!sig_binding_is_slot(bind))
+            continue;
+
+        if (bind->sym == name) {
+            if (out_slot)
+                *out_slot = slot;
+            return bind;
+        }
+        slot++;
+    }
+
+    return NULL;
+}

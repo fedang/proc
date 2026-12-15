@@ -1,0 +1,11 @@
+import defs { Counter }
+
+module sub : Counter
+
+var val: int = 100
+var hidden: int = 7
+
+proc step(delta: int): int {
+    val += delta + hidden
+    return val
+}

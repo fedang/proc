@@ -968,7 +968,12 @@ type_format(FILE *out, const struct type *type)
             break;
 
         case TYPE_SIG:
-            fprintf(out, "<signature>");
+            if (type->sig.scope && type->sig.scope->name) {
+                type_format_named(out, type->sig.scope->decl,
+                                  type->sig.scope->name);
+            } else {
+                fprintf(out, "<signature>");
+            }
             break;
 
         default:

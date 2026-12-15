@@ -1,0 +1,41 @@
+=== COMPILE EXIT: 1 ===
+main.lang:32: error: Signature 'OpaqueSig' with opaque types cannot be used as a vtable
+   32 | proc bad_opaque_param(p: *OpaqueSig) {}
+      |                          ^~~~~~~~~~
+main.lang:11: info: Opaque type 'Secret' was declared here
+   11 |     type Secret
+      |     ^~~~~~~~~~~
+main.lang:35: error: Cannot access uninhabited field 'x' of type 'never' through pointer
+   35 |     return t.x
+      |            ^~~
+main.lang:39: error: Cannot take address of unsealed module 'Unsealed'
+   39 |     var u = &Unsealed
+      |             ^~~~~~~~~
+main.lang:40: error: Signature 'OpaqueSig' with opaque types cannot be used as a vtable
+   40 |     var op = &OpaqueMod
+      |              ^~~~~~~~~~
+main.lang:11: info: Opaque type 'Secret' was declared here
+   11 |     type Secret
+      |     ^~~~~~~~~~~
+main.lang:41: error: Cannot initialize variable of type '*S2' with type '*S1'
+   41 |     var wrong: *S2 = &M1
+      |     ^~~~~~~~~~~~~~~~~~~~
+main.lang:42: error: Variable 'bare' has unsized type 'S1', consider using a pointer instead
+   42 |     var bare: S1 = @zero()
+      |     ^~~~~~~~~~~~~~~~~~~~~~
+main.lang:43: error: Type 'S1' cannot be used as a value
+   43 |     var val = S1
+      |               ^~
+main.lang:45: error: Cannot dereference pointer to unsized type 'S1'
+   45 |     var deref = *p1
+      |                 ^~~
+main.lang:46: error: Cannot index pointer to unsized type 'S1'
+   46 |     var idx = p1[0]
+      |               ^~~~~
+main.lang:47: error: Signature 'S1' has no member named 'missing'
+   47 |     var nope = p1.missing
+      |                ^~~~~~~~~~
+main.lang:48: error: Type 'Word' cannot be used as a value
+   48 |     var ty = p1.Word
+      |              ^~~~~~~
+info: Failed semantic analysis
