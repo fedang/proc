@@ -950,6 +950,281 @@ eval_expr_binop(struct eval *state, struct expr_binop *expr, struct value *out)
 }
 
 static enum eval_status
+eval_expr_subslice(struct eval *state, struct expr_index *expr,
+                   struct value *out)
+{
+    struct value range_val, op, agg;
+    struct value_ptr slot;
+    struct eval_cell *cell;
+    struct value_aggregate *backing;
+    enum eval_status status;
+    int64_t start, end;
+    size_t base_offset, max_len, i, len;
+
+    cell = NULL;
+    if (TYPE_IS_ARRAY(expr->op->type)) {
+        if (expr_is_mem(expr->op)) {
+            status = eval_lvalue(state, expr->op, &slot);
+            if (status != EVAL_OK)
+                return status;
+            if (slot.target->tag != VALUE_AGGREGATE)
+                return EVAL_NOT_CONST;
+            cell = slot.cell;
+            backing = slot.target->agg;
+        } else {
+            status = eval_expr(state, expr->op, &op);
+            if (status != EVAL_OK)
+                return status;
+            if (op.tag != VALUE_AGGREGATE)
+                return EVAL_NOT_CONST;
+            cell = eval_cell_alloc(state, eval_root_env(state), op);
+            backing = cell->slot.agg;
+        }
+        base_offset = 0;
+        max_len = backing->count;
+    } else if (TYPE_IS_SLICE(expr->op->type)) {
+        status = eval_expr(state, expr->op, &op);
+        if (status != EVAL_OK)
+            return status;
+        if (op.tag != VALUE_SLICE)
+            return EVAL_NOT_CONST;
+        if (op.slice.cell && !op.slice.cell->alive) {
+            EVAL_REPORT(state, expr->op->span,
+                        "Dangling slice access in compile-time evaluation\n");
+            return EVAL_ERROR;
+        }
+        cell = op.slice.cell;
+        backing = op.slice.backing;
+        base_offset = op.slice.offset;
+        max_len = op.slice.len;
+    } else if (TYPE_IS_PTR(expr->op->type)) {
+        status = eval_expr(state, expr->op, &op);
+        if (status != EVAL_OK)
+            return status;
+
+        if (op.tag == VALUE_PTR) {
+            status = eval_check_ptr_live(state, expr->op->span, op, &slot);
+            if (status != EVAL_OK)
+                return status;
+            if (slot.parent_agg) {
+                cell = slot.cell;
+                backing = slot.parent_agg;
+                base_offset = slot.elem_index;
+                max_len = backing->count - base_offset;
+                goto range_check;
+            }
+            return EVAL_NOT_CONST;
+        }
+
+        if (op.tag != VALUE_STRING)
+            return EVAL_NOT_CONST;
+
+        status = eval_expr(state, expr->index, &range_val);
+        if (status != EVAL_OK)
+            return status;
+        if (range_val.tag != VALUE_AGGREGATE || range_val.agg->count != 2)
+            return EVAL_NOT_CONST;
+
+        start = eval_value_to_i64(range_val.agg->items[0]);
+        end = eval_value_to_i64(range_val.agg->items[1]);
+        if (start < 0 || end < start || (size_t)end > op.string.len) {
+            EVAL_REPORT(state, expr->expr.span,
+                        "Slice bounds %" PRId64 "..%" PRId64 " out of range in compile-time evaluation\n",
+                        start, end);
+            return EVAL_ERROR;
+        }
+
+        len = (size_t)(end - start);
+        if (len > state->fuel)
+            return EVAL_EXHAUSTED;
+        agg = value_make_aggregate(len, NULL);
+        for (i = 0; i < len; i++) {
+            agg.agg->items[i] = value_make_uint(
+                (unsigned char)op.string.data[(size_t)start + i]);
+        }
+        cell = eval_cell_alloc(state, eval_root_env(state), agg);
+        *out = value_make_slice(cell, cell->slot.agg, 0, len);
+        return EVAL_OK;
+    } else {
+        return EVAL_NOT_CONST;
+    }
+
+range_check:
+    status = eval_expr(state, expr->index, &range_val);
+    if (status != EVAL_OK)
+        return status;
+    if (range_val.tag != VALUE_AGGREGATE || range_val.agg->count != 2)
+        return EVAL_NOT_CONST;
+
+    start = eval_value_to_i64(range_val.agg->items[0]);
+    end = eval_value_to_i64(range_val.agg->items[1]);
+    if (start < 0 || end < start || (size_t)end > max_len) {
+        EVAL_REPORT(state, expr->expr.span,
+                    "Slice bounds %" PRId64 "..%" PRId64 " out of range in compile-time evaluation\n",
+                    start, end);
+        return EVAL_ERROR;
+    }
+
+    *out = value_make_slice(cell, backing, base_offset + (size_t)start,
+                            (size_t)(end - start));
+    return EVAL_OK;
+}
+
+static enum eval_status
+eval_expr_index(struct eval *state, struct expr_index *expr, struct value *out)
+{
+    enum eval_status status;
+    struct value op, idx;
+    struct value_ptr slot;
+    size_t len;
+    int64_t index;
+
+    if (TYPE_IS_RANGE(expr->index->type))
+        return eval_expr_subslice(state, expr, out);
+
+    if (TYPE_IS_PTR(expr->op->type)) {
+        status = eval_expr(state, expr->op, &op);
+        if (status != EVAL_OK)
+            return status;
+
+        if (op.tag == VALUE_PTR || op.tag == VALUE_INTEGER) {
+            status = eval_lvalue(state, &expr->expr, &slot);
+            if (status != EVAL_OK)
+                return status;
+            *out = eval_value_clone(*slot.target);
+            return EVAL_OK;
+        }
+    } else {
+        status = eval_expr(state, expr->op, &op);
+        if (status != EVAL_OK)
+            return status;
+    }
+
+    status = eval_expr(state, expr->index, &idx);
+    if (status != EVAL_OK)
+        return status;
+
+    if (idx.tag != VALUE_INTEGER)
+        return EVAL_NOT_CONST;
+    index = eval_value_to_i64(idx);
+
+    if (op.tag == VALUE_STRING) {
+        len = op.string.len;
+        if (index < 0 || (size_t)index > len) {
+            EVAL_REPORT(state, expr->expr.span,
+                        "String index %" PRId64 " out of bounds in compile-time evaluation\n",
+                        index);
+            return EVAL_ERROR;
+        }
+        *out = value_make_uint((size_t)index == len
+                               ? 0
+                               : (unsigned char)op.string.data[index]);
+        return EVAL_OK;
+    }
+
+    if (op.tag == VALUE_SLICE) {
+        if (op.slice.cell && !op.slice.cell->alive) {
+            EVAL_REPORT(state, expr->expr.span,
+                        "Dangling slice access in compile-time evaluation\n");
+            return EVAL_ERROR;
+        }
+        if (index < 0 || (size_t)index >= op.slice.len) {
+            EVAL_REPORT(state, expr->expr.span,
+                        "Index %" PRId64 " out of bounds in compile-time evaluation\n",
+                        index);
+            return EVAL_ERROR;
+        }
+        *out = eval_value_clone(
+            op.slice.backing->items[op.slice.offset + (size_t)index]);
+        return EVAL_OK;
+    }
+
+    if (op.tag != VALUE_AGGREGATE)
+        return EVAL_NOT_CONST;
+
+    if (index < 0 || (size_t)index >= op.agg->count) {
+        EVAL_REPORT(state, expr->expr.span,
+                    "Index %" PRId64 " out of bounds in compile-time evaluation\n",
+                    index);
+        return EVAL_ERROR;
+    }
+
+    *out = eval_value_clone(op.agg->items[index]);
+    return EVAL_OK;
+}
+
+static enum eval_status
+eval_expr_access(struct eval *state, struct expr_access *expr, struct value *out)
+{
+    enum eval_status status;
+    struct value op;
+    struct value_ptr ptr;
+
+    if (expr->expr.ctval.tag != VALUE_INVALID) {
+        *out = eval_value_clone(expr->expr.ctval);
+        return EVAL_OK;
+    }
+
+    if (expr->bind != NULL) {
+        if (BIND_IS_CONST(expr->bind) &&
+            expr->bind->ctval.tag != VALUE_INVALID) {
+            *out = eval_value_clone(expr->bind->ctval);
+            return EVAL_OK;
+        }
+        return EVAL_NOT_CONST;
+    }
+
+    if (TYPE_IS_PTR(expr->op->type)) {
+        status = eval_lvalue(state, &expr->expr, &ptr);
+        if (status != EVAL_OK)
+            return status;
+        *out = eval_value_clone(*ptr.target);
+        return EVAL_OK;
+    }
+
+    status = eval_expr(state, expr->op, &op);
+    if (status != EVAL_OK)
+        return status;
+
+    if (TYPE_IS_SLICE(expr->op->type)) {
+        if (op.tag != VALUE_SLICE)
+            return EVAL_NOT_CONST;
+
+        if (expr->index == 1) {
+            *out = value_make_uint(op.slice.len);
+            return EVAL_OK;
+        }
+
+        if (expr->index == 0) {
+            if (!op.slice.backing || op.slice.len == 0) {
+                *out = value_make_uint(0);
+                return EVAL_OK;
+            }
+            if (op.slice.cell && !op.slice.cell->alive) {
+                EVAL_REPORT(state, expr->expr.span,
+                            "Dangling slice pointer access in compile-time evaluation\n");
+                return EVAL_ERROR;
+            }
+            *out = value_make_ptr((struct value_ptr) {
+                .cell = op.slice.cell,
+                .target = &op.slice.backing->items[op.slice.offset],
+                .parent_agg = op.slice.backing,
+                .elem_index = op.slice.offset,
+            });
+            return EVAL_OK;
+        }
+
+        return EVAL_NOT_CONST;
+    }
+
+    if (op.tag != VALUE_AGGREGATE || expr->index >= op.agg->count)
+        return EVAL_NOT_CONST;
+
+    *out = eval_value_clone(op.agg->items[expr->index]);
+    return EVAL_OK;
+}
+
+static enum eval_status
 eval_expr_macro(struct eval *state, struct expr_macro *expr, struct value *out)
 {
     enum eval_status status;
@@ -1035,6 +1310,12 @@ eval_expr(struct eval *state, struct expr *expr, struct value *out)
 
         case EXPR_BINOP:
             return eval_expr_binop(state, EXPR_AS_BINOP(expr), out);
+
+        case EXPR_INDEX:
+            return eval_expr_index(state, EXPR_AS_INDEX(expr), out);
+
+        case EXPR_ACCESS:
+            return eval_expr_access(state, EXPR_AS_ACCESS(expr), out);
 
         case EXPR_MACRO:
             return eval_expr_macro(state, EXPR_AS_MACRO(expr), out);
