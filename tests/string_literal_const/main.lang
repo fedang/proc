@@ -1,0 +1,17 @@
+proc read(p: #const *u8): u8 {
+    return p[0]
+}
+
+proc main(): int {
+    let s: #const *u8 = "abc"
+    if s[0] != 97 || s[2] != 99 {
+        return 1
+    }
+    if read("xyz") != 120 {
+        return 2
+    }
+    if "hello"[1] != 101 {
+        return 3
+    }
+    return 0
+}

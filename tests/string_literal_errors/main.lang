@@ -1,0 +1,21 @@
+proc write_through_literal() {
+    "abc"[0] = 120
+}
+
+proc write_through_binding() {
+    let s = "abc"
+    s[0] = 120
+}
+
+proc write_through_var() {
+    var s: #const *u8 = "abc"
+    s[0] = 120
+}
+
+proc bad_arg() {
+    var p: *u8 = "abc"
+}
+
+proc main(): int {
+    return 0
+}

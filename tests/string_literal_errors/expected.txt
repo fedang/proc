@@ -1,0 +1,14 @@
+=== COMPILE EXIT: 1 ===
+main.lang:2: error: Cannot assign to read-only location
+    2 |     "abc"[0] = 120
+      |     ^~~~~~~~~~~~~~
+main.lang:7: error: Cannot assign to read-only location
+    7 |     s[0] = 120
+      |     ^~~~~~~~~~
+main.lang:12: error: Cannot assign to read-only location
+   12 |     s[0] = 120
+      |     ^~~~~~~~~~
+main.lang:16: error: Cannot initialize variable of type '*u8' with type '#const *u8'
+   16 |     var p: *u8 = "abc"
+      |     ^~~~~~~~~~~~~~~~~~
+info: Failed semantic analysis

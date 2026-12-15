@@ -34,7 +34,7 @@ invalid.lang:71: error: Field 'a' of anonymous struct type has no type
 invalid.lang:84: error: Struct type must use ':' instead of '='
    84 | proc anon_bad_type(x: struct { a = 1 }) {
       |                       ^~~~~~~~~~~~~~~~
-invalid.lang:16: error: Cannot apply binary operator to '<integer>' and '*u8'
+invalid.lang:16: error: Cannot apply binary operator to '<integer>' and '#const *u8'
    16 |     var x = 1+"a"
       |             ^~~~~
 invalid.lang:21: error: Undefined variable 'does_not_exist'
@@ -48,13 +48,13 @@ invalid.lang:28: error: Procedure 'missing_return' does not return a value on al
    31 |     }
    32 | }
       |
-invalid.lang:39: error: Cannot initialize variable of type 'int' with type '*u8'
+invalid.lang:39: error: Cannot initialize variable of type 'int' with type '#const *u8'
    39 |     var text: int = "hello"
       |     ^~~~~~~~~~~~~~~~~~~~~~~
 invalid.lang:42: error: Cannot apply binary operator to 'void' and '<integer>'
    42 |     empty = 10
       |     ^~~~~~~~~~
-invalid.lang:51: error: Field 'a' type mismatch, got '*u8' instead of 'int'
+invalid.lang:51: error: Field 'a' type mismatch, got '#const *u8' instead of 'int'
    51 |         a = "a"; b = 10
       |             ^~~
 invalid.lang:51: error: Struct 'K' has no field named 'b'

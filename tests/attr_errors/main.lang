@@ -23,7 +23,7 @@ sig S {
 #extern("a\nb") proc ext_nl_arg()
 #extern("a\\b") proc ext_bs_arg()
 
-var rt_str: *u8 = "dyn"
+var rt_str: #const *u8 = "dyn"
 #extern(rt_str) proc ext_non_const()
 
 proc main(): int {

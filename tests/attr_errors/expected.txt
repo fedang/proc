@@ -77,7 +77,7 @@ main.lang:38: error: Alignment '-4' must be a positive power of two
 main.lang:39: error: Alignment '3' must be a positive power of two
    39 | #align(3) var bad_align_nonpow2: i32 = 0
       |        ^
-main.lang:40: error: Expected integer constant expression, but got '*u8'
+main.lang:40: error: Expected integer constant expression, but got '#const *u8'
    40 | #align("16") var bad_align_str: i32 = 0
       |        ^~~~
 main.lang:41: error: Attribute '#align' requires an integer argument

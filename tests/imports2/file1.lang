@@ -6,7 +6,7 @@ proc main():int {
     return 0
 }
 
-proc puts(_: *u8)
+proc puts(_: #const *u8)
 
 proc myfun() {
 }

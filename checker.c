@@ -2971,7 +2971,8 @@ checker_expr_literal(struct checker *state, struct expr *expr)
             break;
 
         case VALUE_STRING:
-            expr->type = type_get_ptr(NULL, type_get_uint(NULL, 8));
+            expr->type = type_get_ptr_qual(NULL, TYPE_QUAL_CONST,
+                                           type_get_uint(NULL, 8));
             break;
 
         case VALUE_BOOL:

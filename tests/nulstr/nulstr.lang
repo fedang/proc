@@ -1,4 +1,4 @@
 proc main():int {
-    var s: *u8 = "a\0b"
+    var s: #const *u8 = "a\0b"
     return 0
 }

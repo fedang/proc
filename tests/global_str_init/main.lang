@@ -1,4 +1,4 @@
-var greeting: *u8 = "hello"
+var greeting: #const *u8 = "hello"
 
 proc main(): i32 {
     if greeting[0] != 104 {

@@ -5,10 +5,10 @@ baduntyped.lang:2: error: Cannot initialize variable of type 'bool' with type '<
 baduntyped.lang:6: error: Cannot initialize variable of type '*u8' with type '<integer>'
     6 |     var p: *u8 = 1
       |     ^~~~~~~~~~~~~~
-baduntyped.lang:10: error: Cannot apply binary operator to '<integer>' and '*u8'
+baduntyped.lang:10: error: Cannot apply binary operator to '<integer>' and '#const *u8'
    10 |     var x = 1 + "str"
       |             ^~~~~~~~~
-baduntyped.lang:14: error: Cannot apply binary operator to '*u8' and '<integer>'
+baduntyped.lang:14: error: Cannot apply binary operator to '#const *u8' and '<integer>'
    14 |     var x = "str" + 1
       |             ^~~~~~~~~
 baduntyped.lang:18: error: Cannot return type '<integer>' from procedure expecting '*u8'

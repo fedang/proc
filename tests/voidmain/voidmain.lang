@@ -1,4 +1,4 @@
-proc puts(_: *u8): int
+proc puts(_: #const *u8): int
 
 proc main() {
 	puts("Hello World")

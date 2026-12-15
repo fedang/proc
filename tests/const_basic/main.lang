@@ -11,7 +11,7 @@ const MMIO = @cast(*u16, 0xb8000)
 
 var g_arr: [i32, COUNT] = @fill(BASE, COUNT)
 var g_ptr: *i32 = NULL_PTR
-var g_str: *u8 = TEXT
+var g_str: #const *u8 = TEXT
 
 proc main(): i32 {
     var u: u8 = BASE
@@ -20,7 +20,7 @@ proc main(): i32 {
     var u_neg: u32 = @cast(u32, NEG)
     var p: *i32 = NULL_PTR
     var m: *u16 = MMIO
-    var s: *u8 = TEXT
+    var s: #const *u8 = TEXT
     var v: void = UNIT
     const LOCAL = 3
     var l_arr: [i32, LOCAL] = @fill(LOCAL + BASE, LOCAL)
