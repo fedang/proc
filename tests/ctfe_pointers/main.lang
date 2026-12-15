@@ -1,0 +1,118 @@
+struct Counter {
+    val: int
+    steps: int
+}
+
+struct SolverBox {
+    counters: [Counter, 4]
+    active: int
+    ok: bool
+}
+
+proc bump_scalar(p: *int, delta: int) {
+    *p += delta
+    p[0] = *p + 1
+}
+
+proc update_counter(c: *Counter, add_v: int) {
+    c.val += add_v
+    c.steps += 1
+}
+
+proc update_via_double_ptr(pp: **SolverBox, idx: int, add_v: int) {
+    pp.active = idx
+    update_counter(&pp.counters[idx], add_v)
+}
+
+proc mutate_slice_and_ptr(s: [Counter], raw_p: *Counter) {
+    var i: int = 0
+    while i < s.len {
+        s[i].val *= 2
+        s[i].steps += 10
+        i += 1
+    }
+    raw_p[1].val += 7
+}
+
+proc roundtrip_void_ptr(vp: *void): int {
+    let sp: *SolverBox = @cast(*SolverBox, vp)
+    sp.ok = (sp != @null())
+    return sp.counters[sp.active].val
+}
+
+proc run_ctfe_solver(): SolverBox {
+    var box: SolverBox = @zero()
+    var box_ptr: *SolverBox = &box
+    var local_acc: int = 5
+
+    bump_scalar(&local_acc, 10)
+
+    // Keep field & element pointers across whole-struct assignment
+    let c2_val_ptr: *int = &box.counters[2].val
+    box = SolverBox {
+        counters = [
+            Counter { val = local_acc; steps = 1 },
+            Counter { val = 20; steps = 2 },
+            Counter { val = 30; steps = 3 },
+            Counter { val = 40; steps = 4 },
+        ]
+        active = 0
+        ok = false
+    }
+    // Because CTFE mutates aggregates in place, c2_val_ptr still aliases box.counters[2].val
+    *c2_val_ptr += 5
+
+    update_via_double_ptr(&box_ptr, 2, 10)
+
+    let sub: [Counter] = @slice(&box.counters)[1..3]
+    if sub.ptr != &box.counters[1] || !(&box.counters[2] > &box.counters[1]) {
+        box.ok = false
+        return box
+    }
+
+    mutate_slice_and_ptr(sub, sub.ptr)
+
+    let final_v: int = roundtrip_void_ptr(@cast(*void, &box))
+    if final_v != 97 {
+        box.ok = false
+    }
+    return box
+}
+
+const CTFE_ACC_LEN = compute_const_len("kernel")
+var G_BOX: SolverBox = run_ctfe_solver()
+
+proc compute_const_len(tag: #const *u8): int {
+    let sub: #const [u8] = tag[0..4]
+    if tag != "kernel" || sub.len != 4 || sub[0] != tag[0] {
+        return 1
+    }
+    return 6
+}
+
+proc main(): int {
+    let rt_box: SolverBox = run_ctfe_solver()
+
+    if CTFE_ACC_LEN != 6 {
+        return 1
+    }
+    if !G_BOX.ok || G_BOX.active != 2 {
+        return 2
+    }
+    // counters[0].val = (5 + 10 + 1) = 16
+    if G_BOX.counters[0].val != 16 || G_BOX.counters[0].steps != 1 {
+        return 3
+    }
+    // counters[1]: 20 * 2 = 40, steps = 2 + 10 = 12
+    if G_BOX.counters[1].val != 40 || G_BOX.counters[1].steps != 12 {
+        return 4
+    }
+    // counters[2]: ((30 + 5 + 10) * 2) + 7 = 97, steps = 3 + 1 + 10 = 14
+    if G_BOX.counters[2].val != 97 || G_BOX.counters[2].steps != 14 {
+        return 5
+    }
+    if G_BOX.counters[3].val != 40 || rt_box.counters[2].val != 97 {
+        return 6
+    }
+    return 0
+}

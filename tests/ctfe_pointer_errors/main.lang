@@ -1,0 +1,34 @@
+proc make_dangling(): *int {
+    var x: int = 42
+    return &x
+}
+
+proc test_dangling(): int {
+    let p: *int = make_dangling()
+    return *p
+}
+
+proc test_null_deref(): int {
+    let p: *int = @null()
+    return *p
+}
+
+proc test_oob_ptr(): int {
+    var arr: [int, 3] = [10, 20, 30]
+    let p: *int = &arr[1]
+    return p[2]
+}
+
+proc inf_recurse(n: int): int {
+    return inf_recurse(n + 1)
+}
+
+var BAD_DANGLING: int = test_dangling()
+var BAD_NULL: int = test_null_deref()
+var BAD_OOB: int = test_oob_ptr()
+var BAD_FUEL: int = inf_recurse(0)
+const BAD_ESCAPE: *int = make_dangling()
+
+proc main(): int {
+    return 0
+}

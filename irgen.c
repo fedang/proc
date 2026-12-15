@@ -1765,6 +1765,81 @@ irgen_decl_struct(struct irgen *state, struct decl_struct *decl)
 }
 
 static void
+irgen_emit_ctval(struct irgen *state, struct type *type, struct value ctval)
+{
+    struct irval val;
+    size_t i;
+    int64_t integer;
+
+    if (ctval.tag == VALUE_VOID ||
+        ((ctval.tag == VALUE_INTEGER || ctval.tag == VALUE_BOOL) &&
+         value_is_zero(ctval))) {
+        IR_EMITF(state, "zeroinitializer");
+        return;
+    }
+
+    switch (ctval.tag) {
+        case VALUE_INTEGER:
+            integer = value_to_i64(ctval);
+            if (TYPE_IS_PTR(type)) {
+                IR_EMITF(state, "inttoptr (i%zu %" PRId64 " to ptr)",
+                         type_ptr_bits(), integer);
+                return;
+            }
+            /* fall through */
+
+        case VALUE_BOOL:
+            IR_EMITF(state, "%" PRId64, value_to_i64(ctval));
+            return;
+
+        case VALUE_STRING:
+            val = irgen_alloc_string(state, ctval.string);
+            irgen_val(state, val);
+            return;
+
+        case VALUE_AGGREGATE:
+            if (TYPE_IS_ARRAY(type)) {
+                if (type->array.count == 0) {
+                    IR_EMITF(state, "zeroinitializer");
+                    return;
+                }
+                IR_EMITF(state, "[ ");
+                for (i = 0; i < type->array.count; i++) {
+                    if (i != 0)
+                        IR_EMITF(state, ", ");
+                    irgen_type(state, type->array.item);
+                    IR_EMITC(state, ' ');
+                    irgen_emit_ctval(state, type->array.item,
+                                     ctval.agg.items[i]);
+                }
+                IR_EMITF(state, " ]");
+                return;
+            }
+            if (TYPE_IS_STRUCT(type)) {
+                if (type->strukt.fields_count == 0) {
+                    IR_EMITF(state, "zeroinitializer");
+                    return;
+                }
+                IR_EMITF(state, "%s{ ", type->strukt.packed ? "<" : "");
+                for (i = 0; i < type->strukt.fields_count; i++) {
+                    if (i != 0)
+                        IR_EMITF(state, ", ");
+                    irgen_type(state, type->strukt.fields[i].type);
+                    IR_EMITC(state, ' ');
+                    irgen_emit_ctval(state, type->strukt.fields[i].type,
+                                     ctval.agg.items[i]);
+                }
+                IR_EMITF(state, " }%s", type->strukt.packed ? ">" : "");
+                return;
+            }
+            unreachable();
+
+        default:
+            unreachable();
+    }
+}
+
+static void
 irgen_const_value(struct irgen *state, struct type *type, struct expr *expr)
 {
     struct expr_macro *macro;
@@ -1884,28 +1959,7 @@ irgen_const_value(struct irgen *state, struct type *type, struct expr *expr)
         return;
     }
 
-    switch (expr->ctval.tag) {
-        case VALUE_INTEGER:
-            if (TYPE_IS_PTR(type)) {
-                IR_EMITF(state, "inttoptr (i%zu %" PRId64 " to ptr)",
-                         type_ptr_bits(), value_to_i64(expr->ctval));
-                return;
-            }
-            /* fall through */
-
-        case VALUE_BOOL:
-            IR_EMITF(state, "%" PRId64, value_to_i64(expr->ctval));
-            return;
-
-        case VALUE_STRING:
-            // FIXME: this duplicates strings in @fill
-            val = irgen_alloc_string(state, expr->ctval.string);
-            irgen_val(state, val);
-            return;
-
-        default:
-            unreachable();
-    }
+    irgen_emit_ctval(state, type, expr->ctval);
 }
 
 static void

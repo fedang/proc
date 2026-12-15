@@ -14,7 +14,7 @@ vars.lang:22: error: Global variable 'a' does not have a constant initializer
 vars.lang:23: error: Global variable 'b' does not have a constant initializer
    23 | var b: int = a
       |              ^
-vars.lang:24: error: Global variable 'BAD_SLICE' does not have a constant initializer
+vars.lang:24: error: Global variable 'BAD_SLICE' has unsupported constant type '[int]'
    24 | var BAD_SLICE: [int] = @slice([1, 2, 3])
       |                        ^~~~~~~~~~~~~~~~~
 info: Failed semantic analysis

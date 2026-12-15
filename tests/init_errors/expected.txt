@@ -11,12 +11,6 @@ main.lang:1: error: Global variable 'g_uninit' requires an initializer
 main.lang:4: error: Cannot initialize variable of type '[int, 4]' with type '[<integer>, 3]'
     4 | var g_fill_mismatch: [int, 4] = @fill(1, 3)
       |                                 ^~~~~~~~~~~
-main.lang:6: error: Global variable 'g_nonconst_arr' does not have a constant initializer
-    6 | var g_nonconst_arr: [int, 2] = [1, runtime_val()]
-      |                                    ^~~~~~~~~~~~~
-main.lang:7: error: Global variable 'g_nonconst_struct' does not have a constant initializer
-    7 | var g_nonconst_struct: struct { a: int } = struct { a = runtime_val() }
-      |                                                         ^~~~~~~~~~~~~
 main.lang:12: error: Variable 'l_uninit' requires an initializer
    12 |     var l_uninit: int
       |     ^~~~~~~~~~~~~~~~~

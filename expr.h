@@ -258,6 +258,13 @@ struct expr_return {
 static inline struct binding *
 expr_get_binding(struct expr *expr)
 {
+    while (expr && EXPR_IS_MACRO(expr) &&
+           EXPR_AS_MACRO(expr)->macro.tag == MACRO_EXPR &&
+           EXPR_AS_MACRO(expr)->macro.expr) {
+        expr = EXPR_AS_MACRO(expr)->macro.expr;
+    }
+    if (!expr)
+        return NULL;
     if (EXPR_IS_IDENT(expr))
         return EXPR_AS_IDENT(expr)->bind;
     if (EXPR_IS_ACCESS(expr))

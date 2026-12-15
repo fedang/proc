@@ -3,8 +3,10 @@
 #include <string.h>
 
 #include "arena.h"
+#include "checker.h"
 #include "eval.h"
 #include "scope.h"
+#include "scratch.h"
 #include "report.h"
 
 #define DEFAULT_FUEL    1000000
@@ -35,6 +37,24 @@ eval_value_clone(struct value val)
         copy.agg.items[i] = eval_value_clone(val.agg.items[i]);
 
     return copy;
+}
+
+static bool
+eval_value_has_cell_ptr(struct value val)
+{
+    size_t i;
+
+    if (val.tag == VALUE_PTR)
+        return true;
+
+    if (val.tag == VALUE_AGGREGATE) {
+        for (i = 0; i < val.agg.count; i++) {
+            if (eval_value_has_cell_ptr(val.agg.items[i]))
+                return true;
+        }
+    }
+
+    return false;
 }
 
 struct eval_cell *
@@ -255,6 +275,11 @@ eval_normalize(struct type *type, int64_t val)
 
 static enum eval_status eval_expr(struct eval *state, struct expr *expr,
                                   struct value *out);
+
+static enum eval_status eval_call_proc(struct eval *state,
+                                       struct decl_proc *proc,
+                                       struct value *args, size_t args_count,
+                                       struct value *out);
 
 static void
 eval_value_assign(struct value *dst, struct value src)
@@ -951,6 +976,108 @@ eval_expr_binop(struct eval *state, struct expr_binop *expr, struct value *out)
 }
 
 static enum eval_status
+eval_expr_call(struct eval *state, struct expr_call *expr, struct value *out)
+{
+    struct decl *decl;
+    struct decl_proc *proc;
+    struct binding *bind;
+    struct scratch_frame scratch;
+    struct value arg, *slot;
+    enum eval_status status;
+    size_t i;
+
+    bind = expr_get_binding(expr->op);
+    if (!bind)
+        return EVAL_NOT_CONST;
+
+    decl = bind->orig_decl ? bind->orig_decl : bind->decl;
+    if (!decl || !DECL_IS_PROC(decl))
+        return EVAL_NOT_CONST;
+
+    proc = DECL_AS_PROC(decl);
+    if (!proc->body)
+        return EVAL_NOT_CONST;
+
+    if (decl->bind && state->checker &&
+        !checker_validate_binding(state->checker, decl->bind))
+        return EVAL_ERROR;
+
+    if (!proc->body->type || type_is_invalid(proc->body->type))
+        return EVAL_NOT_CONST;
+
+    scratch_begin(&scratch);
+    for (i = 0; i < expr->args_count; i++) {
+        status = eval_expr(state, expr->args[i], &arg);
+        if (status != EVAL_OK) {
+            scratch_end(&scratch);
+            return status;
+        }
+
+        slot = scratch_append(&scratch, sizeof(struct value));
+        *slot = arg;
+    }
+
+    status = eval_call_proc(state, proc, scratch_data(&scratch),
+                            expr->args_count, out);
+    scratch_end(&scratch);
+    return status;
+}
+
+static enum eval_status
+eval_expr_array(struct eval *state, struct expr_array *expr, struct value *out)
+{
+    enum eval_status status;
+    struct value agg, item;
+    size_t i;
+
+    if (expr->args_count > state->fuel)
+        return EVAL_EXHAUSTED;
+
+    agg = value_make_aggregate(expr->args_count, NULL);
+    for (i = 0; i < expr->args_count; i++) {
+        status = eval_expr(state, expr->args[i], &item);
+        if (status != EVAL_OK)
+            return status;
+        agg.agg.items[i] = eval_value_clone(item);
+    }
+
+    *out = agg;
+    return EVAL_OK;
+}
+
+static enum eval_status
+eval_expr_struct(struct eval *state, struct expr_struct *expr, struct value *out)
+{
+    enum eval_status status;
+    struct value agg, val;
+    size_t i, j, field_index;
+
+    status = eval_value_zero(state, expr->expr.type, &agg);
+    if (status != EVAL_OK)
+        return status;
+
+    for (i = 0; i < expr->fields_count; i++) {
+        field_index = i;
+        for (j = 0; j < expr->expr.type->strukt.fields_count; j++) {
+            if (expr->expr.type->strukt.fields[j].name
+                    == expr->fields[i].field->sym) {
+                field_index = expr->expr.type->strukt.fields[j].index;
+                break;
+            }
+        }
+
+        status = eval_expr(state, expr->fields[i].value, &val);
+        if (status != EVAL_OK)
+            return status;
+
+        agg.agg.items[field_index] = eval_value_clone(val);
+    }
+
+    *out = agg;
+    return EVAL_OK;
+}
+
+static enum eval_status
 eval_expr_subslice(struct eval *state, struct expr_index *expr,
                    struct value *out)
 {
@@ -971,7 +1098,7 @@ eval_expr_subslice(struct eval *state, struct expr_index *expr,
             if (slot.target->tag != VALUE_AGGREGATE)
                 return EVAL_NOT_CONST;
             cell = slot.cell;
-            backing = slot.target->agg;
+            backing = &slot.target->agg;
         } else {
             status = eval_expr(state, expr->op, &op);
             if (status != EVAL_OK)
@@ -979,7 +1106,7 @@ eval_expr_subslice(struct eval *state, struct expr_index *expr,
             if (op.tag != VALUE_AGGREGATE)
                 return EVAL_NOT_CONST;
             cell = eval_cell_alloc(state, eval_root_env(state), op);
-            backing = cell->slot.agg;
+            backing = &cell->slot.agg;
         }
         base_offset = 0;
         max_len = backing->count;
@@ -1023,11 +1150,11 @@ eval_expr_subslice(struct eval *state, struct expr_index *expr,
         status = eval_expr(state, expr->index, &range_val);
         if (status != EVAL_OK)
             return status;
-        if (range_val.tag != VALUE_AGGREGATE || range_val.agg->count != 2)
+        if (range_val.tag != VALUE_AGGREGATE || range_val.agg.count != 2)
             return EVAL_NOT_CONST;
 
-        start = eval_value_to_i64(range_val.agg->items[0]);
-        end = eval_value_to_i64(range_val.agg->items[1]);
+        start = eval_value_to_i64(range_val.agg.items[0]);
+        end = eval_value_to_i64(range_val.agg.items[1]);
         if (start < 0 || end < start || (size_t)end > op.string.len) {
             EVAL_REPORT(state, expr->expr.span,
                         "Slice bounds %" PRId64 "..%" PRId64 " out of range in compile-time evaluation\n",
@@ -1040,11 +1167,11 @@ eval_expr_subslice(struct eval *state, struct expr_index *expr,
             return EVAL_EXHAUSTED;
         agg = value_make_aggregate(len, NULL);
         for (i = 0; i < len; i++) {
-            agg.agg->items[i] = value_make_uint(
+            agg.agg.items[i] = value_from_u64(
                 (unsigned char)op.string.data[(size_t)start + i]);
         }
         cell = eval_cell_alloc(state, eval_root_env(state), agg);
-        *out = value_make_slice(cell, cell->slot.agg, 0, len);
+        *out = value_make_slice(cell, &cell->slot.agg, 0, len);
         return EVAL_OK;
     } else {
         return EVAL_NOT_CONST;
@@ -1054,11 +1181,11 @@ range_check:
     status = eval_expr(state, expr->index, &range_val);
     if (status != EVAL_OK)
         return status;
-    if (range_val.tag != VALUE_AGGREGATE || range_val.agg->count != 2)
+    if (range_val.tag != VALUE_AGGREGATE || range_val.agg.count != 2)
         return EVAL_NOT_CONST;
 
-    start = eval_value_to_i64(range_val.agg->items[0]);
-    end = eval_value_to_i64(range_val.agg->items[1]);
+    start = eval_value_to_i64(range_val.agg.items[0]);
+    end = eval_value_to_i64(range_val.agg.items[1]);
     if (start < 0 || end < start || (size_t)end > max_len) {
         EVAL_REPORT(state, expr->expr.span,
                     "Slice bounds %" PRId64 "..%" PRId64 " out of range in compile-time evaluation\n",
@@ -1117,7 +1244,7 @@ eval_expr_index(struct eval *state, struct expr_index *expr, struct value *out)
                         index);
             return EVAL_ERROR;
         }
-        *out = value_make_uint((size_t)index == len
+        *out = value_from_u64((size_t)index == len
                                ? 0
                                : (unsigned char)op.string.data[index]);
         return EVAL_OK;
@@ -1143,14 +1270,14 @@ eval_expr_index(struct eval *state, struct expr_index *expr, struct value *out)
     if (op.tag != VALUE_AGGREGATE)
         return EVAL_NOT_CONST;
 
-    if (index < 0 || (size_t)index >= op.agg->count) {
+    if (index < 0 || (size_t)index >= op.agg.count) {
         EVAL_REPORT(state, expr->expr.span,
                     "Index %" PRId64 " out of bounds in compile-time evaluation\n",
                     index);
         return EVAL_ERROR;
     }
 
-    *out = eval_value_clone(op.agg->items[index]);
+    *out = eval_value_clone(op.agg.items[index]);
     return EVAL_OK;
 }
 
@@ -1192,13 +1319,13 @@ eval_expr_access(struct eval *state, struct expr_access *expr, struct value *out
             return EVAL_NOT_CONST;
 
         if (expr->index == 1) {
-            *out = value_make_uint(op.slice.len);
+            *out = value_from_u64(op.slice.len);
             return EVAL_OK;
         }
 
         if (expr->index == 0) {
             if (!op.slice.backing || op.slice.len == 0) {
-                *out = value_make_uint(0);
+                *out = value_from_u64(0);
                 return EVAL_OK;
             }
             if (op.slice.cell && !op.slice.cell->alive) {
@@ -1218,10 +1345,10 @@ eval_expr_access(struct eval *state, struct expr_access *expr, struct value *out
         return EVAL_NOT_CONST;
     }
 
-    if (op.tag != VALUE_AGGREGATE || expr->index >= op.agg->count)
+    if (op.tag != VALUE_AGGREGATE || expr->index >= op.agg.count)
         return EVAL_NOT_CONST;
 
-    *out = eval_value_clone(op.agg->items[expr->index]);
+    *out = eval_value_clone(op.agg.items[expr->index]);
     return EVAL_OK;
 }
 
@@ -1304,7 +1431,7 @@ eval_expr_if(struct eval *state, struct expr_if *expr, struct value *out)
         return status;
 
     assert(cond.tag == VALUE_BOOL);
-    if (cond.integer)
+    if (!value_is_zero(cond))
         return eval_expr(state, expr->b_true, out);
 
     if (expr->b_false)
@@ -1328,7 +1455,7 @@ eval_expr_while(struct eval *state, struct expr_while *expr, struct value *out)
             return status;
 
         assert(cond.tag == VALUE_BOOL);
-        if (!cond.integer)
+        if (value_is_zero(cond))
             break;
 
         status = eval_expr(state, expr->body, &body);
@@ -1366,7 +1493,10 @@ static enum eval_status
 eval_expr_macro(struct eval *state, struct expr_macro *expr, struct value *out)
 {
     enum eval_status status;
-    struct value op;
+    struct value op, agg;
+    struct value_ptr slot;
+    struct eval_cell *cell;
+    size_t i, count;
 
     switch (expr->macro.tag) {
         case MACRO_SIZEOF:
@@ -1376,30 +1506,27 @@ eval_expr_macro(struct eval *state, struct expr_macro *expr, struct value *out)
             *out = expr->macro.value;
             return EVAL_OK;
 
-        case MACRO_ZERO:
-            switch (expr->expr.type->tag) {
-                case TYPE_INT:
-                case TYPE_UINT:
-                case TYPE_PTR:
-                    *out = value_from_u64(0);
-                    return EVAL_OK;
-
-                case TYPE_BOOL:
-                    *out = value_make_bool(false);
-                    return EVAL_OK;
-
-                case TYPE_VOID:
-                    *out = value_make_void();
-                    return EVAL_OK;
-
-                default:
-                    return EVAL_NOT_CONST;
-            }
-
         case MACRO_CAST:
             status = eval_expr(state, expr->args[1], &op);
             if (status != EVAL_OK)
                 return status;
+
+            if (op.tag == VALUE_PTR) {
+                if (TYPE_IS_PTR(expr->expr.type)) {
+                    *out = op;
+                    return EVAL_OK;
+                }
+                if (TYPE_IS_BOOL(expr->expr.type)) {
+                    *out = value_make_bool(true);
+                    return EVAL_OK;
+                }
+                return EVAL_NOT_CONST;
+            }
+
+            if (op.tag == VALUE_STRING && TYPE_IS_PTR(expr->expr.type)) {
+                *out = op;
+                return EVAL_OK;
+            }
 
             if (op.tag != VALUE_INTEGER && op.tag != VALUE_BOOL)
                 return EVAL_NOT_CONST;
@@ -1419,6 +1546,71 @@ eval_expr_macro(struct eval *state, struct expr_macro *expr, struct value *out)
                 default:
                     return EVAL_NOT_CONST;
             }
+
+        case MACRO_SLICE:
+            if (TYPE_IS_PTR(expr->args[0]->type)) {
+                status = eval_expr(state, expr->args[0], &op);
+                if (status != EVAL_OK)
+                    return status;
+                status = eval_check_ptr_live(state, expr->args[0]->span, op,
+                                             &slot);
+                if (status != EVAL_OK)
+                    return status;
+                if (slot.target->tag != VALUE_AGGREGATE)
+                    return EVAL_NOT_CONST;
+                *out = value_make_slice(slot.cell, &slot.target->agg, 0,
+                                        slot.target->agg.count);
+                return EVAL_OK;
+            }
+
+            if (expr_is_mem(expr->args[0])) {
+                status = eval_lvalue(state, expr->args[0], &slot);
+                if (status != EVAL_OK)
+                    return status;
+                if (slot.target->tag != VALUE_AGGREGATE)
+                    return EVAL_NOT_CONST;
+                *out = value_make_slice(slot.cell, &slot.target->agg, 0,
+                                        slot.target->agg.count);
+                return EVAL_OK;
+            }
+
+            status = eval_expr(state, expr->args[0], &op);
+            if (status != EVAL_OK)
+                return status;
+
+            if (op.tag != VALUE_AGGREGATE)
+                return EVAL_NOT_CONST;
+
+            cell = eval_cell_alloc(state, eval_root_env(state), op);
+            *out = value_make_slice(cell, &cell->slot.agg, 0,
+                                    cell->slot.agg.count);
+            return EVAL_OK;
+
+        case MACRO_ZERO:
+            return eval_value_zero(state, expr->expr.type, out);
+
+        case MACRO_UNDEF:
+            if (state->depth == 0)
+                return EVAL_NOT_CONST;
+            return eval_value_zero(state, expr->expr.type, out);
+
+        case MACRO_FILL:
+            assert(TYPE_IS_ARRAY(expr->expr.type));
+            status = eval_expr(state, expr->args[0], &op);
+            if (status != EVAL_OK)
+                return status;
+
+            count = expr->expr.type->array.count;
+            if (count > state->fuel)
+                return EVAL_EXHAUSTED;
+
+            state->fuel -= (unsigned)count;
+            agg = value_make_aggregate(count, NULL);
+            for (i = 0; i < count; i++)
+                agg.agg.items[i] = eval_value_clone(op);
+
+            *out = agg;
+            return EVAL_OK;
 
         case MACRO_EXPR:
             if (!expr->macro.expr)
@@ -1449,11 +1641,20 @@ eval_expr(struct eval *state, struct expr *expr, struct value *out)
         case EXPR_BINOP:
             return eval_expr_binop(state, EXPR_AS_BINOP(expr), out);
 
+        case EXPR_CALL:
+            return eval_expr_call(state, EXPR_AS_CALL(expr), out);
+
         case EXPR_INDEX:
             return eval_expr_index(state, EXPR_AS_INDEX(expr), out);
 
         case EXPR_ACCESS:
             return eval_expr_access(state, EXPR_AS_ACCESS(expr), out);
+
+        case EXPR_ARRAY:
+            return eval_expr_array(state, EXPR_AS_ARRAY(expr), out);
+
+        case EXPR_STRUCT:
+            return eval_expr_struct(state, EXPR_AS_STRUCT(expr), out);
 
         case EXPR_MACRO:
             return eval_expr_macro(state, EXPR_AS_MACRO(expr), out);
@@ -1481,10 +1682,65 @@ eval_expr(struct eval *state, struct expr *expr, struct value *out)
     }
 }
 
+static enum eval_status
+eval_call_body(struct eval *state, struct proc_arg *params,
+               size_t params_count, struct expr *body,
+               struct value *args, size_t args_count, struct value *out)
+{
+    struct environ frame, *saved_env;
+    struct value saved_ret;
+    struct proc_arg *arg;
+    enum eval_status status;
+    size_t i;
+
+    if (state->depth >= MAX_EVAL_DEPTH)
+        return EVAL_EXHAUSTED;
+
+    memset(&frame, 0, sizeof(frame));
+    saved_env = state->env;
+    saved_ret = state->ret_val;
+    state->env = NULL;
+    state->ret_val = value_make_void();
+    state->depth++;
+
+    eval_env_push(state, &frame);
+    for (i = 0; i < params_count; i++) {
+        arg = &params[i];
+        assert(i < args_count && "mismatched arg count!");
+        if (arg->sym != symbol_underscore)
+            eval_env_bind(state, arg->sym, args[i]);
+    }
+
+    *out = value_make_void();
+    status = eval_expr(state, body, out);
+    if (status == EVAL_RETURN) {
+        *out = state->ret_val;
+        status = EVAL_OK;
+    }
+
+    eval_env_pop(state);
+    state->env = saved_env;
+    state->ret_val = saved_ret;
+    state->depth--;
+
+    return status;
+}
+
+static enum eval_status
+eval_call_proc(struct eval *state, struct decl_proc *proc,
+               struct value *args, size_t args_count, struct value *out)
+{
+    return eval_call_body(state, proc->args, proc->args_count, proc->body,
+                          args, args_count, out);
+}
+
 enum eval_status
 eval_try_ctval(struct eval *state, struct expr *expr)
 {
-    struct value ctval;
+    struct value ctval, saved_ret;
+    struct environ *saved_env;
+    unsigned saved_fuel, saved_depth;
+    bool saved_allow, saved_touched, touched;
     enum eval_status status;
 
     /*
@@ -1496,12 +1752,30 @@ eval_try_ctval(struct eval *state, struct expr *expr)
     if (!expr->type || type_is_invalid(expr->type))
         return EVAL_ERROR;
 
-    /*
-     * Refill the steps limit. In the future this should be tweakable
-     */
+    saved_env = state->env;
+    saved_ret = state->ret_val;
+    saved_fuel = state->fuel;
+    saved_depth = state->depth;
+    saved_allow = state->allow_mutable_globals;
+    saved_touched = state->touched_mutable_global;
+
+    state->env = NULL;
+    state->ret_val = value_make_invalid();
     state->fuel = DEFAULT_FUEL;
+    state->depth = 0;
+    state->allow_mutable_globals = false;
+    state->touched_mutable_global = false;
 
     status = eval_expr(state, expr, &ctval);
+
+    touched = state->touched_mutable_global;
+    state->env = saved_env;
+    state->ret_val = saved_ret;
+    state->fuel = saved_fuel;
+    state->depth = saved_depth;
+    state->allow_mutable_globals = saved_allow;
+    state->touched_mutable_global = saved_touched || touched;
+
     if (status == EVAL_EXHAUSTED) {
         EVAL_REPORT(state, expr->span,
                     "Expression exceeded constant evaluation steps limit\n");
@@ -1512,8 +1786,12 @@ eval_try_ctval(struct eval *state, struct expr *expr)
         status == EVAL_CONTINUE)
         return EVAL_NOT_CONST;
 
-    if (status == EVAL_OK)
-        expr->ctval = ctval;
+    if (status == EVAL_OK) {
+        if (eval_value_has_cell_ptr(ctval))
+            return EVAL_NOT_CONST;
+        if (!touched)
+            expr->ctval = ctval;
+    }
 
     return status;
 }

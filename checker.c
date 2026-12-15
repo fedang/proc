@@ -5789,6 +5789,42 @@ checker_register_file(struct checker *state, struct modfile *file)
 }
 
 static bool
+checker_ctval_supported(const struct type *type, struct value val)
+{
+    size_t i;
+
+    switch (val.tag) {
+        case VALUE_INTEGER:
+        case VALUE_BOOL:
+        case VALUE_VOID:
+        case VALUE_STRING:
+            return true;
+
+        case VALUE_AGGREGATE:
+            if (TYPE_IS_ARRAY(type)) {
+                for (i = 0; i < val.agg.count; i++) {
+                    if (!checker_ctval_supported(type->array.item,
+                                                 val.agg.items[i]))
+                        return false;
+                }
+                return true;
+            }
+            if (TYPE_IS_STRUCT(type)) {
+                for (i = 0; i < val.agg.count; i++) {
+                    if (!checker_ctval_supported(type->strukt.fields[i].type,
+                                                 val.agg.items[i]))
+                        return false;
+                }
+                return true;
+            }
+            return false;
+
+        default:
+            return false;
+    }
+}
+
+static bool
 checker_validate_var_init(struct checker *state, struct decl_var *var,
                           struct expr *init)
 {
@@ -5798,8 +5834,8 @@ checker_validate_var_init(struct checker *state, struct decl_var *var,
     size_t i;
 
     /*
-     * XXX: This is an hack, eventually we will implement support for
-     * this macros and aggregates directly in the eval!
+     * Fast-path zero, undef, and fill initializers without materializing
+     * potentially huge compile-time aggregates
      */
     if (EXPR_IS_MACRO(init)) {
         macro = EXPR_AS_MACRO(init);
@@ -5838,10 +5874,7 @@ checker_validate_var_init(struct checker *state, struct decl_var *var,
 
     switch (eval_try_ctval(&state->eval, init)) {
         case EVAL_OK:
-            if (init->ctval.tag == VALUE_INTEGER ||
-                init->ctval.tag == VALUE_BOOL ||
-                init->ctval.tag == VALUE_VOID ||
-                init->ctval.tag == VALUE_STRING)
+            if (checker_ctval_supported(init->type, init->ctval))
                 return true;
 
             TYCHK_ERROR(state, init->span,
@@ -6061,7 +6094,7 @@ checker_validate_binding_span(struct checker *state, struct binding *bind,
     return ok;
 }
 
-static bool
+bool
 checker_validate_binding(struct checker *state, struct binding *bind)
 {
     return checker_validate_binding_span(state, bind, NULL);

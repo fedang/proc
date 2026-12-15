@@ -1,0 +1,17 @@
+=== COMPILE EXIT: 1 ===
+main.lang:30: error: Constant 'BAD_ESCAPE' does not have a constant initializer
+   30 | const BAD_ESCAPE: *int = make_dangling()
+      |                          ^~~~~~~~~~~~~~~
+main.lang:8: error: Dangling pointer dereference in compile-time evaluation
+    8 |     return *p
+      |            ^~
+main.lang:13: error: Null or raw pointer dereference in compile-time evaluation
+   13 |     return *p
+      |            ^~
+main.lang:19: error: Pointer index 2 out of bounds in compile-time evaluation
+   19 |     return p[2]
+      |            ^~~~
+main.lang:29: error: Expression exceeded constant evaluation steps limit
+   29 | var BAD_FUEL: int = inf_recurse(0)
+      |                     ^~~~~~~~~~~~~~
+info: Failed semantic analysis

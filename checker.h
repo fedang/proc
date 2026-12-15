@@ -59,6 +59,8 @@ struct checker {
 
 void checker_init(struct checker *state, struct modcache *cache);
 
+bool checker_validate_binding(struct checker *state, struct binding *bind);
+
 bool checker_modcache(struct checker *state);
 
 #endif
