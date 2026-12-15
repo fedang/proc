@@ -7,6 +7,8 @@
 #include <stdio.h>
 
 struct type;
+struct eval_cell;
+struct value_aggregate;
 
 #define VALUE_IS_T(x, t)        ((x).tag == (t))
 #define VALUE_IS_INVALID(x)     VALUE_IS_T(x, VALUE_INVALID)
@@ -15,6 +17,8 @@ struct type;
 #define VALUE_IS_VOID(x)        VALUE_IS_T(x, VALUE_VOID)
 #define VALUE_IS_STRING(x)      VALUE_IS_T(x, VALUE_STRING)
 #define VALUE_IS_AGGREGATE(x)   VALUE_IS_T(x, VALUE_AGGREGATE)
+#define VALUE_IS_SLICE(x)       VALUE_IS_T(x, VALUE_SLICE)
+#define VALUE_IS_PTR(x)         VALUE_IS_T(x, VALUE_PTR)
 
 enum value_tag {
     VALUE_INVALID,
@@ -23,6 +27,8 @@ enum value_tag {
     VALUE_VOID,
     VALUE_STRING,
     VALUE_AGGREGATE,
+    VALUE_SLICE,
+    VALUE_PTR,
 };
 
 struct value_integer {
@@ -40,13 +46,44 @@ struct value_aggregate {
     size_t count;
 };
 
+struct value_slice {
+    struct eval_cell *cell;
+    struct value_aggregate *backing;
+    size_t offset;
+    size_t len;
+};
+
+/*
+ * Compile-time pointer to a live CTFE storage cell or sub-object slot.
+ * Raw integer/null pointer constants (@null, @zero, @cast(*T, addr)) use
+ * VALUE_INTEGER so runtime IR lowering handles them uniformly; VALUE_PTR is
+ * reserved for pointers to arena-allocated CTFE cells (&local, &s.field,
+ * &arr[i], slice.ptr, &comptime_var).
+ */
+struct value_ptr {
+    struct eval_cell *cell;
+    struct value *target;
+    struct value_aggregate *parent_agg;
+    size_t elem_index;
+};
+
 struct value {
     enum value_tag tag;
     union {
         struct value_integer integer;
         struct value_string string;
         struct value_aggregate agg;
+        struct value_slice slice;
+        struct value_ptr ptr;
     };
+};
+
+struct eval_cell {
+    struct eval_cell *next_in_env;
+    uint32_t id;
+    bool alive;
+    bool read_only;
+    struct value slot;
 };
 
 static inline struct value
@@ -168,6 +205,32 @@ value_negate(struct value val)
     return value_make_integer(value_magnitude(val),
                               !value_is_negative(val));
 }
+
+static inline struct value
+value_make_slice(struct eval_cell *cell, struct value_aggregate *backing,
+                 size_t offset, size_t len)
+{
+    return (struct value) {
+        .tag = VALUE_SLICE,
+        .slice = {
+            .cell = cell,
+            .backing = backing,
+            .offset = offset,
+            .len = len,
+        },
+    };
+}
+
+static inline struct value
+value_make_ptr(struct value_ptr ptr)
+{
+    return (struct value) {
+        .tag = VALUE_PTR,
+        .ptr = ptr,
+    };
+}
+
+struct value value_make_aggregate(size_t count, const struct value *items);
 
 bool value_fits_type(struct value val, const struct type *type);
 

@@ -17,28 +17,46 @@ enum eval_status {
 
 struct named {
     struct symbol *sym;
-    struct value value;
+    struct eval_cell *cell;
 };
 
 struct environ {
     struct environ *parent;
+    struct eval_cell *cells;
     struct named *vars;
     size_t vars_count;
     size_t vars_size;
 };
 
+struct checker;
+
 struct eval {
+    struct checker *checker;
     struct environ *env;
+    struct value ret_val;
     unsigned fuel;
+    unsigned depth;
+    uint32_t next_cell_id;
+    bool allow_mutable_globals;
+    bool touched_mutable_global;
 };
 
-void eval_init(struct eval *state);
+void eval_init(struct eval *state, struct checker *checker);
+
+struct eval_cell *eval_cell_alloc(struct eval *state, struct environ *owner,
+                                  struct value init);
 
 void eval_env_push(struct eval *state, struct environ *env);
 
 void eval_env_pop(struct eval *state);
 
-void eval_env_bind(struct eval *state, struct named var);
+struct eval_cell *eval_env_bind(struct eval *state, struct symbol *sym,
+                                struct value init);
+
+struct eval_cell *eval_env_lookup_cell(struct eval *state, struct symbol *sym);
+
+enum eval_status eval_value_zero(struct eval *state, const struct type *type,
+                                 struct value *out);
 
 enum eval_status eval_try_ctval(struct eval *state, struct expr *expr);
 

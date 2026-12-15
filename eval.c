@@ -1,5 +1,6 @@
 #include <stdlib.h>
 
+#include "arena.h"
 #include "eval.h"
 #include "report.h"
 
@@ -15,17 +16,61 @@
         (state)->fuel--; \
     } while (false)
 
-void
-eval_init(struct eval *state)
+static struct value
+eval_value_clone(struct value val)
 {
+    struct value copy;
+    size_t i, count;
+
+    if (val.tag != VALUE_AGGREGATE)
+        return val;
+
+    count = val.agg.count;
+    copy = value_make_aggregate(count, NULL);
+    for (i = 0; i < count; i++)
+        copy.agg.items[i] = eval_value_clone(val.agg.items[i]);
+
+    return copy;
+}
+
+struct eval_cell *
+eval_cell_alloc(struct eval *state, struct environ *owner, struct value init)
+{
+    struct eval_cell *cell;
+
+    cell = arena_alloc(&arena_blob, sizeof(struct eval_cell));
+    cell->id = ++state->next_cell_id;
+    cell->alive = true;
+    cell->read_only = false;
+    cell->slot = eval_value_clone(init);
+    cell->next_in_env = NULL;
+
+    if (owner) {
+        cell->next_in_env = owner->cells;
+        owner->cells = cell;
+    }
+
+    return cell;
+}
+
+void
+eval_init(struct eval *state, struct checker *checker)
+{
+    state->checker = checker;
     state->env = NULL;
+    state->ret_val = value_make_invalid();
     state->fuel = 0;
+    state->depth = 0;
+    state->next_cell_id = 0;
+    state->allow_mutable_globals = false;
+    state->touched_mutable_global = false;
 }
 
 void
 eval_env_push(struct eval *state, struct environ *env)
 {
     env->parent = state->env;
+    env->cells = NULL;
     env->vars = NULL;
     env->vars_count = 0;
     env->vars_size = 0;
@@ -36,20 +81,28 @@ void
 eval_env_pop(struct eval *state)
 {
     struct environ *env;
+    struct eval_cell *cell;
 
     assert(state->env != NULL);
     env = state->env;
     state->env = env->parent;
+
+    for (cell = env->cells; cell != NULL; cell = cell->next_in_env)
+        cell->alive = false;
+
     free(env->vars);
 }
 
-void
-eval_env_bind(struct eval *state, struct named var)
+struct eval_cell *
+eval_env_bind(struct eval *state, struct symbol *sym, struct value init)
 {
     struct environ *env;
+    struct eval_cell *cell;
 
     assert(state->env != NULL);
     env = state->env;
+
+    cell = eval_cell_alloc(state, env, init);
 
     if (env->vars_count >= env->vars_size) {
         env->vars_size = env->vars_size ? env->vars_size * 2 : 16;
@@ -57,8 +110,97 @@ eval_env_bind(struct eval *state, struct named var)
         assert(env->vars && "out of memory");
     }
 
-    env->vars[env->vars_count] = var;
+    env->vars[env->vars_count].sym = sym;
+    env->vars[env->vars_count].cell = cell;
     env->vars_count++;
+    return cell;
+}
+
+struct eval_cell *
+eval_env_lookup_cell(struct eval *state, struct symbol *sym)
+{
+    struct environ *env;
+    size_t i;
+
+    for (env = state->env; env != NULL; env = env->parent) {
+        for (i = env->vars_count; i > 0; i--) {
+            if (env->vars[i - 1].sym == sym)
+                return env->vars[i - 1].cell;
+        }
+    }
+
+    return NULL;
+}
+
+enum eval_status
+eval_value_zero(struct eval *state, const struct type *type, struct value *out)
+{
+    enum eval_status status;
+    struct value val;
+    size_t i, count;
+
+    EVAL_BURN(state);
+
+    switch (type->tag) {
+        case TYPE_VOID:
+            *out = value_make_void();
+            return EVAL_OK;
+
+        case TYPE_BOOL:
+            *out = value_make_bool(false);
+            return EVAL_OK;
+
+        case TYPE_INT:
+        case TYPE_UINT:
+        case TYPE_PTR:
+            *out = value_from_u64(0);
+            return EVAL_OK;
+
+        case TYPE_RANGE:
+            val = value_make_aggregate(2, NULL);
+            val.agg.items[0] = value_from_u64(0);
+            val.agg.items[1] = value_from_u64(0);
+            *out = val;
+            return EVAL_OK;
+
+        case TYPE_SLICE:
+            *out = value_make_slice(NULL, NULL, 0, 0);
+            return EVAL_OK;
+
+        case TYPE_ARRAY:
+            count = type->array.count;
+            if (count > state->fuel)
+                return EVAL_EXHAUSTED;
+
+            val = value_make_aggregate(count, NULL);
+            for (i = 0; i < count; i++) {
+                status = eval_value_zero(state, type->array.item,
+                                         &val.agg.items[i]);
+                if (status != EVAL_OK)
+                    return status;
+            }
+            *out = val;
+            return EVAL_OK;
+
+        case TYPE_STRUCT:
+            count = type->strukt.fields_count;
+            if (count > state->fuel)
+                return EVAL_EXHAUSTED;
+
+            val = value_make_aggregate(count, NULL);
+            for (i = 0; i < count; i++) {
+                status = eval_value_zero(state,
+                                         type->strukt.fields[i].type,
+                                         &val.agg.items[i]);
+                if (status != EVAL_OK)
+                    return status;
+            }
+            *out = val;
+            return EVAL_OK;
+
+        default:
+            return EVAL_NOT_CONST;
+    }
 }
 
 static int64_t

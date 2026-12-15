@@ -139,7 +139,7 @@ checker_init(struct checker *state, struct modcache *cache)
     TYPE_LIST(X)
 #undef X
 
-    eval_init(&state->eval);
+    eval_init(&state->eval, state);
 }
 
 static void

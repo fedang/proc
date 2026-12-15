@@ -2,8 +2,29 @@
 #include <inttypes.h>
 #include <string.h>
 
+#include "arena.h"
 #include "value.h"
 #include "type.h"
+
+struct value
+value_make_aggregate(size_t count, const struct value *items)
+{
+    struct value *slot;
+    size_t items_size;
+
+    items_size = count * sizeof(struct value);
+    slot = arena_alloc_zero(&arena_blob, items_size);
+    if (count > 0 && items)
+        memcpy(slot, items, items_size);
+
+    return (struct value) {
+        .tag = VALUE_AGGREGATE,
+        .agg = {
+            .items = slot,
+            .count = count,
+        },
+    };
+}
 
 bool
 value_fits_type(struct value val, const struct type *type)
@@ -116,6 +137,15 @@ value_equal(struct value v1, struct value v2)
                     return false;
             }
             return true;
+
+        case VALUE_SLICE:
+            return v1.slice.backing == v2.slice.backing &&
+                   v1.slice.offset == v2.slice.offset &&
+                   v1.slice.len == v2.slice.len;
+
+        case VALUE_PTR:
+            return v1.ptr.cell == v2.ptr.cell &&
+                   v1.ptr.target == v2.ptr.target;
 
         default:
             return false;
