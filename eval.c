@@ -7,7 +7,8 @@
 #include "scope.h"
 #include "report.h"
 
-#define DEFAULT_FUEL    1000
+#define DEFAULT_FUEL    1000000
+#define MAX_EVAL_DEPTH  256
 
 #define EVAL_REPORT(state, span, ...) \
     report_error(&(span), __VA_ARGS__)
@@ -1225,6 +1226,143 @@ eval_expr_access(struct eval *state, struct expr_access *expr, struct value *out
 }
 
 static enum eval_status
+eval_expr_block(struct eval *state, struct expr_block *expr, struct value *out)
+{
+    struct environ env;
+    struct decl *item;
+    struct decl_var *var;
+    struct decl_const *konst;
+    struct value val;
+    enum eval_status status;
+    size_t i;
+
+    if (expr->items_count == 0) {
+        *out = value_make_void();
+        return EVAL_OK;
+    }
+
+    memset(&env, 0, sizeof(env));
+    eval_env_push(state, &env);
+
+    for (i = 0; i < expr->items_count; i++) {
+        item = expr->items[i];
+
+        switch (item->tag) {
+            case DECL_VAR:
+                var = DECL_AS_VAR(item);
+                assert(var->value != NULL);
+                status = eval_expr(state, var->value, &val);
+                if (status != EVAL_OK) {
+                    eval_env_pop(state);
+                    return status;
+                }
+
+                if (var->sym != symbol_underscore)
+                    eval_env_bind(state, var->sym, val);
+                break;
+
+            case DECL_CONST:
+                konst = DECL_AS_CONST(item);
+                if (konst->sym != symbol_underscore &&
+                    konst->value && konst->value->ctval.tag != VALUE_INVALID) {
+                    eval_env_bind(state, konst->sym, konst->value->ctval);
+                }
+                break;
+
+            case DECL_IMPORT:
+            case DECL_TYPE:
+            case DECL_STRUCT:
+                break;
+
+            case DECL_EXPR:
+                status = eval_expr(state, DECL_AS_EXPR(item)->expr, &val);
+                if (status != EVAL_OK) {
+                    eval_env_pop(state);
+                    return status;
+                }
+                break;
+
+            default:
+                eval_env_pop(state);
+                return EVAL_NOT_CONST;
+        }
+    }
+
+    eval_env_pop(state);
+    *out = value_make_void();
+    return EVAL_OK;
+}
+
+static enum eval_status
+eval_expr_if(struct eval *state, struct expr_if *expr, struct value *out)
+{
+    enum eval_status status;
+    struct value cond;
+
+    status = eval_expr(state, expr->cond, &cond);
+    if (status != EVAL_OK)
+        return status;
+
+    assert(cond.tag == VALUE_BOOL);
+    if (cond.integer)
+        return eval_expr(state, expr->b_true, out);
+
+    if (expr->b_false)
+        return eval_expr(state, expr->b_false, out);
+
+    *out = value_make_void();
+    return EVAL_OK;
+}
+
+static enum eval_status
+eval_expr_while(struct eval *state, struct expr_while *expr, struct value *out)
+{
+    enum eval_status status;
+    struct value cond, body;
+
+    while (true) {
+        EVAL_BURN(state);
+
+        status = eval_expr(state, expr->cond, &cond);
+        if (status != EVAL_OK)
+            return status;
+
+        assert(cond.tag == VALUE_BOOL);
+        if (!cond.integer)
+            break;
+
+        status = eval_expr(state, expr->body, &body);
+        if (status == EVAL_BREAK)
+            break;
+        if (status == EVAL_CONTINUE || status == EVAL_OK)
+            continue;
+        return status;
+    }
+
+    *out = value_make_void();
+    return EVAL_OK;
+}
+
+static enum eval_status
+eval_expr_return(struct eval *state, struct expr_return *expr, struct value *out)
+{
+    enum eval_status status;
+    struct value val;
+
+    if (expr->value) {
+        status = eval_expr(state, expr->value, &val);
+        if (status != EVAL_OK)
+            return status;
+        state->ret_val = eval_value_clone(val);
+    } else {
+        state->ret_val = value_make_void();
+    }
+
+    *out = value_make_void();
+    return EVAL_RETURN;
+}
+
+static enum eval_status
 eval_expr_macro(struct eval *state, struct expr_macro *expr, struct value *out)
 {
     enum eval_status status;
@@ -1321,11 +1459,22 @@ eval_expr(struct eval *state, struct expr *expr, struct value *out)
             return eval_expr_macro(state, EXPR_AS_MACRO(expr), out);
 
         case EXPR_BLOCK:
-            if (EXPR_AS_BLOCK(expr)->items_count == 0) {
-                *out = value_make_void();
-                return EVAL_OK;
-            }
-            return EVAL_NOT_CONST;
+            return eval_expr_block(state, EXPR_AS_BLOCK(expr), out);
+
+        case EXPR_IF:
+            return eval_expr_if(state, EXPR_AS_IF(expr), out);
+
+        case EXPR_WHILE:
+            return eval_expr_while(state, EXPR_AS_WHILE(expr), out);
+
+        case EXPR_RETURN:
+            return eval_expr_return(state, EXPR_AS_RETURN(expr), out);
+
+        case EXPR_BREAK:
+            return EVAL_BREAK;
+
+        case EXPR_CONTINUE:
+            return EVAL_CONTINUE;
 
         default:
             return EVAL_NOT_CONST;
@@ -1358,6 +1507,10 @@ eval_try_ctval(struct eval *state, struct expr *expr)
                     "Expression exceeded constant evaluation steps limit\n");
         return EVAL_ERROR;
     }
+
+    if (status == EVAL_RETURN || status == EVAL_BREAK ||
+        status == EVAL_CONTINUE)
+        return EVAL_NOT_CONST;
 
     if (status == EVAL_OK)
         expr->ctval = ctval;
