@@ -1,0 +1,35 @@
+=== COMPILE EXIT: 1 ===
+main.lang:2: error: Duplicate attribute '#noinline'
+    2 | #noinline
+      | ^~~~~~~~~
+main.lang:5: error: Attribute '#noinline' does not take arguments
+    5 | #noinline(1)
+      | ^~~~~~~~~~~~
+main.lang:8: error: Attribute '#noinline' is not allowed on variables
+    8 | #noinline
+      | ^~~~~~~~~
+main.lang:11: error: External procedure 'ext_noinline' cannot have '#noinline'
+   11 | #extern
+      | ^~~~~~~~
+   12 | #noinline
+   13 | proc ext_noinline()
+      |
+main.lang:17: error: Duplicate attribute '#noinline'
+   17 |     #noinline
+      |     ^~~~~~~~~
+main.lang:20: error: Attribute '#noinline' does not take arguments
+   20 |     #noinline(2)
+      |     ^~~~~~~~~~~~
+main.lang:23: error: Attribute '#noinline' is not allowed on signature declarations
+   23 |     #noinline
+      |     ^~~~~~~~~
+main.lang:28: error: Attribute '#noinline' is not allowed on local variables
+   28 |     #noinline
+      |     ^~~~~~~~~
+main.lang:30: error: Expected 0 or 1 argument: @null() or @null(type)
+   30 |     var bad_null_args = @null(*i32, *i32)
+      |                         ^~~~~~~~~~~~~~~~~
+main.lang:31: error: Expected pointer type in '@null', but got 'i32'
+   31 |     var bad_null_type = @null(i32)
+      |                               ^~~
+info: Failed semantic analysis

@@ -549,18 +549,45 @@ checker_decl_attrs(struct checker *state, struct binding *bind)
     struct symbol *custom_sym = NULL, **sec_out;
     bool *seen, is_proc, has_extern = false, has_export = false;
     bool has_link_name = false, has_sym_arg = false;
-    bool has_section = false, has_align = false, ok = true;
+    bool has_section = false, has_align = false, has_noinline = false;
+    bool in_sig, ok = true;
 
-    if (bind->scope->decl && DECL_IS_SIG(bind->scope->decl))
-        return checker_reject_attrs(state, decl->attr,
-                                    "signature declarations");
-
+    in_sig = bind->scope->decl && DECL_IS_SIG(bind->scope->decl);
     if (!decl->attr)
         return true;
 
     is_proc = DECL_IS_PROC(decl);
     proc = is_proc ? DECL_AS_PROC(decl) : NULL;
     var = is_proc ? NULL : DECL_AS_VAR(decl);
+
+    if (in_sig) {
+        for (attr = decl->attr; attr != NULL; attr = attr->next) {
+            checker_attr_lookup(state, attr);
+            if (is_proc && attr->def == state->builtin_attrs[ATTR_NOINLINE]) {
+                if (has_noinline) {
+                    TYCHK_ERROR(state, attr->span,
+                                "Duplicate attribute '#%pS'\n", attr->name);
+                    ok = false;
+                    continue;
+                }
+                if (attr->payload) {
+                    TYCHK_ERROR(state, attr->span,
+                                "Attribute '#%pS' does not take arguments\n",
+                                attr->name);
+                    ok = false;
+                    continue;
+                }
+                has_noinline = true;
+                proc->noinline = true;
+            } else {
+                TYCHK_ERROR(state, attr->span,
+                            "Attribute '#%pS' is not allowed on signature declarations\n",
+                            attr->name);
+                ok = false;
+            }
+        }
+        return ok;
+    }
 
     for (attr = decl->attr; attr != NULL; attr = attr->next) {
         checker_attr_lookup(state, attr);
@@ -601,6 +628,23 @@ checker_decl_attrs(struct checker *state, struct binding *bind)
             sec_out = is_proc ? &proc->section : &var->section;
             if (!checker_attr_string(state, attr, sec_out))
                 ok = false;
+        } else if (is_proc &&
+                   attr->def == state->builtin_attrs[ATTR_NOINLINE]) {
+            if (has_noinline) {
+                TYCHK_ERROR(state, attr->span,
+                            "Duplicate attribute '#%pS'\n", attr->name);
+                ok = false;
+                continue;
+            }
+            if (attr->payload) {
+                TYCHK_ERROR(state, attr->span,
+                            "Attribute '#%pS' does not take arguments\n",
+                            attr->name);
+                ok = false;
+                continue;
+            }
+            has_noinline = true;
+            proc->noinline = true;
         } else if (!is_proc && attr->def == state->builtin_attrs[ATTR_ALIGN]) {
             if (has_align) {
                 TYCHK_ERROR(state, attr->span,
@@ -657,6 +701,13 @@ checker_decl_attrs(struct checker *state, struct binding *bind)
         TYCHK_ERROR(state, decl->span,
                     "External %s '%pS' cannot have '#section'\n",
                     is_proc ? "procedure" : "variable", bind->sym);
+        return false;
+    }
+
+    if (has_noinline && BIND_IS_EXTERN(bind)) {
+        TYCHK_ERROR(state, decl->span,
+                    "External procedure '%pS' cannot have '#noinline'\n",
+                    bind->sym);
         return false;
     }
 
@@ -1818,6 +1869,18 @@ checker_seal_module(struct checker *state, struct decl_module *mod)
          * The module's binding matches the signature, unseal it
          */
         BIND_CLEAR_FLAG(bind, BIND_SEALED);
+        if (sig_bind->decl && bind->decl &&
+            DECL_IS_PROC(sig_bind->decl) && DECL_IS_PROC(bind->decl) &&
+            DECL_AS_PROC(sig_bind->decl)->noinline) {
+            if (BIND_IS_EXTERN(bind)) {
+                TYCHK_ERROR(state, bind->decl->span,
+                            "External procedure '%pS' cannot have '#noinline'\n",
+                            bind->sym);
+                ok = false;
+            } else {
+                DECL_AS_PROC(bind->decl)->noinline = true;
+            }
+        }
 
         type = SCOPE_IS_OPAQUE(sig_scope)
              ? sig_rebind_type(sig_bind->type, scope, sig_scope, false)
@@ -2762,6 +2825,17 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
                        macro->macro.tag == MACRO_UNDEF) {
                 if (!TYPE_IS_ANY(expr->type))
                     break;
+
+                if (macro->name == symbol_null) {
+                    if (!target) {
+                        expr->type = type_get_ptr(NULL, type_get_void(NULL));
+                        return true;
+                    }
+                    if (!TYPE_IS_PTR(target))
+                        return false;
+                    expr->type = target;
+                    return true;
+                }
 
                 if (!target)
                     return false;
@@ -4338,6 +4412,39 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
 
         expr->macro.tag = MACRO_SLICE;
         expr->expr.type = type_get_slice_qual(NULL, quals, type);
+        return true;
+    }
+
+    if (expr->name == symbol_null) {
+        if (expr->body || expr->args_count > 1) {
+            TYCHK_ERROR(state, expr->expr.span,
+                        "Expected 0 or 1 argument: @null() or @null(type)\n");
+            return false;
+        }
+
+        if (expr->args_count == 0) {
+            type = (target && TYPE_IS_PTR(target)) ? target : type_get_any();
+        } else {
+            type = checker_resolve_raw(state, expr->args[0]);
+            if (!type)
+                return false;
+
+            if (type_is_invalid(type)) {
+                expr->expr.type = type_get_invalid();
+                return true;
+            }
+
+            if (!TYPE_IS_PTR(type)) {
+                TYCHK_ERROR(state, expr->args[0]->span,
+                            "Expected pointer type in '@null', but got '%pT'\n",
+                            type);
+                expr->expr.type = type_get_invalid();
+                return false;
+            }
+        }
+
+        expr->macro.tag = MACRO_ZERO;
+        expr->expr.type = type;
         return true;
     }
 

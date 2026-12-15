@@ -769,16 +769,18 @@ parser_expr_macro(struct parser *state, struct expr **expr)
     struct scratch_frame scratch;
     struct expr **slot, *arg, *body;
     struct symbol *sym;
-    bool saved_parens, saved_noblock;
+    bool saved_parens, saved_noblock, has_parens, has_body;
     size_t args_count;
 
     if (!parser_check_sym(state, &sym, "Expected macro name after '@'"))
         return false;
 
     args_count = 0;
+    has_parens = false;
     scratch_begin(&scratch);
 
-    if (parser_match(state, TOKEN_LPAREN)) {
+    if (parser_same_line(state) && parser_match(state, TOKEN_LPAREN)) {
+        has_parens = true;
         saved_parens = state->parens;
         saved_noblock = state->no_block;
         state->parens = true;
@@ -809,10 +811,17 @@ parser_expr_macro(struct parser *state, struct expr **expr)
     }
 
     body = NULL;
+    has_body = false;
     if (!state->no_block && parser_same_line(state) &&
         parser_match(state, TOKEN_LBRACE)) {
+        has_body = true;
         if (!parser_expr_block(state, &body))
             goto fail;
+    }
+
+    if (!has_parens && !has_body) {
+        parser_error(state, "Expected '(' or '{' after macro name");
+        goto fail;
     }
 
     *expr = expr_make_macro(sym, body, args_count);

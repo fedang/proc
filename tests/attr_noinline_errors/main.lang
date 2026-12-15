@@ -1,0 +1,36 @@
+#noinline
+#noinline
+proc dup_noinline() {}
+
+#noinline(1)
+proc arg_noinline() {}
+
+#noinline
+var bad_var: i32 = 1
+
+#extern
+#noinline
+proc ext_noinline()
+
+sig BadNoInlineSig {
+    #noinline
+    #noinline
+    proc s_dup()
+
+    #noinline(2)
+    proc s_arg()
+
+    #noinline
+    var s_var: i32
+}
+
+proc main(): int {
+    #noinline
+    var loc_var: i32 = 2
+    var bad_null_args = @null(*i32, *i32)
+    var bad_null_type = @null(i32)
+    _ = loc_var
+    _ = bad_null_args
+    _ = bad_null_type
+    return 0
+}

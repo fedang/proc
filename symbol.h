@@ -41,6 +41,7 @@
     X(zero, zero) \
     X(undef, undef) \
     X(fill, fill) \
+    X(null, null) \
     /* Attributes */ \
     X(volatile, volatile) \
     X(extern, extern) \

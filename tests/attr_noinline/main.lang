@@ -1,0 +1,48 @@
+#noinline
+proc compute_step(x: i32, y: i32): i32 {
+    return x * 3 + y
+}
+
+#noinline
+#section(".text.noinline_sec")
+proc compute_in_sec(x: i32): i32 {
+    return x + 11
+}
+
+sig SlowSig {
+    #noinline
+    proc slow_path(v: i32): i32
+}
+
+module Sealed : SlowSig {
+    proc slow_path(v: i32): i32 {
+        return v * 2 + 5
+    }
+}
+
+var g_null_ptr: *i32 = @null()
+
+#noinline
+proc ret_null(): *void {
+    return @null()
+}
+
+proc main(): int {
+    var v: i32 = 19
+    let p_null: *i32 = @null()
+    let p_typed = @null(*i32)
+    if compute_step(10, 12) != 42 {
+        return 1
+    }
+    if compute_in_sec(31) != 42 {
+        return 2
+    }
+    if Sealed.slow_path(18) != 41 {
+        return 3
+    }
+    if p_null != @null() || p_typed != @null() || g_null_ptr != @null() ||
+       ret_null() != @null() || &v == @null() {
+        return 4
+    }
+    return 0
+}

@@ -1682,6 +1682,8 @@ irgen_decl_proc(struct irgen *state, struct decl_proc *decl)
     IR_EMITF(state, ")");
     if (TYPE_IS_NEVER(decl->out))
         IR_EMITF(state, " noreturn");
+    if (decl->noinline)
+        IR_EMITF(state, " noinline");
     if (opts.target->fn_attrs)
         IR_EMITF(state, " #0");
     if (decl->section)

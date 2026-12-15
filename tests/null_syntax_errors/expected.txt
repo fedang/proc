@@ -1,0 +1,7 @@
+=== COMPILE EXIT: 1 ===
+main.lang:2: error: Expected '(' or '{' after macro name
+    2 |     if @null == p {
+      |              ^~
+main.lang:10: error: Expected '(' or '{' after macro name
+   10 | }
+      | ^

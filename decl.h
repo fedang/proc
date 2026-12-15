@@ -69,6 +69,7 @@ struct decl_proc {
     struct symbol *section;
     struct type *out;
     struct expr *body;
+    bool noinline;
     size_t args_count;
     struct proc_arg args[];
 };

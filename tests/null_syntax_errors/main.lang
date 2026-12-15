@@ -1,0 +1,10 @@
+proc bad_inline(p: *i32): bool {
+    if @null == p {
+        return true
+    }
+    return false
+}
+
+proc bad_eol(): *i32 {
+    return @null
+}
