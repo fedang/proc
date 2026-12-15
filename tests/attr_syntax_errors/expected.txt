@@ -1,0 +1,71 @@
+=== COMPILE EXIT: 1 ===
+main.lang:1: error: Attribute '#sig_attr' is not allowed on signatures
+    1 | #sig_attr sig S {
+      | ^~~~~~~~~
+main.lang:4: error: Attribute '#sig_type' is not allowed on type declarations
+    4 |     #sig_type type T
+      |     ^~~~~~~~~
+main.lang:7: error: Attribute '#file_mod' is not allowed on modules
+    7 | #file_mod module main: S
+      | ^~~~~~~~~
+main.lang:9: error: Attribute '#mod_attr' is not allowed on modules
+    9 | #mod_attr module M {
+      | ^~~~~~~~~
+main.lang:15: error: Attribute '#struct_attr' is not allowed on structs
+   15 | #struct_attr struct Box {
+      | ^~~~~~~~~~~~
+main.lang:19: error: Attribute '#type_attr' is not allowed on type declarations
+   19 | #type_attr type Alias = i32
+      | ^~~~~~~~~~
+main.lang:23: error: Attribute '#imp_decl' is not allowed on imports
+   23 | #imp_decl import M.Sub
+      | ^~~~~~~~~
+main.lang:24: error: Attribute '#imp_ext' is not allowed on imports
+   24 | import #imp_ext M.Sub { a = #imp_val x }
+      |        ^~~~~~~~
+main.lang:24: error: Attribute '#imp_val' is not allowed on imports
+   24 | import #imp_ext M.Sub { a = #imp_val x }
+      |                             ^~~~~~~~
+main.lang:25: error: Attribute '#imp_path' is not allowed on imports
+   25 | import (#imp_path M).Sub { b = x }
+      |         ^~~~~~~~~
+main.lang:2: error: Attribute '#sig_proc' is not allowed on signature declarations
+    2 |     #sig_proc proc p()
+      |     ^~~~~~~~~
+main.lang:3: error: Attribute '#sig_var' is not allowed on signature declarations
+    3 |     #sig_var var v: i32
+      |     ^~~~~~~~
+main.lang:20: error: Attribute '#ptr_attr' is not allowed on types
+   20 | type BadPtr = #ptr_attr *i32
+      |               ^~~~~~~~~
+main.lang:21: error: Attribute '#arrow_lhs' is not allowed on types
+   21 | type BadArrow = (#arrow_lhs proc(i32)) -> i32
+      |                  ^~~~~~~~~~
+main.lang:27: error: Attribute '#var_attr' is not allowed on variables
+   27 | #var_attr var g: i32 = 1
+      | ^~~~~~~~~
+main.lang:33: error: Attribute '#proc_attr' is not allowed on procedures
+   33 | #proc_attr(42)
+      | ^~~~~~~~~~~~~~
+main.lang:35: error: Attribute '#local_attr' is not allowed on local variables
+   35 |     #local_attr var loc: i32 = 1
+      |     ^~~~~~~~~~~
+main.lang:37: error: Attribute '#expr_a' is not allowed on expressions
+   37 |     var e1: i32 = #expr_a 1
+      |                   ^~~~~~~
+main.lang:38: error: Attribute '#expr_b' is not allowed on expressions
+   38 |     var e2: i32 = #expr_b (2)
+      |                   ^~~~~~~
+main.lang:39: error: Attribute '#block_attr' is not allowed on expressions
+   39 |     #block_attr {
+      |     ^~~~~~~~~~~
+main.lang:42: error: Attribute '#stmt_attr' is not allowed on expressions
+   42 |     #stmt_attr *ptr = 2
+      |     ^~~~~~~~~~
+main.lang:43: error: Attribute '#disc_attr' is not allowed on expressions
+   43 |     #disc_attr _ = 1
+      |     ^~~~~~~~~~
+main.lang:44: error: Attribute '#off_attr' is not allowed on @offset_of field
+   44 |     var off: int = @offset_of(Box, #off_attr x)
+      |                                    ^~~~~~~~~
+info: Failed semantic analysis

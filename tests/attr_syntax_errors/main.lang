@@ -1,0 +1,46 @@
+#sig_attr sig S {
+    #sig_proc proc p()
+    #sig_var var v: i32
+    #sig_type type T
+}
+
+#file_mod module main: S
+
+#mod_attr module M {
+    module Sub {
+        var x: i32 = 1
+    }
+}
+
+#struct_attr struct Box {
+    x: i32
+}
+
+#type_attr type Alias = i32
+type BadPtr = #ptr_attr *i32
+type BadArrow = (#arrow_lhs proc(i32)) -> i32
+
+#imp_decl import M.Sub
+import #imp_ext M.Sub { a = #imp_val x }
+import (#imp_path M).Sub { b = x }
+
+#var_attr var g: i32 = 1
+
+proc p() {}
+var v: i32 = 0
+type T = i32
+
+#proc_attr(42)
+proc main(): int {
+    #local_attr var loc: i32 = 1
+    var ptr: *i32 = &loc
+    var e1: i32 = #expr_a 1
+    var e2: i32 = #expr_b (2)
+    #block_attr {
+        var inner: i32 = 1
+    }
+    #stmt_attr *ptr = 2
+    #disc_attr _ = 1
+    var off: int = @offset_of(Box, #off_attr x)
+    return 0
+}

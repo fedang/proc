@@ -247,6 +247,23 @@ static bool checker_expr_macro(struct checker *state, struct expr_macro *expr,
                                struct type *target);
 
 static bool
+checker_reject_attrs(struct checker *state, struct attr *list,
+                     const char *where)
+{
+    struct attr *attr;
+
+    if (!list)
+        return true;
+
+    for (attr = list; attr != NULL; attr = attr->next) {
+        TYCHK_ERROR(state, attr->span,
+                    "Attribute '#%pS' is not allowed on %s\n",
+                    attr->name, where);
+    }
+    return false;
+}
+
+static bool
 checker_eval_const(struct checker *state, struct expr *expr, int64_t *out)
 {
     if (!type_is_integer(expr->type)) {
@@ -548,6 +565,9 @@ checker_resolve_arrow(struct checker *state, struct expr *e_arg,
         call = EXPR_AS_CALL(e_arg);
         if (EXPR_IS_IDENT(call->op) &&
             EXPR_AS_IDENT(call->op)->sym == symbol_proc) {
+            if (!checker_reject_attrs(state, e_arg->attr, "types") ||
+                !checker_reject_attrs(state, call->op->attr, "types"))
+                return NULL;
             args = call->args;
             args_count = call->args_count;
         }
@@ -605,6 +625,9 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
     struct expr_macro *macro;
     int64_t count;
     size_t i, j;
+
+    if (!checker_reject_attrs(state, expr->attr, "types"))
+        return NULL;
 
     switch (expr->tag) {
         case EXPR_IDENT:
@@ -1055,7 +1078,7 @@ checker_resolve_import(struct checker *state, struct binding *bind)
     if (!bind->import_sym) {
         assert(import->target_scope->decl && "scope without decl");
 
-        bind->type = type_get_module(import->decl.attr, import->target_scope);
+        bind->type = type_get_module(NULL, import->target_scope);
         bind->orig_decl = import->target_scope->decl;
         // XXX: Check binding flags propagation
         BIND_CLEAR_FLAG(bind, BIND_SEALED);
@@ -1413,6 +1436,12 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
 
         case DECL_PROC:
             proc = DECL_AS_PROC(bind->decl);
+            if (!checker_reject_attrs(state, proc->decl.attr,
+                                      (bind->scope->decl &&
+                                       DECL_IS_SIG(bind->scope->decl))
+                                      ? "signature declarations"
+                                      : "procedures"))
+                ok = false;
 
             if (!checker_resolve_type(state, &proc->out)) {
                 ok = false;
@@ -1457,7 +1486,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                     slot = scratch_append(&scratch, sizeof(struct type *));
                     *slot = proc->args[i].type;
                 }
-                bind->type = type_get_proc(proc->decl.attr, proc->out,
+                bind->type = type_get_proc(NULL, proc->out,
                                            scratch_data(&scratch), proc->args_count);
                 scratch_end(&scratch);
 
@@ -1488,6 +1517,12 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
 
         case DECL_VAR:
             var = DECL_AS_VAR(bind->decl);
+            if (!checker_reject_attrs(state, var->decl.attr,
+                                      (bind->scope->decl &&
+                                       DECL_IS_SIG(bind->scope->decl))
+                                      ? "signature declarations"
+                                      : "variables"))
+                ok = false;
 
             if (!var->type) {
                 TYCHK_ERROR(state, var->decl.span,
@@ -2043,6 +2078,11 @@ checker_expr_ident(struct checker *state, struct expr_ident *expr)
 static bool
 checker_expr_discard(struct checker *state, struct expr_binop *expr)
 {
+    if (!checker_reject_attrs(state, expr->op_lhs->attr, "expressions")) {
+        expr->expr.type = type_get_invalid();
+        return false;
+    }
+
     if (expr->binop != BINOP_SET) {
         TYCHK_ERROR(state, expr->expr.span,
                     "Only simple assignment is allowed on '_'\n");
@@ -3083,6 +3123,9 @@ checker_offset_path(struct checker *state, struct type *type,
     struct type *field_type;
     unsigned index;
 
+    if (!checker_reject_attrs(state, path->attr, "@offset_of field"))
+        return NULL;
+
     if (EXPR_IS_IDENT(path)) {
         field = EXPR_AS_IDENT(path)->sym;
     } else if (EXPR_IS_ACCESS(path)) {
@@ -3694,6 +3737,11 @@ static bool
 checker_expr(struct checker *state, struct expr *expr,
              struct type *target)
 {
+    if (!checker_reject_attrs(state, expr->attr, "expressions")) {
+        expr->type = type_get_invalid();
+        return false;
+    }
+
     if (target) {
         /*
          * Safe coerce default for special types
@@ -3802,6 +3850,9 @@ checker_import_target(struct checker *state, struct expr *path)
 {
     struct expr_access *access;
 
+    if (!checker_reject_attrs(state, path->attr, "imports"))
+        return NULL;
+
     if (EXPR_IS_IDENT(path)) {
         return EXPR_AS_IDENT(path)->sym;
     }
@@ -3833,9 +3884,14 @@ checker_decl_import(struct checker *state, struct decl_import *decl)
     size_t i;
     bool ok = true;
 
+    if (!checker_reject_attrs(state, decl->decl.attr, "imports"))
+        ok = false;
+
     extract = EXPR_IS_STRUCT(decl->expr)
             ? EXPR_AS_STRUCT(decl->expr)
             : NULL;
+    if (extract && !checker_reject_attrs(state, extract->expr.attr, "imports"))
+        ok = false;
 
     path = extract ? extract->op : decl->expr;
     if (!path) {
@@ -3860,7 +3916,7 @@ checker_decl_import(struct checker *state, struct decl_import *decl)
          * into scope unconditionally to avoid snowballing errors
          */
         bind = scope_push(state->curr_scope, target, NULL, &decl->decl, 0);
-        return true;
+        return ok;
     }
 
     /*
@@ -3886,6 +3942,10 @@ checker_decl_import(struct checker *state, struct decl_import *decl)
                 ok = false;
                 continue;
             }
+            if (!checker_reject_attrs(state, value->attr, "imports")) {
+                ok = false;
+                continue;
+            }
             orig = EXPR_AS_IDENT(extract->fields[i].value)->sym;
         }
 
@@ -3905,6 +3965,9 @@ static bool
 checker_decl_var(struct checker *state, struct decl_var *decl)
 {
     bool ok = true;
+
+    if (!checker_reject_attrs(state, decl->decl.attr, "local variables"))
+        ok = false;
 
     /*
      * The user could have provided an explicit type
@@ -4178,12 +4241,14 @@ checker_register_decl(struct checker *state, struct decl *decl)
 
         case DECL_STRUCT:
             strukt = DECL_AS_STRUCT(decl);
+            if (!checker_reject_attrs(state, decl->attr, "structs"))
+                ok = false;
             if (!checker_register_binding(state, decl, strukt->sym)) {
                 ok = false;
             }
 
             if (!strukt->type) {
-                strukt->type = type_get_struct(decl->attr, decl, strukt->sym,
+                strukt->type = type_get_struct(NULL, decl, strukt->sym,
                                                strukt->fields,
                                                strukt->fields_count);
             }
@@ -4196,6 +4261,8 @@ checker_register_decl(struct checker *state, struct decl *decl)
 
         case DECL_TYPE:
             d_type = DECL_AS_TYPE(decl);
+            if (!checker_reject_attrs(state, decl->attr, "type declarations"))
+                ok = false;
             if (!checker_register_binding(state, decl, d_type->sym)) {
                 ok = false;
             }
@@ -4207,7 +4274,7 @@ checker_register_decl(struct checker *state, struct decl *decl)
              * If no alias type is given, treat as opaque
              */
             if (!d_type->type) {
-                bind->type = type_get_opaque(decl->attr, bind);
+                bind->type = type_get_opaque(NULL, bind);
 
                 if (state->curr_scope->decl &&
                     DECL_IS_SIG(state->curr_scope->decl)) {
@@ -4219,13 +4286,15 @@ checker_register_decl(struct checker *state, struct decl *decl)
 
         case DECL_MODULE:
             mod = DECL_AS_MODULE(decl);
+            if (!checker_reject_attrs(state, decl->attr, "modules"))
+                ok = false;
 
             /*
              * Module declarations without a body get interpreted in a
              * special way to support sealing file-level modules
              */
             if (!mod->block) {
-                return checker_seal_file(state, mod);
+                return checker_seal_file(state, mod) && ok;
             }
 
             if (!checker_register_binding(state, decl, mod->sym)) {
@@ -4240,7 +4309,7 @@ checker_register_decl(struct checker *state, struct decl *decl)
                 prefix = symbol_mangle(state->curr_scope->prefix, mod->sym);
 
                 scope = scope_make(mod->sym, prefix, state->curr_scope, NULL);
-                mod->type = type_get_module(decl->attr, scope);
+                mod->type = type_get_module(NULL, scope);
                 scope->decl = decl;
             }
 
@@ -4259,6 +4328,8 @@ checker_register_decl(struct checker *state, struct decl *decl)
 
         case DECL_SIG:
             sig = DECL_AS_SIG(decl);
+            if (!checker_reject_attrs(state, decl->attr, "signatures"))
+                ok = false;
             if (!checker_register_binding(state, decl, sig->sym)) {
                 ok = false;
             }
@@ -4271,7 +4342,7 @@ checker_register_decl(struct checker *state, struct decl *decl)
                 prefix = symbol_mangle(state->curr_scope->prefix, sig->sym);
 
                 scope = scope_make(sig->sym, prefix, state->curr_scope, NULL);
-                sig->type = type_get_sig(decl->attr, scope);
+                sig->type = type_get_sig(NULL, scope);
                 scope->decl = decl;
             }
 
@@ -4342,7 +4413,7 @@ checker_register_file(struct checker *state, struct modfile *file)
          */
         scope = scope_make(mod->sym, file->prefix, state->root_scope, file);
         SCOPE_SET_FLAG(scope, SCOPE_FILE);
-        mod->type = type_get_module(mod->decl.attr, scope);
+        mod->type = type_get_module(NULL, scope);
         scope->decl = file->decl;
     }
 
