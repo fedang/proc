@@ -2,7 +2,7 @@
 sig4.lang:12: error: Symbol 'bar' is not exposed by signature 'X' of module 'Y'
    12 |     Y.bar()
       |     ^~~~~
-sig4.lang:1: info: Module 'Y' is sealed by signature 'X' declared here
+sig4.lang:1: info: Module 'Y' is sealed by signature declared here
     1 | sig X {
       | ^~~~~~~~
     2 |     proc foo(): int

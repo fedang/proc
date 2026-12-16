@@ -2,7 +2,7 @@
 main.lang:15: error: Symbol 'hidden' is not exposed by signature 'PublicA' of module 'A'
    15 |     import A { hidden; Secret; get }
       |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-main.lang:1: info: Module 'A' is sealed by signature 'PublicA' declared here
+main.lang:1: info: Module 'A' is sealed by signature declared here
     1 | sig PublicA {
       | ^~~~~~~~~~~~~~
     2 |     type Secret

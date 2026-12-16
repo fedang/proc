@@ -1,0 +1,36 @@
+module Secret {
+    type Hidden = i32
+    proc secret_fn(): i32 { return 7 }
+}
+
+sig PublicA {
+    proc pub_fn(): i32
+}
+
+module A : PublicA {
+    import Secret
+    import Secret { secret_fn }
+    import B
+    proc pub_fn(): i32 { return B.try_leak() }
+}
+
+module B {
+    import A { Secret; secret_fn }
+    proc try_leak(): i32 { return 0 }
+}
+
+module C : D.SigC {
+    type Internal = i32
+    proc f(): i32 { return 1 }
+}
+
+module D {
+    type Leak = C.Internal
+    sig SigC {
+        proc f(): i32
+    }
+}
+
+proc main(): i32 {
+    return 0
+}

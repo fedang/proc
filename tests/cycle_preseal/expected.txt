@@ -1,0 +1,5 @@
+=== COMPILE EXIT: 1 ===
+main.lang:28: error: Cyclic dependency on module 'C' before its signature is resolved
+   28 |     type Leak = C.Internal
+      |                 ^~~~~~~~~~
+info: Failed semantic analysis

@@ -1,11 +1,11 @@
 === COMPILE EXIT: 1 ===
-mods.lang:10: error: Declaration of this kind is not allowed inside signature 'MainSig'
+mods.lang:10: error: Declaration of this kind is not allowed inside signature
    10 |     module Inner : SubSig
       |     ^~~~~~~~~~~~~~~~~~~~~
-mods.lang:11: error: Imports are not allowed inside signature 'MainSig'
+mods.lang:11: error: Imports are not allowed inside signature
    11 |     import Lib { helper }
       |     ^~~~~~~~~~~~~~~~~~~~~
-mods.lang:12: error: Imports are not allowed inside signature 'MainSig'
+mods.lang:12: error: Imports are not allowed inside signature
    12 |     import Lib
       |     ^~~~~~~~~~
 mods.lang:17: error: Undefined variable 'helper'
@@ -14,7 +14,7 @@ mods.lang:17: error: Undefined variable 'helper'
 mods.lang:23: error: Symbol 'Inner' is not exposed by signature 'MainSig' of module 'App'
    23 |     App.Inner.sub_fn()
       |     ^~~~~~~~~
-mods.lang:9: info: Module 'App' is sealed by signature 'MainSig' declared here
+mods.lang:9: info: Module 'App' is sealed by signature declared here
     9 | sig MainSig {
       | ^~~~~~~~~~~~~~
    10 |     module Inner : SubSig
@@ -38,7 +38,7 @@ mods.lang:25: error: Module 'App' has no member named 'Lib'
 mods.lang:26: error: Symbol 'Inner' is not exposed by signature 'MainSig' of module 'App'
    26 |     App.Inner.secret()
       |     ^~~~~~~~~
-mods.lang:9: info: Module 'App' is sealed by signature 'MainSig' declared here
+mods.lang:9: info: Module 'App' is sealed by signature declared here
     9 | sig MainSig {
       | ^~~~~~~~~~~~~~
    10 |     module Inner : SubSig

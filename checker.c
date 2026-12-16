@@ -277,6 +277,30 @@ checker_eval_const(struct checker *state, struct expr *expr, int64_t *out)
     }
 }
 
+static bool
+checker_resolve_seal(struct checker *state, struct span span,
+                     const struct scope *curr_scope,
+                     const struct scope *target_scope)
+{
+    struct decl_module *mod;
+
+    if (scope_contained(curr_scope, target_scope))
+        return true;
+
+    if (!target_scope->decl || !DECL_IS_MODULE(target_scope->decl))
+        return true;
+
+    mod = DECL_AS_MODULE(target_scope->decl);
+    if (mod->sig && TYPE_IS_RAW(mod->sig)) {
+        TYCHK_ERROR(state, span,
+                    "Cyclic dependency on module '%pS' before its signature is resolved\n",
+                    target_scope->name);
+        return false;
+    }
+
+    return true;
+}
+
 static struct type *
 checker_binding_type(struct checker *state, struct binding *bind,
                      struct span span)
@@ -664,6 +688,10 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
                 return NULL;
             }
 
+            if (!checker_resolve_seal(state, expr->span,
+                                      state->curr_scope, type->module.scope))
+                return NULL;
+
             bind = scope_lookup_local(type->module.scope, access->field);
             if (!bind) {
                 TYCHK_ERROR(state, expr->span,
@@ -950,6 +978,9 @@ checker_eval_import(struct checker *state, struct scope *curr_scope,
         if (!scope)
             return NULL;
 
+        if (!checker_resolve_seal(state, path->span, curr_scope, scope))
+            return NULL;
+
         /*
          * Subsequent segments strictly walk the resolved module's scope,
          * without the possibility to call the importer
@@ -1019,8 +1050,15 @@ checker_resolve_import(struct checker *state, struct binding *bind)
 
         bind->type = type_get_module(import->decl.attr, import->target_scope);
         bind->orig_decl = import->target_scope->decl;
-        bind->flags = 0;
+        // XXX: Check binding flags propagation
+        BIND_CLEAR_FLAG(bind, BIND_SEALED);
         return true;
+    }
+
+    if (!checker_resolve_seal(state, bind->decl->span,
+                              state->curr_scope, import->target_scope)) {
+        bind->type = type_get_invalid();
+        return false;
     }
 
     orig_bind = scope_lookup_local(import->target_scope, bind->import_sym);
@@ -1056,8 +1094,14 @@ checker_resolve_import(struct checker *state, struct binding *bind)
     bind->orig_decl = orig_bind->orig_decl
                     ? orig_bind->orig_decl
                     : orig_bind->decl;
-    bind->flags = orig_bind->flags;
-    BIND_CLEAR_FLAG(bind, BIND_SEALED | BIND_EMIT);
+
+    if (BIND_IS_SEALED(bind)) {
+        bind->flags = orig_bind->flags;
+        BIND_CLEAR_FLAG(bind, BIND_SEALED | BIND_EMIT);
+    } else {
+        bind->flags = orig_bind->flags;
+        BIND_CLEAR_FLAG(bind, BIND_EMIT);
+    }
 
     return !type_is_invalid(bind->type);
 }
@@ -1090,8 +1134,8 @@ checker_seal_module(struct checker *state, struct decl_module *mod)
 
             if (sig_bind->decl) {
                 TYCHK_INFO(state, sig_bind->decl->span,
-                           "Symbol '%pS' is required by signature '%pS' here\n",
-                           sig_bind->sym, sig_scope->name);
+                           "Symbol '%pS' is required by signature here\n",
+                           sig_bind->sym);
             }
             ok = false;
             continue;
@@ -1107,8 +1151,8 @@ checker_seal_module(struct checker *state, struct decl_module *mod)
 
             if (sig_bind->decl) {
                 TYCHK_INFO(state, sig_bind->decl->span,
-                           "Symbol '%pS' was declared in signature '%pS' here\n",
-                           sig_bind->sym, sig_scope->name);
+                           "Symbol '%pS' was declared in signature here\n",
+                           sig_bind->sym);
             }
             ok = false;
             continue;
@@ -2566,6 +2610,12 @@ checker_expr_access(struct checker *state, struct expr_access *expr)
     }
 
     if (TYPE_IS_MODULE(type)) {
+        if (!checker_resolve_seal(state, expr->expr.span,
+                                  state->curr_scope, type->module.scope)) {
+            expr->expr.type = type_get_invalid();
+            return false;
+        }
+
         bind = scope_lookup_local(type->module.scope, expr->field);
         if (!bind) {
             TYCHK_ERROR(state, expr->expr.span,
@@ -3934,8 +3984,8 @@ checker_register_sig(struct checker *state, struct decl_sig *decl)
                 proc = DECL_AS_PROC(item);
                 if (proc->body) {
                     TYCHK_ERROR(state, item->span,
-                                "Procedure '%pS' in signature '%pS' cannot have a body\n",
-                                proc->sym, decl->sym);
+                                "Procedure '%pS' in signature cannot have a body\n",
+                                proc->sym);
                     ok = false;
                 }
                 break;
@@ -3944,16 +3994,16 @@ checker_register_sig(struct checker *state, struct decl_sig *decl)
                 var = DECL_AS_VAR(item);
                 if (!var->type) {
                     TYCHK_ERROR(state, item->span,
-                                "Variable '%pS' in signature '%pS' must have a type\n",
-                                var->sym, decl->sym);
+                                "Variable '%pS' in signature must have a type\n",
+                                var->sym);
                     ok = false;
                     var->type = type_get_invalid();
                 }
 
                 if (var->value) {
                     TYCHK_ERROR(state, item->span,
-                                "Variable '%pS' in signature '%pS' cannot have an initializer\n",
-                                var->sym, decl->sym);
+                                "Variable '%pS' in signature cannot have an initializer\n",
+                                var->sym);
                     ok = false;
                     var->type = type_get_invalid();
                 }
@@ -3964,22 +4014,19 @@ checker_register_sig(struct checker *state, struct decl_sig *decl)
 
             case DECL_STRUCT:
                 TYCHK_ERROR(state, item->span,
-                            "Struct declarations are not allowed inside signature '%pS', use 'type' instead\n",
-                            decl->sym);
+                            "Struct declarations are not allowed inside signature, use 'type' instead\n");
                 ok = false;
                 continue;
 
             case DECL_IMPORT:
                 TYCHK_ERROR(state, item->span,
-                            "Imports are not allowed inside signature '%pS'\n",
-                            decl->sym);
+                            "Imports are not allowed inside signature\n");
                 ok = false;
                 continue;
 
             default:
                 TYCHK_ERROR(state, item->span,
-                            "Declaration of this kind is not allowed inside signature '%pS'\n",
-                            decl->sym);
+                            "Declaration of this kind is not allowed inside signature\n");
                 ok = false;
                 continue;
         }

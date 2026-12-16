@@ -20,8 +20,8 @@ sig_binding_visible(const struct scope *scope, struct binding *bind,
                 bind->sym, sig->sig.scope->name, bind->scope->name);
 
     report_info(&sig->sig.scope->decl->span,
-               "Module '%pS' is sealed by signature '%pS' declared here\n",
-               bind->scope->name, sig->sig.scope->name);
+               "Module '%pS' is sealed by signature declared here\n",
+               bind->scope->name);
 
     orig = bind->orig_decl ? bind->orig_decl : bind->decl;
     if (orig) {
