@@ -610,8 +610,7 @@ checker_decl_attrs(struct checker *state, struct binding *bind)
                 }
                 has_noinline = true;
                 proc->noinline = true;
-            } else if (is_proc &&
-                   attr->def == state->builtin_attrs[ATTR_COMPTIME]) {
+            } else if (attr->def == state->builtin_attrs[ATTR_COMPTIME]) {
                 if (has_comptime) {
                     TYCHK_ERROR(state, attr->span,
                                 "Duplicate attribute '#%pS'\n", attr->name);
@@ -700,8 +699,7 @@ checker_decl_attrs(struct checker *state, struct binding *bind)
             }
             has_noinline = true;
             proc->noinline = true;
-        } else if (is_proc &&
-                   attr->def == state->builtin_attrs[ATTR_COMPTIME]) {
+        } else if (attr->def == state->builtin_attrs[ATTR_COMPTIME]) {
             if (has_comptime) {
                 TYCHK_ERROR(state, attr->span,
                             "Duplicate attribute '#%pS'\n", attr->name);
@@ -2603,11 +2601,33 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                 ok = false;
 
             if (!var->type) {
-                TYCHK_ERROR(state, var->decl.span,
-                            "Global variable '%pS' requires explicit type annotation\n",
-                            var->sym);
-                var->type = type_get_invalid();
-                ok = false;
+                if (BIND_IS_COMPTIME(bind) && var->value) {
+                    struct local_frame var_frame;
+                    checker_local_begin(state, &var_frame, NULL, true);
+                    if (!checker_expr_typed(state, var->value, NULL,
+                                            "compile-time variable")) {
+                        var->type = type_get_invalid();
+                        ok = false;
+                    } else if (type_is_invalid(var->value->type)) {
+                        var->type = type_get_invalid();
+                        ok = false;
+                    } else if (!type_is_sized(var->value->type)) {
+                        TYCHK_ERROR(state, var->decl.span,
+                                    "Global variable '%pS' has unsized type '%pT'\n",
+                                    var->sym, var->value->type);
+                        var->type = type_get_invalid();
+                        ok = false;
+                    } else {
+                        var->type = var->value->type;
+                    }
+                    checker_local_end(state, &var_frame);
+                } else {
+                    TYCHK_ERROR(state, var->decl.span,
+                                "Global variable '%pS' requires explicit type annotation\n",
+                                var->sym);
+                    var->type = type_get_invalid();
+                    ok = false;
+                }
             } else {
                 /*
                  * Global variables require explicit annotation, otherwise the
@@ -6171,6 +6191,67 @@ checker_validate_decl(struct checker *state, struct decl *decl)
             var = DECL_AS_VAR(decl);
             if (type_is_invalid(var->type))
                 return false;
+
+            if (var->decl.bind && var->decl.bind->scope &&
+                var->decl.bind->scope->decl &&
+                DECL_IS_SIG(var->decl.bind->scope->decl))
+                return true;
+
+            if (BIND_IS_COMPTIME(var->decl.bind)) {
+                struct value init_val;
+                enum eval_status status;
+
+                if (var->decl.bind->comptime_cell)
+                    return true;
+
+                if (!var->value) {
+                    TYCHK_ERROR(state, var->decl.span,
+                                "Global variable '%pS' requires an initializer\n",
+                                var->sym);
+                    return false;
+                }
+
+                if (!checker_resolve_layout(state, var->type))
+                    return false;
+                if (!type_is_inhabited(var->type)) {
+                    TYCHK_ERROR(state, var->decl.span,
+                                "Compile-time variable '%pS' has uninhabited type '%pT'\n",
+                                var->sym, var->type);
+                    return false;
+                }
+
+                checker_local_begin(state, &frame, NULL, true);
+                if (!var->value->type &&
+                    !checker_expr_typed(state, var->value, var->type, NULL)) {
+                    if (!type_is_invalid(var->value->type)) {
+                        TYCHK_ERROR(state, var->value->span,
+                                    "Cannot initialize variable of type '%pT' with type '%pT'\n",
+                                    var->type, var->value->type);
+                    }
+                    checker_local_end(state, &frame);
+                    return false;
+                }
+
+                status = eval_comptime_init(&state->eval, var->value,
+                                            !BIND_IS_LET(var->decl.bind),
+                                            &init_val);
+                checker_local_end(state, &frame);
+
+                if (status != EVAL_OK) {
+                    if (status == EVAL_NOT_CONST) {
+                        TYCHK_ERROR(state, var->value->span,
+                                    "Compile-time variable '%pS' does not have a constant initializer\n",
+                                    var->sym);
+                    }
+                    return false;
+                }
+
+                var->decl.bind->comptime_cell = eval_cell_alloc(&state->eval,
+                                                                NULL, init_val);
+                var->decl.bind->comptime_cell->read_only =
+                    BIND_IS_LET(var->decl.bind);
+                return true;
+            }
 
             if (BIND_IS_EXTERN(var->decl.bind)) {
                 if (var->value) {

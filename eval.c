@@ -10,6 +10,7 @@
 #include "report.h"
 
 #define DEFAULT_FUEL    1000000
+#define PLUGIN_FUEL     10000000
 #define MAX_EVAL_DEPTH  256
 
 #define EVAL_REPORT(state, span, ...) \
@@ -50,6 +51,27 @@ eval_value_has_cell_ptr(struct value val)
     if (val.tag == VALUE_AGGREGATE) {
         for (i = 0; i < val.agg.count; i++) {
             if (eval_value_has_cell_ptr(val.agg.items[i]))
+                return true;
+        }
+    }
+
+    return false;
+}
+
+static bool
+eval_value_has_dead_cell(struct value val)
+{
+    size_t i;
+
+    if (val.tag == VALUE_PTR)
+        return val.ptr.cell != NULL && !val.ptr.cell->alive;
+
+    if (val.tag == VALUE_SLICE)
+        return val.slice.cell != NULL && !val.slice.cell->alive;
+
+    if (val.tag == VALUE_AGGREGATE) {
+        for (i = 0; i < val.agg.count; i++) {
+            if (eval_value_has_dead_cell(val.agg.items[i]))
                 return true;
         }
     }
@@ -165,6 +187,55 @@ eval_env_lookup_cell(struct eval *state, struct symbol *sym)
     }
 
     return NULL;
+}
+
+static enum eval_status
+eval_comptime_var_cell(struct eval *state, struct binding *bind,
+                       struct span span, struct eval_cell **out)
+{
+    struct decl *orig_decl;
+    struct binding *orig_bind;
+
+    *out = NULL;
+    if (!bind)
+        return EVAL_NOT_CONST;
+
+    orig_decl = bind->orig_decl ? bind->orig_decl : bind->decl;
+    if (!orig_decl || !DECL_IS_VAR(orig_decl) || !orig_decl->bind)
+        return EVAL_NOT_CONST;
+
+    orig_bind = orig_decl->bind;
+    if (!BIND_IS_COMPTIME(orig_bind))
+        return EVAL_NOT_CONST;
+
+    if (!BIND_IS_LET(orig_bind)) {
+        if (!state->allow_mutable_globals) {
+            EVAL_REPORT(state, span,
+                        "Cannot access mutable '#comptime var' '%pS' in pure constant/type expression; use 'const' or '#comptime let'\n",
+                        orig_bind->sym);
+            return EVAL_ERROR;
+        }
+        state->touched_mutable_global = true;
+    }
+
+    if (!orig_bind->comptime_cell) {
+        if (orig_bind->validated == VALIDATE_PENDING) {
+            EVAL_REPORT(state, span,
+                        "Cyclic compile-time variable initialization involving '%pS'\n",
+                        orig_bind->sym);
+            return EVAL_ERROR;
+        }
+        if (orig_bind->validated == VALIDATE_INVALID)
+            return EVAL_ERROR;
+
+        if (!state->checker ||
+            !checker_validate_binding(state->checker, orig_bind) ||
+            !orig_bind->comptime_cell)
+            return EVAL_ERROR;
+    }
+
+    *out = orig_bind->comptime_cell;
+    return EVAL_OK;
 }
 
 enum eval_status
@@ -352,8 +423,20 @@ eval_lvalue(struct eval *state, struct expr *expr, struct value_ptr *out)
     switch (expr->tag) {
         case EXPR_IDENT:
             ident = EXPR_AS_IDENT(expr);
-            if (ident->bind != NULL)
-                return EVAL_NOT_CONST;
+            if (ident->bind != NULL) {
+                status = eval_comptime_var_cell(state, ident->bind, expr->span,
+                                                &cell);
+                if (status != EVAL_OK)
+                    return status;
+
+                *out = (struct value_ptr) {
+                    .cell = cell,
+                    .target = &cell->slot,
+                    .parent_agg = NULL,
+                    .elem_index = 0,
+                };
+                return EVAL_OK;
+            }
 
             cell = eval_env_lookup_cell(state, ident->sym);
             if (!cell)
@@ -515,8 +598,20 @@ eval_lvalue(struct eval *state, struct expr *expr, struct value_ptr *out)
 
         case EXPR_ACCESS:
             access = EXPR_AS_ACCESS(expr);
-            if (access->bind != NULL)
-                return EVAL_NOT_CONST;
+            if (access->bind != NULL) {
+                status = eval_comptime_var_cell(state, access->bind, expr->span,
+                                                &cell);
+                if (status != EVAL_OK)
+                    return status;
+
+                *out = (struct value_ptr) {
+                    .cell = cell,
+                    .target = &cell->slot,
+                    .parent_agg = NULL,
+                    .elem_index = 0,
+                };
+                return EVAL_OK;
+            }
 
             if (TYPE_IS_SLICE(access->op->type))
                 return EVAL_NOT_CONST;
@@ -572,6 +667,7 @@ eval_lvalue(struct eval *state, struct expr *expr, struct value_ptr *out)
 static enum eval_status
 eval_expr_ident(struct eval *state, struct expr_ident *expr, struct value *out)
 {
+    enum eval_status status;
     struct eval_cell *cell;
 
     if (expr->expr.ctval.tag != VALUE_INVALID) {
@@ -585,7 +681,13 @@ eval_expr_ident(struct eval *state, struct expr_ident *expr, struct value *out)
             *out = eval_value_clone(expr->bind->ctval);
             return EVAL_OK;
         }
-        return EVAL_NOT_CONST;
+        status = eval_comptime_var_cell(state, expr->bind, expr->expr.span,
+                                        &cell);
+        if (status != EVAL_OK)
+            return status;
+
+        *out = eval_value_clone(cell->slot);
+        return EVAL_OK;
     }
 
     cell = eval_env_lookup_cell(state, expr->sym);
@@ -847,7 +949,7 @@ eval_expr_binop(struct eval *state, struct expr_binop *expr, struct value *out)
 
         if (slot.cell->read_only) {
             EVAL_REPORT(state, expr->op_lhs->span,
-                        "Cannot mutate immutable compile-time cell in compile-time evaluation\n");
+                        "Cannot mutate immutable '#comptime let' cell in compile-time evaluation\n");
             return EVAL_ERROR;
         }
 
@@ -1287,6 +1389,7 @@ eval_expr_access(struct eval *state, struct expr_access *expr, struct value *out
     enum eval_status status;
     struct value op;
     struct value_ptr ptr;
+    struct eval_cell *cell;
 
     if (expr->expr.ctval.tag != VALUE_INVALID) {
         *out = eval_value_clone(expr->expr.ctval);
@@ -1299,7 +1402,13 @@ eval_expr_access(struct eval *state, struct expr_access *expr, struct value *out
             *out = eval_value_clone(expr->bind->ctval);
             return EVAL_OK;
         }
-        return EVAL_NOT_CONST;
+        status = eval_comptime_var_cell(state, expr->bind, expr->expr.span,
+                                        &cell);
+        if (status != EVAL_OK)
+            return status;
+
+        *out = eval_value_clone(cell->slot);
+        return EVAL_OK;
     }
 
     if (TYPE_IS_PTR(expr->op->type)) {
@@ -1791,6 +1900,128 @@ eval_try_ctval(struct eval *state, struct expr *expr)
             return EVAL_NOT_CONST;
         if (!touched)
             expr->ctval = ctval;
+    }
+
+    return status;
+}
+
+enum eval_status
+eval_comptime_init(struct eval *state, struct expr *expr,
+                   bool allow_mutable_globals, struct value *out)
+{
+    struct value val, saved_ret;
+    struct environ *saved_env;
+    unsigned saved_fuel, saved_depth;
+    bool saved_allow, saved_touched;
+    enum eval_status status;
+
+    *out = value_make_invalid();
+    if (!expr || !expr->type || type_is_invalid(expr->type))
+        return EVAL_ERROR;
+
+    if (state->depth >= MAX_EVAL_DEPTH) {
+        EVAL_REPORT(state, expr->span,
+                    "Expression exceeded constant evaluation steps limit\n");
+        return EVAL_ERROR;
+    }
+
+    saved_env = state->env;
+    saved_ret = state->ret_val;
+    saved_fuel = state->fuel;
+    saved_depth = state->depth;
+    saved_allow = state->allow_mutable_globals;
+    saved_touched = state->touched_mutable_global;
+
+    state->env = NULL;
+    state->ret_val = value_make_invalid();
+    state->fuel = PLUGIN_FUEL;
+    state->depth = saved_depth + 1;
+    state->allow_mutable_globals = allow_mutable_globals;
+    state->touched_mutable_global = false;
+
+    status = eval_expr(state, expr, &val);
+
+    state->env = saved_env;
+    state->ret_val = saved_ret;
+    state->fuel = saved_fuel;
+    state->depth = saved_depth;
+    state->allow_mutable_globals = saved_allow;
+    state->touched_mutable_global = saved_touched;
+
+    if (status == EVAL_EXHAUSTED) {
+        EVAL_REPORT(state, expr->span,
+                    "Expression exceeded constant evaluation steps limit\n");
+        return EVAL_ERROR;
+    }
+
+    if (status == EVAL_RETURN || status == EVAL_BREAK ||
+        status == EVAL_CONTINUE)
+        return EVAL_NOT_CONST;
+
+    if (status == EVAL_OK && eval_value_has_dead_cell(val)) {
+        EVAL_REPORT(state, expr->span,
+                    "Dangling pointer or slice in compile-time variable initializer\n");
+        return EVAL_ERROR;
+    }
+
+    if (status == EVAL_OK)
+        *out = val;
+
+    return status;
+}
+
+enum eval_status
+eval_run_proc(struct eval *state, struct decl_proc *proc,
+              struct span call_span, struct value *args,
+              size_t args_count, struct value *out)
+{
+    struct environ *saved_env;
+    struct value saved_ret;
+    unsigned saved_fuel, saved_depth;
+    bool saved_allow, saved_touched;
+    enum eval_status status;
+
+    *out = value_make_invalid();
+    if (!proc || !proc->body)
+        return EVAL_NOT_CONST;
+
+    if (proc->decl.bind && state->checker &&
+        !checker_validate_binding(state->checker, proc->decl.bind))
+        return EVAL_ERROR;
+
+    if (!proc->body->type || type_is_invalid(proc->body->type))
+        return EVAL_ERROR;
+
+    saved_env = state->env;
+    saved_ret = state->ret_val;
+    saved_fuel = state->fuel;
+    saved_depth = state->depth;
+    saved_allow = state->allow_mutable_globals;
+    saved_touched = state->touched_mutable_global;
+
+    state->env = NULL;
+    state->ret_val = value_make_invalid();
+    state->fuel = saved_depth == 0 ? PLUGIN_FUEL : saved_fuel;
+    state->allow_mutable_globals = true;
+    state->touched_mutable_global = false;
+
+    status = eval_call_proc(state, proc, args, args_count, out);
+
+    if (saved_depth > 0)
+        saved_fuel = state->fuel;
+
+    state->env = saved_env;
+    state->ret_val = saved_ret;
+    state->fuel = saved_fuel;
+    state->depth = saved_depth;
+    state->allow_mutable_globals = saved_allow;
+    state->touched_mutable_global = saved_touched;
+
+    if (status == EVAL_EXHAUSTED) {
+        EVAL_REPORT(state, call_span,
+                    "Compile-time procedure '%pS' exceeded evaluation steps limit\n",
+                    proc->sym);
+        return EVAL_ERROR;
     }
 
     return status;

@@ -1,0 +1,44 @@
+=== COMPILE EXIT: 1 ===
+main.lang:18: error: Cannot access mutable '#comptime var' 'mut_cfg' in pure constant/type expression; use 'const' or '#comptime let'
+   18 | const BAD_CONST: int = mut_cfg + 1
+      |                        ^~~~~~~
+main.lang:19: error: Cannot access mutable '#comptime var' 'mut_cfg' in pure constant/type expression; use 'const' or '#comptime let'
+   19 | var bad_arr: [int, mut_cfg] = @zero()
+      |                    ^~~~~~~
+main.lang:21: error: Cannot access mutable '#comptime var' 'mut_cfg' in pure constant/type expression; use 'const' or '#comptime let'
+   21 | #align(mut_cfg)
+      |        ^~~~~~~
+main.lang:40: error: Compile-time procedure 'bad_ext_ct' cannot have linkage or codegen attributes
+   40 | #extern
+      | ^~~~~~~~
+   41 | #comptime
+   42 | proc bad_ext_ct()
+      |
+main.lang:57: error: Compile-time mismatch for 'setup' in module 'BadImpl'
+   57 |     proc setup() {}
+      |     ^~~~~~~~~~~~~~~
+main.lang:25: error: Cannot access mutable '#comptime var' 'mut_cfg' in pure constant/type expression; use 'const' or '#comptime let'
+   25 | let bad_let: int = mut_cfg
+      |                    ^~~~~~~
+main.lang:37: error: Cyclic compile-time variable initialization involving 'cyc_a'
+   37 | var cyc_b: int = cyc_a
+      |                  ^~~~~
+main.lang:64: error: Compile-time variable 'mut_cfg' cannot be used at runtime
+   64 |     _ = mut_cfg
+      |         ^~~~~~~
+main.lang:65: error: Compile-time variable 'ct_const' cannot be used at runtime
+   65 |     _ = ct_const
+      |         ^~~~~~~~
+main.lang:66: error: Compile-time procedure cannot be called at runtime
+   66 |     _ = ct_helper()
+      |         ^~~~~~~~~~~
+main.lang:67: error: Compile-time procedure 'ct_helper' cannot be used at runtime
+   67 |     let fp = ct_helper
+      |              ^~~~~~~~~
+main.lang:68: error: Compile-time struct 'CtStruct' cannot be constructed at runtime
+   68 |     _ = CtStruct { x = 1 }
+      |         ^~~~~~~~~~~~~~~~~~
+main.lang:69: error: Compile-time member 'setup' is not available through vtable pointer '*CtSig'
+   69 |     vt.setup()
+      |     ^~~~~~~~
+info: Failed semantic analysis

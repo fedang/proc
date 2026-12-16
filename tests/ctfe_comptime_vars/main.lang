@@ -1,0 +1,102 @@
+import state_mod
+import state_mod { CAP = TABLE_CAP; alias_bump = bump }
+
+sig PluginVtable {
+    #comptime
+    proc ct_init(x: int): int
+    var val: int
+    proc run(x: int): int
+}
+
+module Impl : PluginVtable {
+    #comptime
+    var local_ct: int = 3
+
+    #comptime
+    proc ct_init(x: int): int {
+        local_ct += x
+        return local_ct
+    }
+
+    var val: int = 20
+    proc run(x: int): int {
+        val += x
+        return val
+    }
+}
+
+module SharedRaw {
+    #comptime
+    var counter: int = 5
+}
+
+import SharedRaw { c_alias = counter }
+
+#comptime
+let ALIGN_BYTES: int = 16
+
+const DERIVED_CONST: int = CAP * 2 + ALIGN_BYTES
+
+#align(ALIGN_BYTES)
+var g_aligned_arr: [int, CAP] = @fill(DERIVED_CONST)
+
+// Mutate cross-module and aliased #comptime vars across persistent evaluations
+#comptime
+var step1: int = state_mod.bump(7)
+
+#comptime
+var step2: int = alias_bump(15)
+
+#comptime
+proc mutate_aliases(): int {
+    let p: *int = &c_alias
+    *p += 10
+    SharedRaw.counter += 4
+    _ = Impl.ct_init(9)
+    return c_alias + state_mod.get_total() + Impl.ct_init(1)
+}
+
+#comptime
+var final_snapshot: int = mutate_aliases()
+
+#comptime
+proc check_comptime_state(): int {
+    // step1 = 10 + 7 = 17, step2 = 17 + 15 = 32, c_alias = 5 + 10 + 4 = 19,
+    // Impl.local_ct = 3 + 9 + 1 = 13 -> final_snapshot = 19 + 32 + 13 = 64
+    if step1 != 17 || step2 != 32 || final_snapshot != 64 ||
+       c_alias != 19 || SharedRaw.counter != 19 {
+        return 1 / 0
+    }
+    let h: *state_mod.CtState = state_mod.peek_state()
+    let opts = state_mod.CtOpts { scale = 2 }
+    if state_mod.check_state_handle(h, opts) != 64 {
+        return 1 / 0
+    }
+    return 1
+}
+
+#comptime
+var state_ok: int = check_comptime_state()
+
+var g_vt: *PluginVtable = &Impl
+
+proc main(): int {
+    if DERIVED_CONST != 32 || g_aligned_arr[0] != 32 || g_aligned_arr[7] != 32 {
+        return 1
+    }
+
+    // Verify #comptime proc in PluginVtable did NOT consume a runtime vtable slot
+    if g_vt.val != 20 {
+        return 2
+    }
+    if g_vt.run(22) != 42 || Impl.val != 42 {
+        return 3
+    }
+
+    // Verify sealed file module with #comptime members still works normally at runtime
+    if state_mod.step(5) != 105 || state_mod.rt_slot != 105 {
+        return 4
+    }
+
+    return 0
+}

@@ -1,0 +1,72 @@
+#comptime
+struct CtStruct {
+    x: int
+}
+
+#comptime
+var mut_cfg: int = 16
+
+#comptime
+let ct_const: int = 8
+
+#comptime
+proc ct_helper(): int {
+    return mut_cfg + 1
+}
+
+// 1. Referential-transparency errors in Pass-2 constant/type/align/#comptime let
+const BAD_CONST: int = mut_cfg + 1
+var bad_arr: [int, mut_cfg] = @zero()
+
+#align(mut_cfg)
+var bad_aligned: int = 0
+
+#comptime
+let bad_let: int = mut_cfg
+
+// 2. Cyclic #comptime var initialization
+#comptime
+proc read_cyc_b(): int {
+    return cyc_b
+}
+
+#comptime
+var cyc_a: int = read_cyc_b()
+
+#comptime
+var cyc_b: int = cyc_a
+
+// 3. Linkage/attribute & signature mismatches
+#extern
+#comptime
+proc bad_ext_ct()
+
+sig CtSig {
+    #comptime
+    proc setup()
+    proc work(): int
+}
+
+module GoodImpl : CtSig {
+    #comptime
+    proc setup() {}
+    proc work(): int { return 1 }
+}
+
+module BadImpl : CtSig {
+    proc setup() {}
+    proc work(): int { return 1 }
+}
+
+proc main(): int {
+    var vt: *CtSig = &GoodImpl
+    // 4. Runtime accesses to #comptime bindings & types
+    _ = mut_cfg
+    _ = ct_const
+    _ = ct_helper()
+    let fp = ct_helper
+    _ = CtStruct { x = 1 }
+    vt.setup()
+    _ = fp
+    return 0
+}

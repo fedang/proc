@@ -61,6 +61,8 @@ enum validate_status {
     VALIDATE_INVALID,
 };
 
+struct eval_cell;
+
 struct binding {
     struct symbol *sym;
     struct symbol *link_sym;
@@ -73,6 +75,7 @@ struct binding {
     struct type *type;
     struct type *seal_type;
     struct value ctval;
+    struct eval_cell *comptime_cell;
     int flags;
     struct binding *next;
 };

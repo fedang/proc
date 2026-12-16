@@ -1,0 +1,77 @@
+module state_mod : sig {
+    #comptime
+    type CtState
+
+    #comptime
+    type CtOpts = struct {
+        scale: int
+    }
+
+    #comptime
+    let TABLE_CAP: int
+
+    #comptime
+    proc bump(delta: int): int
+
+    #comptime
+    proc get_total(): int
+
+    #comptime
+    proc peek_state(): *CtState
+
+    #comptime
+    proc check_state_handle(h: *CtState, opts: CtOpts): int
+
+    var rt_slot: int
+    proc step(x: int): int
+}
+
+#comptime
+struct CtState {
+    items: [int, 8]
+    count: int
+    total: int
+}
+
+#comptime
+let TABLE_CAP: int = 8
+
+#comptime
+var st = CtState {
+    items = @zero()
+    count = 0
+    total = 10
+}
+
+#comptime
+proc bump(delta: int): int {
+    let idx: int = st.count
+    if idx < TABLE_CAP {
+        st.items[idx] = delta
+        st.count = idx + 1
+    }
+    st.total += delta
+    return st.total
+}
+
+#comptime
+proc get_total(): int {
+    return st.total
+}
+
+#comptime
+proc peek_state(): *CtState {
+    return &st
+}
+
+#comptime
+proc check_state_handle(h: *CtState, opts: CtOpts): int {
+    return h.total * opts.scale
+}
+
+var rt_slot: int = 100
+
+proc step(x: int): int {
+    rt_slot += x
+    return rt_slot
+}

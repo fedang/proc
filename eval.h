@@ -60,4 +60,12 @@ enum eval_status eval_value_zero(struct eval *state, const struct type *type,
 
 enum eval_status eval_try_ctval(struct eval *state, struct expr *expr);
 
+enum eval_status eval_comptime_init(struct eval *state, struct expr *expr,
+                                    bool allow_mutable_globals,
+                                    struct value *out);
+
+enum eval_status eval_run_proc(struct eval *state, struct decl_proc *proc,
+                               struct span call_span, struct value *args,
+                               size_t args_count, struct value *out);
+
 #endif
