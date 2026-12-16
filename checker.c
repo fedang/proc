@@ -259,7 +259,14 @@ checker_eval_const(struct checker *state, struct expr *expr, int64_t *out)
     switch (eval_try_ctval(&state->eval, expr)) {
         case EVAL_OK:
             assert(expr->ctval.tag == VALUE_INTEGER);
-            *out = expr->ctval.integer;
+            if (!value_fits_type(expr->ctval, type_get_int(NULL, 64))) {
+                TYCHK_ERROR(state, expr->span,
+                            "Constant value '%pV' out of range\n",
+                            &expr->ctval);
+                return false;
+            }
+            // FIXME: Don't use int64 in the checker
+            *out = value_to_i64(expr->ctval);
             return true;
 
         case EVAL_NOT_CONST:
@@ -1584,8 +1591,8 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
 
             if (!value_fits_type(expr->ctval, type)) {
                 TYCHK_ERROR(state, expr->span,
-                            "Integer literal '%ld' out of range for '%pT'\n",
-                            expr->ctval.integer, type);
+                            "Integer literal '%pV' out of range for '%pT'\n",
+                            &expr->ctval, type);
                 expr->type = type_get_invalid();
                 return false;
             }
@@ -1888,7 +1895,7 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
                 expr->type = macro->macro.expr->type;
             } else if (TYPE_IS_ANY_INT(expr->type)) {
                 type = target ? target : type_get_int(NULL, 0);
-                if (!value_fits_type(value_make_integer(macro->macro.value), type)) {
+                if (!value_fits_type(value_from_i64(macro->macro.value), type)) {
                     TYCHK_ERROR(state, expr->span,
                                 "Constant value '%" PRId64 "' out of range for '%pT'\n",
                                 macro->macro.value, type);

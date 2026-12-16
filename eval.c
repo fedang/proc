@@ -113,26 +113,26 @@ eval_expr_unop(struct eval *state, struct expr_unop *expr, struct value *out)
             assert(out->tag == VALUE_INTEGER);
             if (TYPE_IS_UINT(expr->expr.type) ||
                 TYPE_IS_PTR(expr->expr.type)) {
-                out->integer = eval_normalize(expr->expr.type,
-                                              (int64_t)(0ULL - (uint64_t)out->integer));
+                *out = value_from_i64(eval_normalize(expr->expr.type,
+                                                     (int64_t)(0ULL - value_to_i64(*out))));
                 return EVAL_OK;
             }
-            if (out->integer == INT64_MIN) {
+            if (value_to_i64(*out) == INT64_MIN) {
                 EVAL_REPORT(state, expr->expr.span,
                             "Integer overflow in constant expression\n");
                 return EVAL_ERROR;
             }
-            out->integer = eval_normalize(expr->expr.type, -out->integer);
+            *out = value_negate(*out);
             return EVAL_OK;
 
         case UNOP_NOT:
             if (out->tag == VALUE_BOOL) {
-                out->integer = !out->integer;
+                *out = value_from_u64(!value_to_u64(*out));
                 return EVAL_OK;
             }
             assert(out->tag == VALUE_INTEGER);
-            out->integer = eval_normalize(expr->expr.type,
-                                          (int64_t)(~(uint64_t)out->integer));
+            *out = value_from_i64(eval_normalize(expr->expr.type,
+                                                (int64_t)(~value_to_u64(*out))));
             return EVAL_OK;
 
         default:
@@ -236,7 +236,7 @@ eval_binop_arith(struct eval *state, struct expr_binop *expr,
             return EVAL_NOT_CONST;
     }
 
-    *out = value_make_integer(eval_normalize(expr->expr.type, result));
+    *out = value_from_i64(eval_normalize(expr->expr.type, result));
     return EVAL_OK;
 }
 
@@ -298,13 +298,13 @@ eval_expr_binop(struct eval *state, struct expr_binop *expr, struct value *out)
      */
     if (expr->binop == BINOP_BOOL_AND) {
         assert(lhs.tag == VALUE_BOOL);
-        if (!lhs.integer) {
+        if (value_is_zero(lhs)) {
             *out = value_make_bool(false);
             return EVAL_OK;
         }
     } else if (expr->binop == BINOP_BOOL_OR) {
         assert(lhs.tag == VALUE_BOOL);
-        if (lhs.integer) {
+        if (value_is_zero(lhs)) {
             *out = value_make_bool(true);
             return EVAL_OK;
         }
@@ -316,7 +316,7 @@ eval_expr_binop(struct eval *state, struct expr_binop *expr, struct value *out)
 
     if (expr->binop == BINOP_BOOL_AND || expr->binop == BINOP_BOOL_OR) {
         assert(lhs.tag == VALUE_BOOL && rhs.tag == VALUE_BOOL);
-        *out = value_make_bool(rhs.integer != 0);
+        *out = value_make_bool(!value_is_zero(rhs));
         return EVAL_OK;
     }
 
@@ -327,7 +327,7 @@ eval_expr_binop(struct eval *state, struct expr_binop *expr, struct value *out)
         if (rhs.tag != VALUE_INTEGER && rhs.tag != VALUE_BOOL)
             return EVAL_NOT_CONST;
 
-        return eval_binop_compare(state, expr, lhs.integer, rhs.integer, out);
+        return eval_binop_compare(state, expr, value_to_i64(lhs), value_to_i64(rhs), out);
     }
 
     if (expr->binop == BINOP_RANGE || expr->binop == BINOP_ARROW)
@@ -336,7 +336,7 @@ eval_expr_binop(struct eval *state, struct expr_binop *expr, struct value *out)
     if (lhs.tag != VALUE_INTEGER || rhs.tag != VALUE_INTEGER)
         return EVAL_NOT_CONST;
 
-    return eval_binop_arith(state, expr, lhs.integer, rhs.integer, out);
+    return eval_binop_arith(state, expr, value_to_i64(lhs), value_to_i64(rhs), out);
 }
 
 static enum eval_status
@@ -350,7 +350,7 @@ eval_expr_macro(struct eval *state, struct expr_macro *expr, struct value *out)
         case MACRO_ALIGNOF:
         case MACRO_COUNTOF:
         case MACRO_OFFSETOF:
-            *out = value_make_integer(expr->macro.value);
+            *out = value_from_i64(expr->macro.value);
             return EVAL_OK;
 
         case MACRO_ZERO:
@@ -358,7 +358,7 @@ eval_expr_macro(struct eval *state, struct expr_macro *expr, struct value *out)
                 case TYPE_INT:
                 case TYPE_UINT:
                 case TYPE_PTR:
-                    *out = value_make_integer(0);
+                    *out = value_from_u64(0);
                     return EVAL_OK;
 
                 case TYPE_BOOL:
@@ -385,12 +385,12 @@ eval_expr_macro(struct eval *state, struct expr_macro *expr, struct value *out)
                 case TYPE_INT:
                 case TYPE_UINT:
                 case TYPE_PTR:
-                    *out = value_make_integer(eval_normalize(expr->expr.type,
-                                                             op.integer));
+                    *out = value_from_i64(eval_normalize(expr->expr.type,
+                                                         value_to_i64(op)));
                     return EVAL_OK;
 
                 case TYPE_BOOL:
-                    *out = value_make_bool(op.integer != 0);
+                    *out = value_make_bool(!value_is_zero(op));
                     return EVAL_OK;
 
                 default:
@@ -447,10 +447,8 @@ eval_try_ctval(struct eval *state, struct expr *expr)
     /*
      * We already computed the compile-time value
      */
-    if (expr->ctval.tag != VALUE_INVALID) {
-        assert(expr->ctval.tag != VALUE_PENDING);
+    if (expr->ctval.tag != VALUE_INVALID)
         return EVAL_OK;
-    }
 
     if (!expr->type || type_is_invalid(expr->type))
         return EVAL_ERROR;

@@ -1,0 +1,8 @@
+=== COMPILE EXIT: 1 ===
+main.lang:1: error: Module 'a' has no member named 'int'
+    1 | import a { s = int ; b = uint }
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:1: error: Module 'a' has no member named 'uint'
+    1 | import a { s = int ; b = uint }
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+info: Failed semantic analysis

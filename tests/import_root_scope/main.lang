@@ -1,0 +1,3 @@
+import a { s = int ; b = uint }
+
+proc main(): int { return 0 }

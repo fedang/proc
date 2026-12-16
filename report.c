@@ -5,6 +5,7 @@
 
 #include "report.h"
 #include "type.h"
+#include "value.h"
 #include "options.h"
 
 #define REPORT_ERROR    0
@@ -24,8 +25,10 @@ static void
 report_format(FILE *out, const char *fmt, va_list args)
 {
     const struct source *src;
-    struct symbol *sym;
-    struct span *span;
+    const struct symbol *sym;
+    const struct span *span;
+    const struct type *type;
+    const struct value *val;
     int len;
 
     while (*fmt) {
@@ -43,9 +46,14 @@ report_format(FILE *out, const char *fmt, va_list args)
 
         if (fmt[0] == 'p') {
             if (fmt[1] == 'T') {
-                fprintf(out, "%s", TERM_GREEN);
-                type_format(out, va_arg(args, struct type *));
-                fprintf(out, "%s", TERM_NORM);
+                type = va_arg(args, struct type *);
+                if (type) {
+                    fprintf(out, "%s", TERM_GREEN);
+                    type_format(out, type);
+                    fprintf(out, "%s", TERM_NORM);
+                } else {
+                    fprintf(out, "<null>");
+                }
                 fmt += 2;
                 continue;
             }
@@ -74,6 +82,17 @@ report_format(FILE *out, const char *fmt, va_list args)
                     fprintf(out, "%.*s",
                             (int)(span->end - span->start),
                             &src->str[span->start]);
+                } else {
+                    fprintf(out, "<null>");
+                }
+                fmt += 2;
+                continue;
+            }
+
+            if (fmt[1] == 'V') {
+                val = va_arg(args, struct value *);
+                if (val) {
+                    value_format(out, val);
                 } else {
                     fprintf(out, "<null>");
                 }

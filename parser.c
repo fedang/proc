@@ -748,7 +748,7 @@ parser_expr_simple(struct parser *state, struct expr **expr)
             return false;
 
         *expr = expr_make_literal();
-        expr_set_ctval(*expr, value_make_integer(value));
+        expr_set_ctval(*expr, value_from_i64(value));
         goto done;
     }
 

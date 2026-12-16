@@ -1,11 +1,12 @@
+#include <inttypes.h>
+
 #include "value.h"
 #include "type.h"
 
 bool
 value_fits_type(struct value val, const struct type *type)
 {
-    int64_t i_max, i_min;
-    uint64_t u_max;
+    uint64_t max;
     size_t bits;
 
     switch (val.tag) {
@@ -13,20 +14,17 @@ value_fits_type(struct value val, const struct type *type)
             switch (type->tag) {
                 case TYPE_INT:
                     bits = type_bit_width(type);
-                    if (bits >= 64)
-                        return true;
-
-                    i_max = (1LL << (bits - 1)) - 1;
-                    i_min = -(1LL << (bits - 1));
-                    return val.integer >= i_min && val.integer <= i_max;
+                    max = 1ULL << (bits - 1);
+                    return value_is_negative(val)
+                         ? value_magnitude(val) <= max
+                         : value_magnitude(val) < max;
 
                 case TYPE_UINT:
-                    bits = type_bit_width(type);
-                    if (bits >= 64)
-                        return val.integer >= 0;
+                    if (value_is_negative(val))
+                        return false;
 
-                    u_max = (1ULL << bits) - 1;
-                    return val.integer >= 0 && (uint64_t)val.integer <= u_max;
+                    bits = type_bit_width(type);
+                    return bits >= 64 || value_magnitude(val) < (1ULL << bits);
 
                 case TYPE_ANY_INT:
                     return true;
@@ -43,5 +41,39 @@ value_fits_type(struct value val, const struct type *type)
 
         default:
             return false;
+    }
+}
+
+void
+value_format(FILE *out, const struct value *val)
+{
+    switch (val->tag) {
+        case VALUE_INVALID:
+            fprintf(out, "<invalid>");
+            break;
+
+        case VALUE_INTEGER:
+            fprintf(out, "%s%" PRIu64,
+                    value_is_negative(*val) ? "-" : "",
+                    value_magnitude(*val));
+            break;
+
+        case VALUE_BOOL:
+            fprintf(out, "%s", value_is_zero(*val) ? "false" : "true");
+            break;
+
+        case VALUE_VOID:
+            fprintf(out, "<void>");
+            break;
+
+        case VALUE_STRING:
+            fputc('"', out);
+            fwrite(val->string.data, 1, val->string.len, out);
+            fputc('"', out);
+            break;
+
+        default:
+            // TODO
+            assert(false);
     }
 }

@@ -640,7 +640,7 @@ irgen_expr_literal(struct irgen *state, struct expr *expr)
     switch (expr->ctval.tag) {
         case VALUE_INTEGER:
         case VALUE_BOOL:
-            return IRVAL_INT(expr->ctval.integer);
+            return IRVAL_INT(value_to_i64(expr->ctval));
 
         case VALUE_STRING:
             return irgen_alloc_string(state, expr->ctval.string);
@@ -1744,7 +1744,7 @@ irgen_const_value(struct irgen *state, struct type *type, struct expr *expr)
     if (leaf->ctval.tag == VALUE_VOID ||
         ((leaf->ctval.tag == VALUE_INTEGER ||
           leaf->ctval.tag == VALUE_BOOL) &&
-         leaf->ctval.integer == 0)) {
+         value_is_zero(leaf->ctval))) {
         IR_EMITF(state, "zeroinitializer");
         return;
     }
@@ -1813,13 +1813,13 @@ irgen_const_value(struct irgen *state, struct type *type, struct expr *expr)
         case VALUE_INTEGER:
             if (TYPE_IS_PTR(type)) {
                 IR_EMITF(state, "inttoptr (i%zu %" PRId64 " to ptr)",
-                         type_ptr_bits(), expr->ctval.integer);
+                         type_ptr_bits(), value_to_i64(expr->ctval));
                 return;
             }
             /* fall through */
 
         case VALUE_BOOL:
-            IR_EMITF(state, "%" PRId64, expr->ctval.integer);
+            IR_EMITF(state, "%" PRId64, value_to_i64(expr->ctval));
             return;
 
         case VALUE_STRING:
