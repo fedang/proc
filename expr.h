@@ -140,7 +140,7 @@ struct macro {
     enum macro_tag tag;
     union {
         struct expr *expr;
-        int64_t value;
+        struct value value;
     };
 };
 

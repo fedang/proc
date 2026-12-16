@@ -350,7 +350,7 @@ eval_expr_macro(struct eval *state, struct expr_macro *expr, struct value *out)
         case MACRO_ALIGNOF:
         case MACRO_COUNTOF:
         case MACRO_OFFSETOF:
-            *out = value_from_i64(expr->macro.value);
+            *out = expr->macro.value;
             return EVAL_OK;
 
         case MACRO_ZERO:

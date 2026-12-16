@@ -1090,7 +1090,8 @@ irgen_expr_macro(struct irgen *state, struct expr_macro *expr)
         case MACRO_ALIGNOF:
         case MACRO_COUNTOF:
         case MACRO_OFFSETOF:
-            return IRVAL_INT(expr->macro.value);
+            assert(VALUE_IS_INTEGER(expr->macro.value));
+            return IRVAL_INT(value_to_i64(expr->macro.value));
 
         case MACRO_CAST:
             arg = expr->args[1];

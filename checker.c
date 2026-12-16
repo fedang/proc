@@ -1895,10 +1895,10 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
                 expr->type = macro->macro.expr->type;
             } else if (TYPE_IS_ANY_INT(expr->type)) {
                 type = target ? target : type_get_int(NULL, 0);
-                if (!value_fits_type(value_from_i64(macro->macro.value), type)) {
+                if (!value_fits_type(macro->macro.value, type)) {
                     TYCHK_ERROR(state, expr->span,
-                                "Constant value '%" PRId64 "' out of range for '%pT'\n",
-                                macro->macro.value, type);
+                                "Constant value '%pV' out of range for '%pT'\n",
+                                &macro->macro.value, type);
                     expr->type = type_get_invalid();
                     return false;
                 }
@@ -3139,10 +3139,10 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
 
         if (expr->name == symbol_sizeof) {
             expr->macro.tag = MACRO_SIZEOF;
-            expr->macro.value = type_sizeof(type);
+            expr->macro.value = value_from_u64(type_sizeof(type));
         } else {
             expr->macro.tag = MACRO_ALIGNOF;
-            expr->macro.value = type_alignof(type);
+            expr->macro.value = value_from_u64(type_alignof(type));
         }
 
         expr->expr.type = type_get_any_int();
@@ -3175,7 +3175,7 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
         }
 
         expr->macro.tag = MACRO_COUNTOF;
-        expr->macro.value = type->array.count;
+        expr->macro.value = value_from_u64(type->array.count);
         expr->expr.type = type_get_any_int();
         return true;
     }
@@ -3201,7 +3201,7 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
             return false;
 
         expr->macro.tag = MACRO_OFFSETOF;
-        expr->macro.value = (int64_t)offset;
+        expr->macro.value = value_from_u64(offset);
         expr->expr.type = type_get_any_int();
         return true;
     }
