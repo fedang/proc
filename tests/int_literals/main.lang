@@ -1,0 +1,16 @@
+var g_max: u64 = 18446744073709551615
+var g_min: i64 = -9223372036854775808
+var g_neg: i32 = -1
+
+proc main(): i32 {
+    if g_max != 18446744073709551615 {
+        return 1
+    }
+    if g_min != -9223372036854775808 {
+        return 2
+    }
+    if g_neg != -1 {
+        return 3
+    }
+    return 0
+}

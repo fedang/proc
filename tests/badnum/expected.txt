@@ -11,6 +11,3 @@ main.lang:3: error: Invalid digit in integer literal
 main.lang:4: error: Invalid digit in integer literal
     4 | var a = 0b789;
       |         ^~~~~
-main.lang:7: error: Integer literal out of range
-    7 | var x = 0xffffffffffffffff;
-      |         ^~~~~~~~~~~~~~~~~~

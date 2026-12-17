@@ -1,0 +1,11 @@
+=== COMPILE EXIT: 1 ===
+main.lang:1: error: Integer literal '256' out of range for 'u8'
+    1 | var too_big: u8 = 256
+      |                   ^~~
+main.lang:2: error: Integer literal '128' out of range for 'i8'
+    2 | var too_pos: i8 = 128
+      |                   ^~~
+main.lang:3: error: Integer literal '-129' out of range for 'i8'
+    3 | var too_neg: i8 = -129
+      |                   ^~~~
+info: Failed semantic analysis

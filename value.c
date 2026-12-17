@@ -1,3 +1,4 @@
+#include <assert.h>
 #include <inttypes.h>
 
 #include "value.h"
@@ -72,8 +73,11 @@ value_format(FILE *out, const struct value *val)
             fputc('"', out);
             break;
 
+        case VALUE_AGGREGATE:
+            fprintf(out, "<aggregate[%zu]>", val->agg.count);
+            break;
+
         default:
-            // TODO
             assert(false);
     }
 }
