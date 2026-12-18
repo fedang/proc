@@ -1,0 +1,60 @@
+var g_u64_max: u64 = 0xffffffffffffffff
+var g_u64_dec: u64 = 18446744073709551615
+var g_u64_top: u64 = 1 << 63
+var g_i64_min: i64 = -9223372036854775808
+var g_i64_hex: i64 = -0x8000000000000000
+var g_i64_max: i64 = 9223372036854775807
+var g_cast_i64: i64 = @cast(i64, 0xffffffffffffffff)
+var g_cast_min: i64 = @cast(i64, -9223372036854775808)
+var g_cast_u64: u64 = @cast(u64, -1)
+var g_cast_ptr: *void = @cast(*void, -1)
+var g_shr_neg: i64 = (-3) >> 1
+var g_div_u64: u64 = 0xffffffffffffffff / 0x1000000000000000
+var g_mod_min: i64 = -9223372036854775808 % 3
+var g_bit_mask: [u8, (-1) & 0x0f] = @zero()
+var g_shr_arr: [u8, 0xffffffffffffffff >> 60] = @zero()
+var g_bit_xor: i64 = (-5) ^ (-3)
+var g_bit_not: i64 = !0
+
+proc main(): i32 {
+    var u_max: u64 = 0xffffffffffffffff
+    var i_min: i64 = -9223372036854775808
+    var i8_min: i8 = -128
+    var i32_min: i32 = -2147483648
+    var neg_zero: u64 = -0
+
+    if g_u64_max != u_max || g_u64_dec != u_max || g_u64_top != 0x8000000000000000 {
+        return 1
+    }
+    if g_i64_min != i_min || g_i64_hex != i_min || g_i64_min + g_i64_max != -1 {
+        return 2
+    }
+    if i8_min != -128 || i32_min != -2147483648 || neg_zero != 0 {
+        return 3
+    }
+    if g_cast_i64 != -1 || @cast(i64, 0xffffffffffffffff) != -1 {
+        return 4
+    }
+    if g_cast_min != i_min || @cast(i64, -9223372036854775808) != i_min {
+        return 5
+    }
+    if g_cast_u64 != u_max || @cast(u64, -1) != u_max {
+        return 6
+    }
+    if @cast(u64, g_cast_ptr) != u_max || @cast(u64, @cast(*void, -1)) != u_max {
+        return 7
+    }
+    if !(g_cast_ptr > @zero(*void)) || !(g_u64_max > 0) || !(-5 < -3) {
+        return 8
+    }
+    if g_shr_neg != -2 || ((-8) >> 1) != -4 || @count_of(@type_of(g_shr_arr)) != 15 {
+        return 9
+    }
+    if g_div_u64 != 15 || g_mod_min != -2 || (i_min / 2) != -4611686018427387904 {
+        return 10
+    }
+    if @count_of(@type_of(g_bit_mask)) != 15 || g_bit_xor != 6 || g_bit_not != -1 || !(-1) != 0 {
+        return 11
+    }
+    return 0
+}

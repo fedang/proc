@@ -234,9 +234,6 @@ static struct type *checker_resolve_raw(struct checker *state, struct expr *expr
 static bool checker_expr(struct checker *state, struct expr *expr,
                          struct type *target);
 
-static bool checker_expr_coerce(struct checker *state, struct expr *expr,
-                                struct type *target);
-
 static bool checker_expr_infer(struct checker *state, struct expr *expr,
                                struct type *target, const char *what);
 
@@ -1549,6 +1546,7 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
     struct type *type, *inner, *coerce;
     struct scratch_frame scratch;
     struct struct_field *slot;
+    struct value val;
     size_t i;
 
     if (!expr->type || type_is_invalid(expr->type))
@@ -1601,6 +1599,24 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
 
         case EXPR_UNOP:
             unop = EXPR_AS_UNOP(expr);
+
+            if (unop->unop == UNOP_NEG && EXPR_IS_LITERAL(unop->op) &&
+                TYPE_IS_ANY_INT(expr->type)) {
+                type = target ? target : type_get_int(NULL, 0);
+                val = value_negate(unop->op->ctval);
+
+                if (!value_fits_type(val, type)) {
+                    TYCHK_ERROR(state, expr->span,
+                                "Integer literal '%pV' out of range for '%pT'\n",
+                                &val, type);
+                    expr->type = type_get_invalid();
+                    return false;
+                }
+
+                unop->op->type = type;
+                expr->type = type;
+                break;
+            }
 
             type = target;
             if (target && unop->unop == UNOP_ADDROF) {
@@ -3103,7 +3119,8 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
                    struct type *target)
 {
     struct type *arg, *op_target, *type;
-    size_t offset;
+    enum eval_status status;
+    size_t offset, bits;
     int64_t count;
 
     if (expr->macro.tag != MACRO_INVALID)
@@ -3243,6 +3260,31 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
              * to prevent errors on the overflow of large literals
              */
             op_target = NULL;
+            if (type_is_scalar(type)) {
+                bits = TYPE_IS_INT(type) || TYPE_IS_UINT(type)
+                     ? 64
+                     : type_ptr_bits();
+
+                if (EXPR_IS_UNOP(expr->args[1]) &&
+                    EXPR_AS_UNOP(expr->args[1])->unop == UNOP_NEG) {
+                    op_target = type_get_int(NULL, bits);
+                } else {
+                    status = eval_try_ctval(&state->eval, expr->args[1]);
+                    if (status == EVAL_ERROR) {
+                        expr->expr.type = type_get_invalid();
+                        return false;
+                    }
+
+                    if (status == EVAL_OK && value_is_negative(expr->args[1]->ctval)) {
+                        op_target = type_get_int(NULL, bits);
+                    }
+                }
+
+                if (!op_target) {
+                    op_target = type_get_uint(NULL, bits);
+                }
+            }
+
             if (TYPE_IS_INT(type) || TYPE_IS_UINT(type)) {
                 op_target = type_get_uint(NULL, 64);
             } else if (TYPE_IS_PTR(type)) {

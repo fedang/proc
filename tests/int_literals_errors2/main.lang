@@ -1,0 +1,5 @@
+var too_big: u8 = 256
+var too_pos: i8 = 128
+var too_neg: i8 = -129
+var ok_min: i64 = -9223372036854775808
+var ok_max: u64 = 18446744073709551615

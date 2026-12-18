@@ -17,9 +17,9 @@ baduntyped.lang:18: error: Cannot return type '<integer>' from procedure expecti
 baduntyped.lang:23: error: Integer literal '3000000000000' out of range for 'u8'
    23 |     var x: u8 = (3000000000000 + 1) + 2
       |                  ^~~~~~~~~~~~~
-baduntyped.lang:24: error: Integer literal '300' out of range for 'u8'
+baduntyped.lang:24: error: Integer literal '-300' out of range for 'u8'
    24 |     var x: u8 = -300
-      |                  ^~~
+      |                 ^~~~
 baduntyped.lang:32: error: Cannot initialize variable of type '[i32]' with type '[u32]'
    32 |     var z: [i32] = @slice([1, k, 3])
       |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

@@ -433,7 +433,7 @@ parser_expr_while(struct parser *state, struct expr **expr)
 }
 
 static bool
-parser_integer(struct parser *state, int64_t *value)
+parser_integer(struct parser *state, uint64_t *value)
 {
     unsigned start, end;
     size_t len, i;
@@ -484,13 +484,13 @@ parser_integer(struct parser *state, int64_t *value)
             return false;
         }
 
-        if (*value > (INT64_MAX - digit) / base) {
+        if (*value > (UINT64_MAX - (uint64_t)digit) / (uint64_t)base) {
             parser_error_prev(state, "Integer literal out of range");
             return false;
         }
 
-        *value *= base;
-        *value += digit;
+        *value *= (uint64_t)base;
+        *value += (uint64_t)digit;
     }
 
     // TODO: Handle unsigned literals as well
@@ -734,7 +734,7 @@ fail:
 static bool
 parser_expr_simple(struct parser *state, struct expr **expr)
 {
-    int64_t value;
+    uint64_t value;
     struct expr *op;
     struct symbol *sym;
     struct value_string string;
@@ -748,7 +748,7 @@ parser_expr_simple(struct parser *state, struct expr **expr)
             return false;
 
         *expr = expr_make_literal();
-        expr_set_ctval(*expr, value_from_i64(value));
+        expr_set_ctval(*expr, value_from_u64(value));
         goto done;
     }
 

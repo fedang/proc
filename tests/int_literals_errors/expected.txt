@@ -1,0 +1,38 @@
+=== COMPILE EXIT: 1 ===
+main.lang:1: error: Constant value '18446744073709551615' out of range
+    1 | var bad_arr1: [u8, 0xffffffffffffffff] = @zero()
+      |                    ^~~~~~~~~~~~~~~~~~
+main.lang:6: error: Shift amount out of bounds in constant expression
+    6 | var bad_shl1: u64 = 1 << 64
+      |                     ^~~~~~~
+main.lang:10: error: Integer overflow in constant expression
+   10 | var bad_neg: i64 = -(-9223372036854775808)
+      |                    ^~~~~~~~~~~~~~~~~~~~~~~
+main.lang:11: error: Integer overflow in constant expression
+   11 | var bad_div: i64 = -9223372036854775808 / -1
+      |                    ^~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:12: error: Integer overflow in constant expression
+   12 | var bad_mod: i64 = -9223372036854775808 % -1
+      |                    ^~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:15: error: Integer literal '9223372036854775808' out of range for 'i64'
+   15 |     var a: i64 = 9223372036854775808
+      |                  ^~~~~~~~~~~~~~~~~~~
+main.lang:16: error: Integer literal '18446744073709551615' out of range for 'i64'
+   16 |     var b: i64 = 0xffffffffffffffff
+      |                  ^~~~~~~~~~~~~~~~~~
+main.lang:17: error: Integer literal '-9223372036854775809' out of range for 'i64'
+   17 |     var c: i64 = -9223372036854775809
+      |                  ^~~~~~~~~~~~~~~~~~~~
+main.lang:18: error: Integer literal '-1' out of range for 'u64'
+   18 |     var d: u64 = -1
+      |                  ^~
+main.lang:19: error: Integer literal '-1' out of range for 'u8'
+   19 |     var e: u8 = -1
+      |                 ^~
+main.lang:20: error: Integer literal '-129' out of range for 'i8'
+   20 |     var f: i8 = -129
+      |                 ^~~~
+main.lang:21: error: Integer literal '128' out of range for 'i8'
+   21 |     var g: i8 = 128
+      |                 ^~~
+info: Failed semantic analysis

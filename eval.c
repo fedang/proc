@@ -117,7 +117,9 @@ eval_expr_unop(struct eval *state, struct expr_unop *expr, struct value *out)
                                                      (int64_t)(0ULL - value_to_i64(*out))));
                 return EVAL_OK;
             }
-            if (value_to_i64(*out) == INT64_MIN) {
+            if (expr->expr.type && !type_is_invalid(expr->expr.type) &&
+                !TYPE_IS_ANY_INT(expr->expr.type) &&
+                !value_fits_type(value_negate(*out), expr->expr.type)) {
                 EVAL_REPORT(state, expr->expr.span,
                             "Integer overflow in constant expression\n");
                 return EVAL_ERROR;
@@ -127,7 +129,7 @@ eval_expr_unop(struct eval *state, struct expr_unop *expr, struct value *out)
 
         case UNOP_NOT:
             if (out->tag == VALUE_BOOL) {
-                *out = value_from_u64(!value_to_u64(*out));
+                *out = value_make_bool(value_is_zero(*out));
                 return EVAL_OK;
             }
             assert(out->tag == VALUE_INTEGER);
@@ -304,7 +306,7 @@ eval_expr_binop(struct eval *state, struct expr_binop *expr, struct value *out)
         }
     } else if (expr->binop == BINOP_BOOL_OR) {
         assert(lhs.tag == VALUE_BOOL);
-        if (value_is_zero(lhs)) {
+        if (!value_is_zero(lhs)) {
             *out = value_make_bool(true);
             return EVAL_OK;
         }

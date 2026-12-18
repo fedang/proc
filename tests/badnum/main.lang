@@ -4,4 +4,4 @@ var a = 0xZZZ;
 var a = 0b789;
 
 // overflows
-var x = 0xffffffffffffffff;
+var x = 0x10000000000000000;

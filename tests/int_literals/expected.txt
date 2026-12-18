@@ -1,0 +1,23 @@
+=== COMPILE EXIT: 1 ===
+main.lang:15: error: Array size cannot be negative
+   15 | var g_shr_arr: [u8, 0xffffffffffffffff >> 60] = @zero()
+      |                ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:8: error: Integer literal '-9223372036854775808' out of range for 'u64'
+    8 | var g_cast_min: i64 = @cast(i64, -9223372036854775808)
+      |                                  ^~~~~~~~~~~~~~~~~~~~
+main.lang:9: error: Integer literal '-1' out of range for 'u64'
+    9 | var g_cast_u64: u64 = @cast(u64, -1)
+      |                                  ^~
+main.lang:10: error: Integer literal '-1' out of range for 'u64'
+   10 | var g_cast_ptr: *void = @cast(*void, -1)
+      |                                      ^~
+main.lang:38: error: Integer literal '-9223372036854775808' out of range for 'u64'
+   38 |     if g_cast_min != i_min || @cast(i64, -9223372036854775808) != i_min {
+      |                                          ^~~~~~~~~~~~~~~~~~~~
+main.lang:41: error: Integer literal '-1' out of range for 'u64'
+   41 |     if g_cast_u64 != u_max || @cast(u64, -1) != u_max {
+      |                                          ^~
+main.lang:44: error: Integer literal '-1' out of range for 'u64'
+   44 |     if @cast(u64, g_cast_ptr) != u_max || @cast(u64, @cast(*void, -1)) != u_max {
+      |                                                                   ^~
+info: Failed semantic analysis

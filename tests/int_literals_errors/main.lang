@@ -1,0 +1,23 @@
+var bad_arr1: [u8, 0xffffffffffffffff] = @zero()
+var bad_arr2: [u8, -9223372036854775807 - 2] = @zero()
+var bad_add: [u8, 0xffffffffffffffff + 1] = @zero()
+var bad_sub: [u8, -0xffffffffffffffff - 1] = @zero()
+var bad_mul: [u8, 0x100000000 * 0x100000000] = @zero()
+var bad_shl1: u64 = 1 << 64
+var bad_shl2: [u8, 0x8000000000000000 << 1] = @zero()
+var bad_not: [u8, !0xffffffffffffffff] = @zero()
+var bad_xor: [u8, (-1) ^ 0xffffffffffffffff] = @zero()
+var bad_neg: i64 = -(-9223372036854775808)
+var bad_div: i64 = -9223372036854775808 / -1
+var bad_mod: i64 = -9223372036854775808 % -1
+
+proc main(): i32 {
+    var a: i64 = 9223372036854775808
+    var b: i64 = 0xffffffffffffffff
+    var c: i64 = -9223372036854775809
+    var d: u64 = -1
+    var e: u8 = -1
+    var f: i8 = -129
+    var g: i8 = 128
+    return 0
+}
