@@ -114,6 +114,16 @@ expr_make_struct(struct expr *op, size_t fields_count)
 }
 
 struct expr *
+expr_make_sig(struct expr *block)
+{
+    struct expr_sig *expr;
+
+    expr = expr_make(sizeof(struct expr_sig), EXPR_SIG);
+    expr->block = block;
+    return &expr->expr;
+}
+
+struct expr *
 expr_make_macro(struct symbol *name, struct expr *body, size_t args_count)
 {
     struct expr_macro *expr;
