@@ -11,15 +11,20 @@ attr_make(struct span span, struct symbol **path, size_t path_count,
 
     attr = arena_alloc_zero(&arena_ast, sizeof(struct attr));
     attr->span = span;
+
+    assert(path_count > 0);
     attr->path = arena_alloc(&arena_ast,
                              path_count * sizeof(struct symbol *));
     memcpy(attr->path, path, path_count * sizeof(struct symbol *));
     attr->path_count = path_count;
     attr->name = path[path_count - 1];
-    attr->args = arena_alloc(&arena_ast,
-                             args_count * sizeof(struct expr *));
-    memcpy(attr->args, args, args_count * sizeof(struct expr *));
-    attr->args_count = args_count;
+
+    if (args_count > 0) {
+        attr->args = arena_alloc(&arena_ast,
+                                 args_count * sizeof(struct expr *));
+        memcpy(attr->args, args, args_count * sizeof(struct expr *));
+        attr->args_count = args_count;
+    }
     return attr;
 }
 

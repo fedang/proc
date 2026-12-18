@@ -34,6 +34,7 @@ var v: i32 = 0
 type T = i32
 
 #proc_attr(42)
+#multi(12, 33, "hi")
 proc main(): int {
     #local_attr var loc: i32 = 1
     var ptr: *i32 = &loc

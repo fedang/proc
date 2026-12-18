@@ -47,25 +47,28 @@ main.lang:30: error: Attribute '#var_attr' is not allowed on variables
 main.lang:36: error: Attribute '#proc_attr' is not allowed on procedures
    36 | #proc_attr(42)
       | ^~~~~~~~~~~~~~
-main.lang:38: error: Attribute '#local_attr' is not allowed on local variables
-   38 |     #local_attr var loc: i32 = 1
+main.lang:37: error: Attribute '#multi' is not allowed on procedures
+   37 | #multi(12, 33, "hi")
+      | ^~~~~~~~~~~~~~~~~~~~
+main.lang:39: error: Attribute '#local_attr' is not allowed on local variables
+   39 |     #local_attr var loc: i32 = 1
       |     ^~~~~~~~~~~
-main.lang:40: error: Attribute '#expr_a' is not allowed on expressions
-   40 |     var e1: i32 = #expr_a 1
+main.lang:41: error: Attribute '#expr_a' is not allowed on expressions
+   41 |     var e1: i32 = #expr_a 1
       |                   ^~~~~~~
-main.lang:41: error: Attribute '#expr_b' is not allowed on expressions
-   41 |     var e2: i32 = #expr_b (2)
+main.lang:42: error: Attribute '#expr_b' is not allowed on expressions
+   42 |     var e2: i32 = #expr_b (2)
       |                   ^~~~~~~
-main.lang:42: error: Attribute '#block_attr' is not allowed on expressions
-   42 |     #block_attr {
+main.lang:43: error: Attribute '#block_attr' is not allowed on expressions
+   43 |     #block_attr {
       |     ^~~~~~~~~~~
-main.lang:45: error: Attribute '#stmt_attr' is not allowed on expressions
-   45 |     #stmt_attr *ptr = 2
+main.lang:46: error: Attribute '#stmt_attr' is not allowed on expressions
+   46 |     #stmt_attr *ptr = 2
       |     ^~~~~~~~~~
-main.lang:46: error: Attribute '#disc_attr' is not allowed on expressions
-   46 |     #disc_attr _ = 1
+main.lang:47: error: Attribute '#disc_attr' is not allowed on expressions
+   47 |     #disc_attr _ = 1
       |     ^~~~~~~~~~
-main.lang:47: error: Attribute '#off_attr' is not allowed on @offset_of field
-   47 |     var off: int = @offset_of(Box, #off_attr x)
+main.lang:48: error: Attribute '#off_attr' is not allowed on @offset_of field
+   48 |     var off: int = @offset_of(Box, #off_attr x)
       |                                    ^~~~~~~~~
 info: Failed semantic analysis

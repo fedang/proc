@@ -241,13 +241,31 @@ parser_expr(struct parser *state, struct expr **expr)
 }
 
 static bool
+parser_arguments(struct parser *state, struct scratch_frame *scratch, size_t *args_count)
+{
+    struct expr *arg, **slot;
+
+    if (!parser_peek(state, TOKEN_RPAREN)) {
+        do {
+            if (!parser_expr_prec(state, &arg, 0))
+                return false;
+
+            slot = scratch_append(scratch, sizeof(struct expr *));
+            *slot = arg;
+            (*args_count)++;
+        } while (parser_match(state, TOKEN_COMMA));
+    }
+
+    return parser_check(state, TOKEN_RPAREN, "Expected ')' after argument list");
+}
+
+static bool
 parser_attrs(struct parser *state, struct attr **attr)
 {
     struct attr *head, *tail, *node;
-    struct scratch_frame scratch;
+    struct scratch_frame path, args;
     struct symbol *name, **slot;
-    struct expr *payload;
-    size_t path_count;
+    size_t path_count, args_count;
     bool saved_parens, saved_noblock;
     struct span start;
 
@@ -266,8 +284,8 @@ parser_attrs(struct parser *state, struct attr **attr)
                               "Expected attribute name after '#'"))
             return false;
 
-        scratch_begin(&scratch);
-        slot = scratch_append(&scratch, sizeof(struct symbol *));
+        scratch_begin(&path);
+        slot = scratch_append(&path, sizeof(struct symbol *));
         *slot = name;
         path_count = 1;
 
@@ -276,38 +294,33 @@ parser_attrs(struct parser *state, struct attr **attr)
             if (!parser_adjacent(state)) {
                 parser_error(state,
                              "Expected attribute name immediately after '.'");
-                scratch_end(&scratch);
+                scratch_end(&path);
                 return false;
             }
             if (!parser_check_sym(state, &name,
                                   "Expected attribute name after '.'")) {
-                scratch_end(&scratch);
+                scratch_end(&path);
                 return false;
             }
-            slot = scratch_append(&scratch, sizeof(struct symbol *));
+            slot = scratch_append(&path, sizeof(struct symbol *));
             *slot = name;
             path_count++;
         }
 
-        payload = NULL;
+        args_count = 0;
+        scratch_begin(&args);
+
         if (parser_adjacent(state) && parser_match(state, TOKEN_LPAREN)) {
             saved_parens = state->parens;
             saved_noblock = state->no_block;
             state->parens = true;
             state->no_block = false;
 
-            if (!parser_expr(state, &payload)) {
+            if (!parser_arguments(state, &args, &args_count)) {
                 state->parens = saved_parens;
                 state->no_block = saved_noblock;
-                scratch_end(&scratch);
-                return false;
-            }
-
-            if (!parser_check(state, TOKEN_RPAREN,
-                              "Expected ')' after attribute argument")) {
-                state->parens = saved_parens;
-                state->no_block = saved_noblock;
-                scratch_end(&scratch);
+                scratch_end(&args);
+                scratch_end(&path);
                 return false;
             }
 
@@ -316,8 +329,10 @@ parser_attrs(struct parser *state, struct attr **attr)
         }
 
         node = attr_make(span_merge(start, parser_prev(state)->span),
-                         scratch_data(&scratch), path_count, &payload, 1);
-        scratch_end(&scratch);
+                         scratch_data(&path), path_count,
+                         scratch_data(&args), args_count);
+        scratch_end(&args);
+        scratch_end(&path);
 
         if (tail)
             tail->next = node;
@@ -770,7 +785,7 @@ static bool
 parser_expr_macro(struct parser *state, struct expr **expr)
 {
     struct scratch_frame scratch;
-    struct expr **slot, *arg, *body;
+    struct expr *body;
     struct symbol *sym;
     bool saved_parens, saved_noblock;
     size_t args_count;
@@ -787,21 +802,7 @@ parser_expr_macro(struct parser *state, struct expr **expr)
         state->parens = true;
         state->no_block = false;
 
-        if (!parser_peek(state, TOKEN_RPAREN)) {
-            do {
-                if (!parser_expr_prec(state, &arg, 0)) {
-                    state->parens = saved_parens;
-                    state->no_block = saved_noblock;
-                    goto fail;
-                }
-
-                slot = scratch_append(&scratch, sizeof(struct expr *));
-                *slot = arg;
-                args_count++;
-            } while (parser_match(state, TOKEN_COMMA));
-        }
-
-        if (!parser_check(state, TOKEN_RPAREN, "Expected ')' after macro arguments")) {
+        if (!parser_arguments(state, &scratch, &args_count)) {
             state->parens = saved_parens;
             state->no_block = saved_noblock;
             goto fail;
@@ -1010,7 +1011,6 @@ static bool
 parser_expr_call(struct parser *state, struct expr *op, struct expr **expr)
 {
     struct scratch_frame scratch;
-    struct expr *arg, **slot;
     bool saved_parens, saved_noblock;
     size_t args_count;
 
@@ -1021,19 +1021,7 @@ parser_expr_call(struct parser *state, struct expr *op, struct expr **expr)
 
     args_count = 0;
     scratch_begin(&scratch);
-
-    if (!parser_peek(state, TOKEN_RPAREN)) {
-        do {
-            if (!parser_expr_prec(state, &arg, 0))
-                goto fail;
-
-            slot = scratch_append(&scratch, sizeof(struct expr *));
-            *slot = arg;
-            args_count++;
-        } while (parser_match(state, TOKEN_COMMA));
-    }
-
-    if (!parser_check(state, TOKEN_RPAREN, "Expected ')' after arguments"))
+    if (!parser_arguments(state, &scratch, &args_count))
         goto fail;
 
     *expr = expr_make_call(op, args_count);
