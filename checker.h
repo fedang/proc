@@ -9,6 +9,20 @@
 #include "scope.h"
 #include "eval.h"
 
+enum builtin_attr {
+    ATTR_CONST,
+    ATTR_VOLATILE,
+    ATTR_EXTERN,
+    ATTR_EXPORT,
+    ATTR_LINK_NAME,
+    ATTR_SECTION,
+    ATTR_ALIGN,
+    ATTR_PACKED,
+    ATTR_NOINLINE,
+    ATTR_COMPTIME,
+    ATTR_COUNT,
+};
+
 struct local_var {
     struct symbol *sym;
     struct type *type;
@@ -27,6 +41,7 @@ struct checker {
     struct modcache *cache;
     struct eval eval;
     struct scope *root_scope;
+    struct binding *builtin_attrs[ATTR_COUNT];
     struct scope *curr_scope;
     struct local_var *locals;
     size_t locals_count;

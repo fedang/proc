@@ -12,6 +12,9 @@
     }
 }
 
+#M.Sub.x
+var qualified: i32 = 1
+
 #struct_attr struct Box {
     x: i32
 }

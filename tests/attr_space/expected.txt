@@ -1,0 +1,4 @@
+=== COMPILE EXIT: 1 ===
+main.lang:1: error: Expected attribute name immediately after '#'
+    1 | # align
+      |   ^~~~~

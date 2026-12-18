@@ -228,6 +228,12 @@ type_intern(const struct type *key)
     uint32_t hash;
     size_t idx;
 
+    /*
+     * Type-attached attributes need canonical semantic identity before
+     * they can participate in interning. No P0 call site supplies one.
+     */
+    assert(key->attr == NULL);
+
     if (type_count * 2 >= type_size)
         type_grow(type_size * 2);
 

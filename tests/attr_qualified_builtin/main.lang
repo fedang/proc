@@ -1,0 +1,5 @@
+module M {
+}
+
+#M.align
+var x: i32 = 1

@@ -7,6 +7,7 @@
 #define SYMBOL_LIST(X) \
     /* Keywords */ \
     X(var, var) \
+    X(const, const) \
     X(if, if) \
     X(else, else) \
     X(return, return) \
@@ -38,6 +39,16 @@
     X(zero, zero) \
     X(undef, undef) \
     X(fill, fill) \
+    /* Attributes */ \
+    X(volatile, volatile) \
+    X(extern, extern) \
+    X(export, export) \
+    X(link_name, link_name) \
+    X(noinline, noinline) \
+    X(section, section) \
+    X(align, align) \
+    X(packed, packed) \
+    X(comptime, comptime) \
     /* End */
 
 struct symbol {

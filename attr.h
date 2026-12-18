@@ -6,7 +6,9 @@
 #include "span.h"
 #include "symbol.h"
 
+struct binding;
 struct expr;
+struct scope;
 
 struct attr {
     struct span span;
@@ -14,6 +16,8 @@ struct attr {
     struct symbol **path;
     size_t path_count;
     struct expr *payload;
+    struct binding *def;
+    struct scope *scope;
     struct attr *next;
 };
 

@@ -1,0 +1,4 @@
+=== COMPILE EXIT: 1 ===
+main.lang:1: error: Expected expression
+    1 | #foo; var x: i32 = 1
+      |     ^

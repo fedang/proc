@@ -12,6 +12,8 @@
 #define DECL_AS_INVALID(x) DECL_AS_T(x, decl)
 #define DECL_IS_PROC(x)    DECL_IS_T(x, DECL_PROC)
 #define DECL_AS_PROC(x)    DECL_AS_T(x, decl_proc)
+#define DECL_IS_ATTR(x)    DECL_IS_T(x, DECL_ATTR)
+#define DECL_AS_ATTR(x)    DECL_AS_T(x, decl_attr)
 #define DECL_IS_STRUCT(x)  DECL_IS_T(x, DECL_STRUCT)
 #define DECL_AS_STRUCT(x)  DECL_AS_T(x, decl_struct)
 #define DECL_IS_TYPE(x)    DECL_IS_T(x, DECL_TYPE)
@@ -41,6 +43,7 @@ struct proc_arg {
 enum decl_tag {
     DECL_INVALID,
     DECL_PROC,
+    DECL_ATTR,
     DECL_STRUCT,
     DECL_TYPE,
     DECL_MODULE,
@@ -64,6 +67,14 @@ struct decl_proc {
     struct expr *body;
     size_t args_count;
     struct proc_arg args[];
+};
+
+struct decl_attr {
+    struct decl decl;
+    struct symbol *sym;
+    struct symbol *param;
+    bool has_param;
+    bool has_rest;
 };
 
 struct decl_struct {
@@ -130,6 +141,8 @@ decl_set_attr(struct decl *decl, struct attr *attr)
 struct decl *decl_make_proc(struct symbol *sym, struct type *out,
                             struct proc_arg *args, size_t args_count,
                             struct expr *body);
+
+struct decl *decl_make_attr(struct symbol *sym, struct symbol *param);
 
 struct decl *decl_make_struct(struct symbol *sym, struct struct_field *fields,
                               size_t fields_count);

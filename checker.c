@@ -77,10 +77,40 @@ checker_local_end(struct checker *state, struct local_frame *frame)
     state->next_slot = frame->next_slot;
 }
 
+static void
+checker_builtin_attr(struct checker *state, enum builtin_attr id,
+                     struct symbol *sym)
+{
+    struct decl *decl;
+    struct binding *bind;
+
+    decl = decl_make_attr(sym, NULL);
+    bind = scope_push(state->root_scope, sym, type_get_void(NULL), decl,
+                      BIND_ATTR);
+    bind->orig_decl = decl;
+    bind->resolved = RESOLVE_DONE;
+    bind->validated = VALIDATE_DONE;
+    decl->bind = bind;
+    state->builtin_attrs[id] = bind;
+}
+
 void
 checker_init(struct checker *state, struct modcache *cache)
 {
+    struct symbol *builtin_attrs[ATTR_COUNT] = {
+        [ATTR_CONST] = symbol_const,
+        [ATTR_VOLATILE] = symbol_volatile,
+        [ATTR_EXTERN] = symbol_extern,
+        [ATTR_EXPORT] = symbol_export,
+        [ATTR_LINK_NAME] = symbol_link_name,
+        [ATTR_SECTION] = symbol_section,
+        [ATTR_ALIGN] = symbol_align,
+        [ATTR_PACKED] = symbol_packed,
+        [ATTR_NOINLINE] = symbol_noinline,
+        [ATTR_COMPTIME] = symbol_comptime,
+    };
     struct scope *root;
+    size_t i;
 
     state->cache = cache;
     state->ret_type = NULL;
@@ -97,6 +127,9 @@ checker_init(struct checker *state, struct modcache *cache)
     root = scope_make(NULL, NULL, NULL, NULL);
     state->root_scope = root;
     state->curr_scope = root;
+
+    for (i = 0; i < ATTR_COUNT; i++)
+        checker_builtin_attr(state, i, builtin_attrs[i]);
 
 #define X(type, init) \
     checker_root_push(state, #type, init);
@@ -246,6 +279,9 @@ static bool checker_expr_typed(struct checker *state, struct expr *expr,
 static bool checker_expr_macro(struct checker *state, struct expr_macro *expr,
                                struct type *target);
 
+static struct binding *checker_attr_lookup(struct checker *state,
+                                           struct attr *attr);
+
 static bool
 checker_reject_attrs(struct checker *state, struct attr *list,
                      const char *where)
@@ -256,6 +292,12 @@ checker_reject_attrs(struct checker *state, struct attr *list,
         return true;
 
     for (attr = list; attr != NULL; attr = attr->next) {
+        /*
+         * Resolve the application to its definition binding even though
+         * nothing is accepted yet: this is the identity layer that later
+         * 'attr' declarations and handlers build on.
+         */
+        checker_attr_lookup(state, attr);
         TYCHK_ERROR(state, attr->span,
                     "Attribute '#%pS' is not allowed on %s\n",
                     attr->name, where);
@@ -358,6 +400,154 @@ checker_binding_visible(struct checker *state, struct binding *bind,
      * Check if the binding is visible from the current scope
      */
     return sig_binding_visible(state->curr_scope, bind, span);
+}
+
+static bool
+checker_attr_resolve(struct checker *state, struct binding *bind,
+                     struct span span)
+{
+    if (bind->decl && DECL_IS_IMPORT(bind->decl) &&
+        bind->resolved != RESOLVE_DONE) {
+        if (!checker_resolve_binding_span(state, bind, &span))
+            return false;
+    }
+
+    return true;
+}
+
+static struct binding *
+checker_attr_definition(struct checker *state, struct binding *bind,
+                        struct span span)
+{
+    struct decl *orig_decl;
+
+    if (!bind)
+        return NULL;
+
+    if (!checker_attr_resolve(state, bind, span))
+        return NULL;
+
+    /*
+     * Attribute lookup is ordinary lexical lookup: a non-attribute
+     * binding with the same name shadows an attribute just like any other
+     * symbol. Attribute applications only accept bindings marked BIND_ATTR.
+     */
+    if (!BIND_IS_ATTR(bind))
+        return NULL;
+
+    if (!checker_binding_visible(state, bind, span))
+        return NULL;
+
+    /*
+     * Canonicalize imports and aliases to the declaration binding so
+     * builtin identity is stable regardless of the lookup path.
+     */
+    orig_decl = bind->orig_decl ? bind->orig_decl : bind->decl;
+    if (orig_decl && DECL_IS_ATTR(orig_decl) && orig_decl->bind)
+        bind = orig_decl->bind;
+
+    return bind;
+}
+
+static struct scope *
+checker_attr_module(struct checker *state, struct attr *attr,
+                    struct scope *parent, struct symbol *segment)
+{
+    struct binding *bind;
+    struct type *type;
+
+    bind = parent
+         ? scope_lookup_local(parent, segment)
+         : scope_lookup(state->curr_scope, segment);
+
+    if (!bind) {
+        if (parent) {
+            TYCHK_ERROR(state, attr->span,
+                        "Module '%pS' has no member named '%pS'\n",
+                        parent->name, segment);
+        } else {
+            TYCHK_ERROR(state, attr->span,
+                        "Undefined module '%pS' in attribute path\n",
+                        segment);
+        }
+        return NULL;
+    }
+
+    if (!checker_attr_resolve(state, bind, attr->span))
+        return NULL;
+
+    if (!checker_binding_visible(state, bind, attr->span))
+        return NULL;
+
+    type = checker_binding_type(state, bind, attr->span);
+    if (!type || type_is_invalid(type))
+        return NULL;
+
+    if (!TYPE_IS_MODULE(type)) {
+        TYCHK_ERROR(state, attr->span,
+                    "'%pS' is not a module\n", segment);
+        return NULL;
+    }
+
+    return type->module.scope;
+}
+
+/*
+ * Attribute identity
+ *
+ * Attribute applications resolve through the normal lexical scope chain.
+ * Builtin attributes are ordinary BIND_ATTR bindings in root_scope, so
+ * user bindings can shadow them and user attributes can be imported and
+ * queried like any other symbol. A qualified application (#mod.sub.attr)
+ * walks module scopes explicitly and never reaches root_scope, which keeps
+ * builtins out of qualified/imported attribute paths.
+ */
+static struct binding *
+checker_attr_lookup(struct checker *state, struct attr *attr)
+{
+    struct binding *bind;
+    struct scope *scope;
+    size_t i;
+
+    if (!state || !attr)
+        return NULL;
+    if (attr->def)
+        return attr->def;
+    if (attr->path_count == 0)
+        return NULL;
+
+    if (attr->path_count == 1) {
+        bind = scope_lookup(state->curr_scope, attr->name);
+        bind = checker_attr_definition(state, bind, attr->span);
+    } else {
+        scope = checker_attr_module(state, attr, NULL, attr->path[0]);
+        if (!scope)
+            return NULL;
+
+        for (i = 1; i + 1 < attr->path_count; i++) {
+            scope = checker_attr_module(state, attr, scope, attr->path[i]);
+            if (!scope)
+                return NULL;
+        }
+
+        bind = scope_lookup_local(scope, attr->name);
+        if (!bind) {
+            TYCHK_ERROR(state, attr->span,
+                        "Module '%pS' has no attribute named '%pS'\n",
+                        scope->name, attr->name);
+            return NULL;
+        }
+
+        bind = checker_attr_definition(state, bind, attr->span);
+    }
+
+    if (bind) {
+        attr->def = bind;
+        if (!attr->scope)
+            attr->scope = state->curr_scope;
+    }
+
+    return bind;
 }
 
 /*
@@ -1513,6 +1703,10 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
 
         case DECL_IMPORT:
             ok = checker_resolve_import(state, bind);
+            break;
+
+        case DECL_ATTR:
+            bind->type = type_get_void(NULL);
             break;
 
         case DECL_VAR:

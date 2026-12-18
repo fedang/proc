@@ -33,6 +33,18 @@ decl_make_proc(struct symbol *sym, struct type *out,
 }
 
 struct decl *
+decl_make_attr(struct symbol *sym, struct symbol *param)
+{
+    struct decl_attr *decl;
+
+    decl = decl_make(sizeof(struct decl_attr), DECL_ATTR);
+    decl->sym = sym;
+    decl->param = param;
+    decl->has_param = param != NULL;
+    return &decl->decl;
+}
+
+struct decl *
 decl_make_struct(struct symbol *sym, struct struct_field *fields,
                  size_t fields_count)
 {
