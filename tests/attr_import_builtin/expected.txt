@@ -1,0 +1,5 @@
+=== COMPILE EXIT: 1 ===
+main.lang:1: error: Cannot find module 'align' to import
+    1 | import align
+      |        ^~~~~
+info: Failed semantic analysis

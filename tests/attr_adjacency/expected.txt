@@ -1,0 +1,5 @@
+=== COMPILE EXIT: 1 ===
+main.lang:1: error: Expressions are not allowed at module scope
+    1 | #foo (42)
+      | ^~~~~~~~~
+info: Failed semantic analysis
