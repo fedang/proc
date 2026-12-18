@@ -108,6 +108,7 @@ struct decl_var {
     struct type *type;
     struct expr *value;
     unsigned slot;
+    bool mutable;
 };
 
 struct decl_expr {
@@ -145,7 +146,7 @@ struct decl *decl_make_import(struct expr *expr);
 
 
 struct decl *decl_make_var(struct symbol *sym, struct type *type,
-                           struct expr *value);
+                           struct expr *value, bool mutable);
 
 struct decl *decl_make_expr(struct expr *expr);
 

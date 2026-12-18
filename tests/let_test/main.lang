@@ -1,0 +1,6 @@
+let y: int = 0
+
+proc main(): int {
+    let x = 0
+    return x+y
+}

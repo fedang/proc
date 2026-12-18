@@ -7,6 +7,7 @@
 #define SYMBOL_LIST(X) \
     /* Keywords */ \
     X(var, var) \
+    X(let, let) \
     X(if, if) \
     X(else, else) \
     X(return, return) \

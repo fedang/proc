@@ -13,6 +13,7 @@ struct local_var {
     struct symbol *sym;
     struct type *type;
     size_t slot;
+    bool mutable;
 };
 
 // XXX: Mismatch between checker slot (size_t) and irgen

@@ -1,0 +1,6 @@
+proc sus(): int { return 0 }
+proc zus(): int { return 0 }
+
+proc main() {
+    sus = zus
+}

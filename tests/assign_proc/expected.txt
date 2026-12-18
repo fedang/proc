@@ -1,0 +1,5 @@
+=== COMPILE EXIT: 1 ===
+main.lang:5: error: Assignments disallowed on unsized type 'proc() -> int'
+    5 |     sus = zus
+      |     ^~~~~~~~~
+info: Failed semantic analysis

@@ -218,6 +218,7 @@ parser_sync(struct parser *state)
         if (parser_peek_sym(state, &sym)) {
             if (sym == symbol_proc || sym == symbol_struct ||
                 sym == symbol_type || sym == symbol_var ||
+                sym == symbol_let || sym == symbol_import ||
                 sym == symbol_module || sym == symbol_sig)
                 return;
         }
@@ -1510,7 +1511,8 @@ parser_decl_import(struct parser *state, struct decl **decl)
 }
 
 static bool
-parser_decl_var(struct parser *state, struct decl **decl)
+parser_decl_var(struct parser *state, struct decl **decl,
+                bool mutable)
 {
     struct symbol *name;
     struct type *type;
@@ -1519,7 +1521,7 @@ parser_decl_var(struct parser *state, struct decl **decl)
 
     start = parser_prev(state)->span;
 
-    if (!parser_check_sym(state, &name, "Expected var name"))
+    if (!parser_check_sym(state, &name, "Expected variable name"))
         return false;
 
     type = NULL;
@@ -1537,7 +1539,7 @@ parser_decl_var(struct parser *state, struct decl **decl)
     if (!parser_check_end(state, "Expected newline or ';' after statement"))
         return false;
 
-    *decl = decl_make_var(name, type, value);
+    *decl = decl_make_var(name, type, value, mutable);
     decl_set_span(*decl, span_merge(start, parser_prev(state)->span));
     return true;
 }
@@ -1579,9 +1581,9 @@ parser_decl(struct parser *state, struct decl **decl)
         } else if (sym == symbol_import) {
             parser_advance(state);
             ok = parser_decl_import(state, decl);
-        } else if (sym == symbol_var) {
+        } else if (sym == symbol_var || sym == symbol_let) {
             parser_advance(state);
-            ok = parser_decl_var(state, decl);
+            ok = parser_decl_var(state, decl, sym == symbol_var);
         } else {
             goto expr;
         }

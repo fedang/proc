@@ -93,7 +93,8 @@ decl_make_import(struct expr *expr)
 }
 
 struct decl *
-decl_make_var(struct symbol *sym, struct type *type, struct expr *value)
+decl_make_var(struct symbol *sym, struct type *type, struct expr *value,
+              bool mutable)
 {
     struct decl_var *decl;
 
@@ -101,6 +102,7 @@ decl_make_var(struct symbol *sym, struct type *type, struct expr *value)
     decl->sym = sym;
     decl->type = type;
     decl->value = value;
+    decl->mutable = mutable;
     return &decl->decl;
 }
 
