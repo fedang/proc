@@ -1,11 +1,14 @@
 === COMPILE EXIT: 1 ===
-main.lang:4: error: Variable 'x' requires an initializer
-    4 |     let x: int
+main.lang:8: error: Variable 'x' requires an initializer
+    8 |     let x: int
       |     ^~~~~~~~~~
-main.lang:6: error: Assignments disallowed on immutable bindings
-    6 |     y += 10
+main.lang:10: error: Assignments require mutable left operand
+   10 |     y += 10
       |     ^~~~~~~
-main.lang:8: error: Assignments disallowed on immutable bindings
-    8 |     GG = 10
+main.lang:13: error: Assignments require mutable left operand
+   13 |     z.x = 20
+      |     ^~~~~~~~
+main.lang:15: error: Assignments require mutable left operand
+   15 |     GG = 10
       |     ^~~~~~~
 info: Failed semantic analysis

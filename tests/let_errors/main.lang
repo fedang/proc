@@ -1,9 +1,16 @@
 let GG: int = 9
 
+struct X {
+    x: int
+}
+
 proc main() {
     let x: int
     let y = 0
     y += 10
+
+    let z = X { x = 10 }
+    z.x = 20
 
     GG = 10
 }

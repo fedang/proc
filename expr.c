@@ -269,6 +269,25 @@ expr_is_mem(const struct expr *expr)
 }
 
 bool
+expr_is_mutable(const struct expr *expr)
+{
+    switch (expr->tag) {
+        case EXPR_IDENT:
+            return EXPR_AS_IDENT(expr)->mutable;
+
+        case EXPR_ACCESS:
+            return expr_is_mutable(EXPR_AS_ACCESS(expr)->op);
+
+        case EXPR_INDEX:
+            return expr_is_mutable(EXPR_AS_INDEX(expr)->op);
+
+        default:
+            return true;
+    }
+}
+
+
+bool
 expr_returns(const struct expr *expr)
 {
     struct decl_expr *d_expr;

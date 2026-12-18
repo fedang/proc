@@ -2176,10 +2176,9 @@ checker_expr_assign(struct checker *state, struct expr_binop *expr)
         return false;
     }
 
-    // TODO: Handle MACRO_EXPR...
-    if (EXPR_IS_IDENT(expr->op_lhs) && !EXPR_AS_IDENT(expr->op_lhs)->mutable) {
+    if (!expr_is_mutable(expr->op_lhs)) {
         TYCHK_ERROR(state, expr->expr.span,
-                    "Assignments disallowed on immutable bindings\n");
+                    "Assignments require mutable left operand\n");
         expr->expr.type = type_get_invalid();
         return false;
     }
