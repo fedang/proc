@@ -45,7 +45,7 @@ sig_forward_types(struct scope *scope, struct scope *sig_scope)
      * if they were not explicitly redeclared
      */
     for (sig_bind = sig_scope->head; sig_bind != NULL; sig_bind = sig_bind->next) {
-        if (!BIND_IS_TYPE(sig_bind) || sig_bind->status != RESOLVE_DONE)
+        if (!BIND_IS_TYPE(sig_bind) || sig_bind->resolve != RESOLVE_DONE)
             continue;
 
         if (sig_bind->decl && DECL_IS_TYPE(sig_bind->decl)) {
@@ -70,7 +70,7 @@ sig_forward_types(struct scope *scope, struct scope *sig_scope)
                         : sig_bind->decl;
 
         if (!SCOPE_IS_OPAQUE(sig_scope))
-            bind->status = RESOLVE_DONE;
+            bind->resolve = RESOLVE_DONE;
     }
 
     return true;
@@ -92,7 +92,7 @@ sig_collect_unresolved(struct scratch_frame *frame, struct type *type,
                 return 0;
 
             bind = scope_lookup_local(scope, type->opaque.bind->sym);
-            if (bind && bind->status != RESOLVE_DONE) {
+            if (bind && bind->resolve != RESOLVE_DONE) {
                 slot = scratch_append(frame, sizeof(struct binding *));
                 *slot = bind;
                 return 1;

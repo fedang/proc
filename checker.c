@@ -382,7 +382,7 @@ checker_resolve_layout(struct checker *state, struct type *type)
             bind = decl->decl.bind;
             assert(bind && "named struct must have a binding");
 
-            if (bind->status == RESOLVE_PENDING) {
+            if (bind->resolve == RESOLVE_PENDING) {
                 assert(bind->scope && bind->scope->file && "root type cycle?");
                 TYCHK_ERROR(state, bind->decl->span,
                             "Struct '%pS' has infinitely recursive layout\n",
@@ -392,7 +392,7 @@ checker_resolve_layout(struct checker *state, struct type *type)
                 return false;
             }
 
-            if (bind->status == RESOLVE_NONE &&
+            if (bind->resolve == RESOLVE_NONE &&
                 !checker_resolve_binding(state, bind))
                 return false;
 
@@ -491,7 +491,7 @@ checker_resolve_field(struct checker *state, struct span span,
 
     if (TYPE_IS_STRUCT(type) && type->strukt.decl) {
         bind = type->strukt.decl->decl.bind;
-        if (bind && bind->status == RESOLVE_NONE &&
+        if (bind && bind->resolve == RESOLVE_NONE &&
             !checker_resolve_binding(state, bind)) {
             return false;
         }
@@ -1251,7 +1251,7 @@ checker_resolve_module(struct checker *state, struct decl_module *mod)
             sig_bind = scope_lookup_local(sig_scope, bind->sym);
             if (!sig_bind) {
                 BIND_SET_FLAG(bind, BIND_SEALED);
-            } else if (sig_bind->status == RESOLVE_DONE && sig_bind->type &&
+            } else if (sig_bind->resolve == RESOLVE_DONE && sig_bind->type &&
                        !type_is_invalid(sig_bind->type)) {
                 bind->seal_type = sig_rebind_type(sig_bind->type, scope,
                                                   sig_scope, true);
@@ -1289,10 +1289,10 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
     size_t i, j, count;
     bool ok = true;
 
-    if (bind->status == RESOLVE_DONE)
+    if (bind->resolve == RESOLVE_DONE)
         return true;
 
-    if (bind->status == RESOLVE_PENDING) {
+    if (bind->resolve == RESOLVE_PENDING) {
         /*
          * Bindings whose type is set before resolution (e.g. modules, structs)
          * can be safely looked up recursively
@@ -1319,7 +1319,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
     /*
      * Mark binding as pending to prevent cyclical definitions
      */
-    bind->status = RESOLVE_PENDING;
+    bind->resolve = RESOLVE_PENDING;
 
     switch (bind->decl->tag) {
         case DECL_TYPE:
@@ -1522,7 +1522,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
 
     state->curr_scope = saved;
 
-    bind->status = RESOLVE_DONE;
+    bind->resolve = RESOLVE_DONE;
     return ok;
 }
 
@@ -3730,6 +3730,11 @@ static bool checker_register_decl(struct checker *state, struct decl *decl);
 
 static bool checker_register_file(struct checker *state, struct modfile *file);
 
+static bool checker_validate_module(struct checker *state,
+                                    struct decl_module *mod);
+
+static bool checker_validate_file(struct checker *state, struct modfile *file);
+
 static bool
 checker_register_binding(struct checker *state, struct decl *decl,
                          struct symbol *sym)
@@ -4397,11 +4402,9 @@ static bool
 checker_validate_decl(struct checker *state, struct decl *decl)
 {
     struct decl_module *mod;
-    struct expr_block *block;
     struct decl_proc *proc;
     struct decl_var *var;
     struct proc_arg *ptr;
-    struct scope *saved;
     struct local_frame frame;
     size_t i;
     bool ok = true;
@@ -4424,17 +4427,7 @@ checker_validate_decl(struct checker *state, struct decl *decl)
                 return false;
             }
 
-            saved = state->curr_scope;
-            state->curr_scope = mod->type->module.scope;
-
-            block = EXPR_AS_BLOCK(mod->block);
-            for (i = 0; i < block->items_count; i++) {
-                if (!checker_validate_decl(state, block->items[i]))
-                    ok = false;
-            }
-
-            state->curr_scope = saved;
-            return ok;
+            return checker_validate_module(state, mod);
 
         case DECL_VAR:
             var = DECL_AS_VAR(decl);
@@ -4513,6 +4506,109 @@ checker_validate_decl(struct checker *state, struct decl *decl)
             return true;
     }
 
+    return ok;
+}
+
+static bool
+checker_validate_binding_span(struct checker *state, struct binding *bind,
+                              const struct span *span)
+{
+    struct decl_module *mod;
+    struct scope *saved;
+    bool ok;
+
+    if (bind->validate == VALIDATE_DONE)
+        return true;
+
+    if (bind->validate == VALIDATE_INVALID)
+        return false;
+
+    if (bind->resolve != RESOLVE_DONE &&
+        !checker_resolve_binding_span(state, bind, span)) {
+        bind->validate = VALIDATE_INVALID;
+        return false;
+    }
+
+    assert(bind->decl && "impossible");
+
+    if (DECL_IS_IMPORT(bind->decl)) {
+        if (!bind->type || type_is_invalid(bind->type)) {
+            bind->validate = VALIDATE_INVALID;
+            return false;
+        }
+
+        ok = true;
+        if (bind->orig_decl && bind->orig_decl->bind) {
+            ok = checker_validate_binding_span(state, bind->orig_decl->bind,
+                                               span);
+        } else if (bind->orig_decl && DECL_IS_MODULE(bind->orig_decl)) {
+            mod = DECL_AS_MODULE(bind->orig_decl);
+            if (mod->type && TYPE_IS_MODULE(mod->type)) {
+                ok = checker_validate_file(state, mod->type->module.scope->file);
+            } else {
+                ok = checker_validate_decl(state, bind->orig_decl);
+            }
+        }
+
+        bind->validate = ok ? VALIDATE_DONE : VALIDATE_INVALID;
+        return ok;
+    }
+
+    if (bind->validate == VALIDATE_PENDING) {
+        if (DECL_IS_MODULE(bind->decl) || DECL_IS_PROC(bind->decl))
+            return true;
+
+        TYCHK_ERROR(state, *(span ? span : &bind->decl->span),
+                    "Cyclic definition involving symbol '%pS'\n",
+                    bind->sym);
+
+        TYCHK_INFO(state, bind->decl->span,
+                   "Symbol '%pS' was originally declared here\n",
+                   bind->sym);
+
+        bind->validate = VALIDATE_INVALID;
+        return false;
+    }
+
+    saved = state->curr_scope;
+    state->curr_scope = bind->scope;
+
+    bind->validate = VALIDATE_PENDING;
+    ok = checker_validate_decl(state, bind->decl);
+    if (bind->validate == VALIDATE_INVALID)
+        ok = false;
+    bind->validate = ok ? VALIDATE_DONE : VALIDATE_INVALID;
+
+    state->curr_scope = saved;
+    return ok;
+}
+
+static bool
+checker_validate_binding(struct checker *state, struct binding *bind)
+{
+    return checker_validate_binding_span(state, bind, NULL);
+}
+
+static bool
+checker_validate_module(struct checker *state, struct decl_module *mod)
+{
+    struct scope *scope, *saved;
+    struct binding *bind;
+    bool ok = true;
+
+    scope = mod->type->module.scope;
+    saved = state->curr_scope;
+    state->curr_scope = scope;
+
+    for (bind = scope->head; bind != NULL; bind = bind->next) {
+        if (bind->decl && DECL_IS_IMPORT(bind->decl))
+            continue;
+
+        if (!checker_validate_binding(state, bind))
+            ok = false;
+    }
+
+    state->curr_scope = saved;
     return ok;
 }
 
