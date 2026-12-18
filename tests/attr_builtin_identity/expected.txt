@@ -1,0 +1,14 @@
+=== COMPILE EXIT: 1 ===
+main.lang:16: error: Attribute '#packed' is not allowed on structs
+   16 | #packed
+      | ^~~~~~~
+main.lang:8: error: Attribute '#align' is not allowed on variables
+    8 | #align(8)
+      | ^~~~~~~~~
+main.lang:11: error: Attribute '#noinline' is not allowed on procedures
+   11 | #noinline
+      | ^~~~~~~~~
+main.lang:28: error: Attribute '#section' is not allowed on variables
+   28 | #section(".data")
+      | ^~~~~~~~~~~~~~~~~
+info: Failed semantic analysis

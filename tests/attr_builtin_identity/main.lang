@@ -1,0 +1,33 @@
+// Attributes resolve through the ordinary lexical scope chain.
+// Builtin attributes are bindings in root_scope, so a nearer plain binding
+// with the same name shadows the builtin instead of being ignored.
+var align: i32 = 1
+var packed: i32 = 2
+var noinline: i32 = 3
+
+#align(8)
+var aligned: i32 = 10
+
+#noinline
+proc target(): i32 {
+    return aligned
+}
+
+#packed
+struct Packed {
+    a: i8
+    b: i32
+}
+
+module M {
+    var section: i32 = 4
+}
+
+import M { section }
+
+#section(".data")
+var data: i32 = 5
+
+proc main(): i32 {
+    return align + packed + noinline + target() + data
+}
