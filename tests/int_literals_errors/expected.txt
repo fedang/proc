@@ -2,6 +2,9 @@
 main.lang:1: error: Constant value '18446744073709551615' out of range
     1 | var bad_arr1: [u8, 0xffffffffffffffff] = @zero()
       |                    ^~~~~~~~~~~~~~~~~~
+main.lang:8: error: Integer overflow in constant expression
+    8 | var bad_not: [u8, !0xffffffffffffffff] = @zero()
+      |                   ^~~~~~~~~~~~~~~~~~~
 main.lang:6: error: Shift amount out of bounds in constant expression
     6 | var bad_shl1: u64 = 1 << 64
       |                     ^~~~~~~

@@ -61,39 +61,37 @@ eval_env_bind(struct eval *state, struct named var)
     env->vars_count++;
 }
 
-static int64_t
-eval_normalize(struct type *type, int64_t val)
+static struct value
+eval_normalize_bits(struct type *type, uint64_t bits)
 {
-    size_t bits;
-    uint64_t mask, tmp;
+    size_t width;
+    uint64_t mask;
 
-    /*
-     * Don't change the value while in an untyped contex (e.g. array sizes)
-     */
     switch (type->tag) {
-        case TYPE_INT:
-        case TYPE_UINT:
-        case TYPE_PTR:
-            break;
+        case TYPE_ANY_INT:
+            // FIXME
+            return value_make_integer(bits, false);
 
         case TYPE_BOOL:
-            return val ? 1 : 0;
+            return value_make_bool(bits != 0);
+
+        case TYPE_UINT:
+        case TYPE_PTR:
+            width = type_bit_width(type);
+            mask = width >= 64 ? UINT64_MAX : (1ULL << width) - 1;
+            return value_make_integer(bits, false);
+
+        case TYPE_INT:
+            width = type_bit_width(type);
+            mask = width >= 64 ? UINT64_MAX : (1ULL << width) - 1;
+            bits &= mask;
+            if (bits & (1ULL << (width - 1)))
+                return value_make_integer(((~bits) & mask) + 1, true);
+            return value_make_integer(bits, false);
 
         default:
-            return val;
+            unreachable();
     }
-
-    bits = type_bit_width(type);
-    if (bits >= 64)
-        return val;
-
-    mask = (1ULL << bits) - 1;
-    tmp = (uint64_t)val & mask;
-
-    if (TYPE_IS_INT(type) && (tmp & (1ULL << (bits - 1))))
-        return (int64_t)(tmp | ~mask);
-
-    return (int64_t)tmp;
 }
 
 static enum eval_status eval_expr(struct eval *state, struct expr *expr,
@@ -111,20 +109,19 @@ eval_expr_unop(struct eval *state, struct expr_unop *expr, struct value *out)
     switch (expr->unop) {
         case UNOP_NEG:
             assert(out->tag == VALUE_INTEGER);
-            if (TYPE_IS_UINT(expr->expr.type) ||
-                TYPE_IS_PTR(expr->expr.type)) {
-                *out = value_from_i64(eval_normalize(expr->expr.type,
-                                                     (int64_t)(0ULL - value_to_i64(*out))));
+            if (TYPE_IS_ANY_INT(expr->expr.type)) {
+                *out = value_negate(*out);
                 return EVAL_OK;
             }
-            if (expr->expr.type && !type_is_invalid(expr->expr.type) &&
-                !TYPE_IS_ANY_INT(expr->expr.type) &&
-                !value_fits_type(value_negate(*out), expr->expr.type)) {
+            if (TYPE_IS_INT(expr->expr.type) &&
+                type_bit_width(expr->expr.type) == 64 &&
+                value_is_negative(*out) && value_magnitude(*out) == (1ULL << 63)) {
                 EVAL_REPORT(state, expr->expr.span,
                             "Integer overflow in constant expression\n");
                 return EVAL_ERROR;
             }
-            *out = value_negate(*out);
+            *out = eval_normalize_bits(expr->expr.type,
+                                       0ULL - value_to_u64(*out));
             return EVAL_OK;
 
         case UNOP_NOT:
@@ -133,8 +130,21 @@ eval_expr_unop(struct eval *state, struct expr_unop *expr, struct value *out)
                 return EVAL_OK;
             }
             assert(out->tag == VALUE_INTEGER);
-            *out = value_from_i64(eval_normalize(expr->expr.type,
-                                                (int64_t)(~value_to_u64(*out))));
+            if (TYPE_IS_ANY_INT(expr->expr.type)) {
+                if (value_is_negative(*out)) {
+                    *out = value_make_integer(value_magnitude(*out) - 1, false);
+                    return EVAL_OK;
+                }
+                if (value_magnitude(*out) == UINT64_MAX) {
+                    EVAL_REPORT(state, expr->expr.span,
+                                "Integer overflow in constant expression\n");
+                    return EVAL_ERROR;
+                }
+                *out = value_make_integer(value_magnitude(*out) + 1, true);
+                return EVAL_OK;
+            }
+            *out = eval_normalize_bits(expr->expr.type,
+                                       ~value_to_u64(*out));
             return EVAL_OK;
 
         default:
@@ -144,14 +154,13 @@ eval_expr_unop(struct eval *state, struct expr_unop *expr, struct value *out)
 
 static enum eval_status
 eval_binop_arith(struct eval *state, struct expr_binop *expr,
-                 int64_t lhs, int64_t rhs, struct value *out)
+                 struct value lhs, struct value rhs, struct value *out)
 {
     size_t width;
-    int64_t result, min_val;
-    uint64_t u_lhs, u_rhs;
+    uint64_t u_lhs, u_rhs, result;
     bool unsigned_op;
 
-    // XXX
+    // XXX: Improve untyped handling
     width = !TYPE_IS_ANY_INT(expr->expr.type)
           ? type_bit_width(expr->expr.type)
           : 64;
@@ -159,125 +168,145 @@ eval_binop_arith(struct eval *state, struct expr_binop *expr,
     unsigned_op = TYPE_IS_UINT(expr->expr.type)
                || TYPE_IS_PTR(expr->expr.type);
 
-    min_val = width >= 64 ? INT64_MIN : -(1LL << (width - 1));
-    u_lhs = (uint64_t)lhs;
-    u_rhs = (uint64_t)rhs;
+    u_lhs = value_to_u64(lhs);
+    u_rhs = value_to_u64(rhs);
 
     switch (expr->binop) {
         case BINOP_ADD:
-            result = (int64_t)(u_lhs + u_rhs);
+            result = u_lhs + u_rhs;
             break;
 
         case BINOP_SUB:
-            result = (int64_t)(u_lhs - u_rhs);
+            result = u_lhs - u_rhs;
             break;
 
         case BINOP_MUL:
-            result = (int64_t)(u_lhs * u_rhs);
+            result = u_lhs * u_rhs;
             break;
 
         case BINOP_DIV:
-            if (rhs == 0) {
+            if (value_is_zero(rhs)) {
                 EVAL_REPORT(state, expr->expr.span,
                             "Division by zero in constant expression\n");
                 return EVAL_ERROR;
             }
-            if (!unsigned_op && lhs == min_val && rhs == -1) {
-                EVAL_REPORT(state, expr->expr.span,
-                            "Integer overflow in constant expression\n");
-                return EVAL_ERROR;
+            if (!unsigned_op) {
+                if (value_is_negative(lhs) && value_magnitude(lhs) == (1ULL << (width - 1)) &&
+                    value_is_negative(rhs) && value_magnitude(rhs) == 1) {
+                    EVAL_REPORT(state, expr->expr.span,
+                                "Integer overflow in constant expression\n");
+                    return EVAL_ERROR;
+                }
+                *out = value_make_integer(value_magnitude(lhs) / value_magnitude(rhs),
+                                          value_is_negative(lhs) != value_is_negative(rhs));
+                return EVAL_OK;
             }
-            result = unsigned_op ? (int64_t)(u_lhs / u_rhs) : lhs / rhs;
+            result = u_lhs / u_rhs;
             break;
 
         case BINOP_MOD:
-            if (rhs == 0) {
+            if (value_is_zero(rhs)) {
                 EVAL_REPORT(state, expr->expr.span,
                             "Modulo by zero in constant expression\n");
                 return EVAL_ERROR;
             }
-            if (!unsigned_op && lhs == min_val && rhs == -1) {
-                EVAL_REPORT(state, expr->expr.span,
-                            "Integer overflow in constant expression\n");
-                return EVAL_ERROR;
+            if (!unsigned_op) {
+                if (value_is_negative(lhs) && value_magnitude(lhs) == (1ULL << (width - 1)) &&
+                    value_is_negative(rhs) && value_magnitude(rhs) == 1) {
+                    EVAL_REPORT(state, expr->expr.span,
+                                "Integer overflow in constant expression\n");
+                    return EVAL_ERROR;
+                }
+                *out = value_make_integer(value_magnitude(lhs) % value_magnitude(rhs),
+                                          value_is_negative(lhs));
+                return EVAL_OK;
             }
-            result = unsigned_op ? (int64_t)(u_lhs % u_rhs) : lhs % rhs;
+            result = u_lhs % u_rhs;
             break;
 
         case BINOP_SHL:
-            if (rhs < 0 || (size_t)rhs >= width) {
+            if (value_is_negative(rhs) || value_magnitude(rhs) >= width) {
                 EVAL_REPORT(state, expr->expr.span,
                             "Shift amount out of bounds in constant expression\n");
                 return EVAL_ERROR;
             }
-            result = (int64_t)(u_lhs << rhs);
+            result = u_lhs << value_magnitude(rhs);
             break;
 
         case BINOP_SHR:
-            if (rhs < 0 || (size_t)rhs >= width) {
+            if (value_is_negative(rhs) || value_magnitude(rhs) >= width) {
                 EVAL_REPORT(state, expr->expr.span,
                             "Shift amount out of bounds in constant expression\n");
                 return EVAL_ERROR;
             }
-            result = unsigned_op ? (int64_t)(u_lhs >> rhs) : lhs >> rhs;
+            result = !unsigned_op && value_is_negative(lhs)
+                   ? ~((~u_lhs) >> value_magnitude(rhs))
+                   : u_lhs >> value_magnitude(rhs);
             break;
 
         case BINOP_OR:
-            result = (int64_t)(u_lhs | u_rhs);
+            result = u_lhs | u_rhs;
             break;
 
         case BINOP_AND:
-            result = (int64_t)(u_lhs & u_rhs);
+            result = u_lhs & u_rhs;
             break;
 
         case BINOP_XOR:
-            result = (int64_t)(u_lhs ^ u_rhs);
+            result = u_lhs ^ u_rhs;
             break;
 
         default:
             return EVAL_NOT_CONST;
     }
 
-    *out = value_from_i64(eval_normalize(expr->expr.type, result));
+    *out = eval_normalize_bits(expr->expr.type, result);
     return EVAL_OK;
 }
 
 static enum eval_status
 eval_binop_compare(struct eval *state, struct expr_binop *expr,
-                   int64_t lhs, int64_t rhs, struct value *out)
+                   struct value lhs, struct value rhs, struct value *out)
 {
-    uint64_t u_lhs, u_rhs;
-    bool unsigned_op;
+    bool lhs_neg, rhs_neg;
+    int cmp;
 
-    unsigned_op = TYPE_IS_UINT(expr->op_lhs->type)
-               || TYPE_IS_PTR(expr->op_lhs->type);
+    lhs_neg = value_is_negative(lhs);
+    rhs_neg = value_is_negative(rhs);
 
-    u_lhs = (uint64_t)lhs;
-    u_rhs = (uint64_t)rhs;
+    if (lhs_neg != rhs_neg) {
+        cmp = lhs_neg ? -1 : 1;
+    } else if (value_magnitude(lhs) == value_magnitude(rhs)) {
+        cmp = 0;
+    } else if (value_magnitude(lhs) < value_magnitude(rhs)) {
+        cmp = lhs_neg ? 1 : -1;
+    } else {
+        cmp = lhs_neg ? -1 : 1;
+    }
 
     switch (expr->binop) {
         case BINOP_EQ:
-            *out = value_make_bool(lhs == rhs);
+            *out = value_make_bool(cmp == 0);
             return EVAL_OK;
 
         case BINOP_NOTEQ:
-            *out = value_make_bool(lhs != rhs);
+            *out = value_make_bool(cmp != 0);
             return EVAL_OK;
 
         case BINOP_GT:
-            *out = value_make_bool(unsigned_op ? u_lhs >  u_rhs : lhs >  rhs);
+            *out = value_make_bool(cmp > 0);
             return EVAL_OK;
 
         case BINOP_GTEQ:
-            *out = value_make_bool(unsigned_op ? u_lhs >= u_rhs : lhs >= rhs);
+            *out = value_make_bool(cmp >= 0);
             return EVAL_OK;
 
         case BINOP_LT:
-            *out = value_make_bool(unsigned_op ? u_lhs <  u_rhs : lhs <  rhs);
+            *out = value_make_bool(cmp < 0);
             return EVAL_OK;
 
         case BINOP_LTEQ:
-            *out = value_make_bool(unsigned_op ? u_lhs <= u_rhs : lhs <= rhs);
+            *out = value_make_bool(cmp <= 0);
             return EVAL_OK;
 
         default:
@@ -329,7 +358,7 @@ eval_expr_binop(struct eval *state, struct expr_binop *expr, struct value *out)
         if (rhs.tag != VALUE_INTEGER && rhs.tag != VALUE_BOOL)
             return EVAL_NOT_CONST;
 
-        return eval_binop_compare(state, expr, value_to_i64(lhs), value_to_i64(rhs), out);
+        return eval_binop_compare(state, expr, lhs, rhs, out);
     }
 
     if (expr->binop == BINOP_RANGE || expr->binop == BINOP_ARROW)
@@ -338,7 +367,7 @@ eval_expr_binop(struct eval *state, struct expr_binop *expr, struct value *out)
     if (lhs.tag != VALUE_INTEGER || rhs.tag != VALUE_INTEGER)
         return EVAL_NOT_CONST;
 
-    return eval_binop_arith(state, expr, value_to_i64(lhs), value_to_i64(rhs), out);
+    return eval_binop_arith(state, expr, lhs, rhs, out);
 }
 
 static enum eval_status
@@ -387,8 +416,7 @@ eval_expr_macro(struct eval *state, struct expr_macro *expr, struct value *out)
                 case TYPE_INT:
                 case TYPE_UINT:
                 case TYPE_PTR:
-                    *out = value_from_i64(eval_normalize(expr->expr.type,
-                                                         value_to_i64(op)));
+                    *out = eval_normalize_bits(expr->expr.type, value_to_i64(op));
                     return EVAL_OK;
 
                 case TYPE_BOOL:

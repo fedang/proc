@@ -1,7 +1,4 @@
 === COMPILE EXIT: 1 ===
-main.lang:15: error: Array size cannot be negative
-   15 | var g_shr_arr: [u8, 0xffffffffffffffff >> 60] = @zero()
-      |                ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 main.lang:8: error: Integer literal '-9223372036854775808' out of range for 'u64'
     8 | var g_cast_min: i64 = @cast(i64, -9223372036854775808)
       |                                  ^~~~~~~~~~~~~~~~~~~~
