@@ -104,6 +104,12 @@ parser_check(struct parser *state, enum token_tag tag, const char *msg)
     return false;
 }
 
+static inline bool
+parser_adjacent(struct parser *state)
+{
+    return parser_prev(state)->span.end == parser_curr(state)->span.start;
+}
+
 static bool
 parser_enter(struct parser *state)
 {
@@ -221,11 +227,113 @@ parser_sync(struct parser *state)
 }
 
 /*
- * Types
+ * Attributes
  */
 static bool parser_expr_prec(struct parser *state, struct expr **expr,
                              unsigned base_prec);
 
+static bool parser_decl(struct parser *state, struct decl **decl);
+
+static bool
+parser_expr(struct parser *state, struct expr **expr)
+{
+    return parser_expr_prec(state, expr, 0);
+}
+
+static bool
+parser_attrs(struct parser *state, struct attr **attr)
+{
+    struct attr *head, *tail, *node;
+    struct scratch_frame scratch;
+    struct symbol *name, **slot;
+    struct expr *payload;
+    size_t path_count;
+    bool saved_parens, saved_noblock;
+    struct span start;
+
+    head = NULL;
+    tail = NULL;
+
+    while (parser_match(state, TOKEN_HASH)) {
+        start = parser_prev(state)->span;
+        if (!parser_adjacent(state)) {
+            parser_error(state,
+                         "Expected attribute name immediately after '#'");
+            return false;
+        }
+
+        if (!parser_check_sym(state, &name,
+                              "Expected attribute name after '#'"))
+            return false;
+
+        scratch_begin(&scratch);
+        slot = scratch_append(&scratch, sizeof(struct symbol *));
+        *slot = name;
+        path_count = 1;
+
+        while (parser_adjacent(state) && parser_peek(state, TOKEN_DOT)) {
+            parser_advance(state);
+            if (!parser_adjacent(state)) {
+                parser_error(state,
+                             "Expected attribute name immediately after '.'");
+                scratch_end(&scratch);
+                return false;
+            }
+            if (!parser_check_sym(state, &name,
+                                  "Expected attribute name after '.'")) {
+                scratch_end(&scratch);
+                return false;
+            }
+            slot = scratch_append(&scratch, sizeof(struct symbol *));
+            *slot = name;
+            path_count++;
+        }
+
+        payload = NULL;
+        if (parser_adjacent(state) && parser_match(state, TOKEN_LPAREN)) {
+            saved_parens = state->parens;
+            saved_noblock = state->no_block;
+            state->parens = true;
+            state->no_block = false;
+
+            if (!parser_expr(state, &payload)) {
+                state->parens = saved_parens;
+                state->no_block = saved_noblock;
+                scratch_end(&scratch);
+                return false;
+            }
+
+            if (!parser_check(state, TOKEN_RPAREN,
+                              "Expected ')' after attribute argument")) {
+                state->parens = saved_parens;
+                state->no_block = saved_noblock;
+                scratch_end(&scratch);
+                return false;
+            }
+
+            state->parens = saved_parens;
+            state->no_block = saved_noblock;
+        }
+
+        node = attr_make(span_merge(start, parser_prev(state)->span),
+                         scratch_data(&scratch), path_count, &payload, 1);
+        scratch_end(&scratch);
+
+        if (tail)
+            tail->next = node;
+        else
+            head = node;
+        tail = node;
+    }
+
+    *attr = head;
+    return true;
+}
+
+/*
+ * Types
+ */
+// TODO: Parse types as normal expr and reinterpret them later
 static bool
 parser_type(struct parser *state, struct type **type)
 {
@@ -253,14 +361,6 @@ parser_type(struct parser *state, struct type **type)
 /*
  * Expressions
  */
-static bool parser_decl(struct parser *state, struct decl **decl);
-
-static bool
-parser_expr(struct parser *state, struct expr **expr)
-{
-    return parser_expr_prec(state, expr, 0);
-}
-
 static bool
 parser_expr_strict(struct parser *state, struct expr **expr)
 {
@@ -735,6 +835,7 @@ static bool
 parser_expr_simple(struct parser *state, struct expr **expr)
 {
     uint64_t value;
+    struct attr *attr;
     struct expr *op;
     struct symbol *sym;
     struct value_string string;
@@ -742,6 +843,17 @@ parser_expr_simple(struct parser *state, struct expr **expr)
     struct span start;
 
     start = parser_curr(state)->span;
+
+    if (parser_peek(state, TOKEN_HASH)) {
+        if (!parser_attrs(state, &attr))
+            return false;
+
+        if (!parser_expr_prec(state, expr, 13))
+            return false;
+
+        expr_set_attr(*expr, attr_concat(attr, (*expr)->attr));
+        goto done;
+    }
 
     if (parser_match(state, TOKEN_INT)) {
         if (!parser_integer(state, &value))
@@ -1054,7 +1166,8 @@ parser_token_binop(enum token_tag tag)
 }
 
 static bool
-parser_expr_prec(struct parser *state, struct expr **expr, unsigned base_prec)
+parser_expr_attr(struct parser *state, struct expr **expr,
+                 struct attr *attr, unsigned base_prec)
 {
     struct expr *rhs;
     struct symbol *field;
@@ -1065,10 +1178,18 @@ parser_expr_prec(struct parser *state, struct expr **expr, unsigned base_prec)
     if (!parser_enter(state))
         return false;
 
-    start = parser_curr(state)->span;
+    if (attr) {
+        start = attr->span;
+        if (!parser_expr_prec(state, expr, 13))
+            goto fail;
 
-    if (!parser_expr_simple(state, expr))
-        goto fail;
+        expr_set_attr(*expr, attr_concat(attr, (*expr)->attr));
+        expr_set_span(*expr, span_merge(start, parser_prev(state)->span));
+    } else {
+        start = parser_curr(state)->span;
+        if (!parser_expr_simple(state, expr))
+            goto fail;
+    }
 
     while (true) {
         if (!state->parens && !parser_same_line(state))
@@ -1146,11 +1267,15 @@ fail:
     return false;
 }
 
+static bool
+parser_expr_prec(struct parser *state, struct expr **expr, unsigned base_prec)
+{
+    return parser_expr_attr(state, expr, NULL, base_prec);
+}
+
 /*
  * Declarations
  */
-static bool parser_decl(struct parser *state, struct decl **decl);
-
 static bool
 parser_decl_proc(struct parser *state, struct decl **decl)
 {
@@ -1432,43 +1557,57 @@ parser_decl_var(struct parser *state, struct decl **decl)
 static bool
 parser_decl(struct parser *state, struct decl **decl)
 {
+    struct attr *attr;
     struct symbol *sym;
     struct expr *expr;
+    bool ok;
+
+    attr = NULL;
+    if (parser_peek(state, TOKEN_HASH) && !parser_attrs(state, &attr))
+        return false;
 
     if (parser_peek_sym(state, &sym)) {
         if (sym == symbol_proc) {
             parser_advance(state);
-            return parser_decl_proc(state, decl);
-        } else if (sym == symbol_struct) {
+            ok = parser_decl_proc(state, decl);
+        } else if (sym == symbol_struct &&
+                   parser_peek_two(state) != TOKEN_LBRACE) {
             /*
              * There is a slight ambiguity with struct literals expressions
              *
              * struct { ... } vs struct Sym { ... }
              */
-            if (parser_peek_two(state) != TOKEN_LBRACE) {
-                parser_advance(state);
-                return parser_decl_struct(state, decl);
-            }
+            parser_advance(state);
+            ok = parser_decl_struct(state, decl);
         } else if (sym == symbol_type) {
             parser_advance(state);
-            return parser_decl_type(state, decl);
+            ok = parser_decl_type(state, decl);
         } else if (sym == symbol_module) {
             parser_advance(state);
-            return parser_decl_module(state, decl);
+            ok = parser_decl_module(state, decl);
         } else if (sym == symbol_sig) {
             parser_advance(state);
-            return parser_decl_sig(state, decl);
+            ok = parser_decl_sig(state, decl);
         } else if (sym == symbol_import) {
             parser_advance(state);
-            return parser_decl_import(state, decl);
+            ok = parser_decl_import(state, decl);
         } else if (sym == symbol_var) {
             parser_advance(state);
-            return parser_decl_var(state, decl);
+            ok = parser_decl_var(state, decl);
+        } else {
+            goto expr;
         }
+
+        if (ok && attr) {
+            decl_set_attr(*decl, attr);
+            decl_set_span(*decl, span_merge(attr->span, (*decl)->span));
+        }
+        return ok;
     }
 
     // TODO: Ambiguity between decl (optional) bodies and unrelated expr blocks
-    if (!parser_expr(state, &expr))
+expr:
+    if (!parser_expr_attr(state, &expr, attr, 0))
         return false;
 
     if (!parser_check_end(state, "Expected newline or ';' after expression"))

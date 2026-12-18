@@ -7,6 +7,7 @@
 
 #include "symbol.h"
 #include "type.h"
+#include "attr.h"
 #include "span.h"
 #include "value.h"
 
@@ -147,6 +148,7 @@ struct macro {
 struct expr {
     struct span span;
     struct type *type;
+    struct attr *attr;
     enum expr_tag tag;
     struct value ctval;
 };
@@ -257,6 +259,12 @@ static inline void
 expr_set_span(struct expr *expr, struct span span)
 {
     expr->span = span;
+}
+
+static inline void
+expr_set_attr(struct expr *expr, struct attr *attr)
+{
+    expr->attr = attr;
 }
 
 static inline void

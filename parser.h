@@ -12,7 +12,7 @@ struct parser {
     struct source *src;
     struct token *tokens;
     size_t curr;
-    unsigned depth;
+    size_t depth;
     bool error;
     bool aborted;
     bool perfect;
