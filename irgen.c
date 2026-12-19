@@ -781,13 +781,13 @@ irgen_expr_binop(struct irgen *state, struct expr_binop *expr)
             return IRVAL_POISON();
 
         if (expr->binop != BINOP_SET) {
-            tmp = irgen_emit_load(state, expr->op_rhs->type, lhs);
+            tmp = irgen_emit_load(state, expr->op_lhs->type, lhs);
 
-            rhs = irgen_emit_simple2(state, instr, expr->op_rhs->type,
+            rhs = irgen_emit_simple2(state, instr, expr->op_lhs->type,
                                      tmp, rhs);
         }
 
-        irgen_emit_store(state, expr->op_rhs->type, lhs, rhs);
+        irgen_emit_store(state, expr->op_lhs->type, lhs, rhs);
         return IRVAL_POISON();
     }
 
@@ -1183,12 +1183,14 @@ irgen_block_item(struct irgen *state, struct decl *decl)
                 break;
             }
 
+            assert(var->slot < state->slots_size && "local slot out of bounds!");
             slot = state->slots[var->slot];
             assert(slot.tag != IRVAL_INVALID && "invalid local slot!");
+
             if (var->value) {
                 val = irgen_expr(state, var->value);
                 if (!state->terminated)
-                    irgen_emit_store(state, var->value->type, slot, val);
+                    irgen_emit_store(state, var->type, slot, val);
             }
             break;
 

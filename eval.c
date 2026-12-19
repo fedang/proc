@@ -79,6 +79,7 @@ eval_normalize_bits(struct type *type, uint64_t bits)
         case TYPE_PTR:
             width = type_bit_width(type);
             mask = width >= 64 ? UINT64_MAX : (1ULL << width) - 1;
+            bits &= mask;
             return value_make_integer(bits, false);
 
         case TYPE_INT:
@@ -114,8 +115,7 @@ eval_expr_unop(struct eval *state, struct expr_unop *expr, struct value *out)
                 return EVAL_OK;
             }
             if (TYPE_IS_INT(expr->expr.type) &&
-                type_bit_width(expr->expr.type) == 64 &&
-                value_is_negative(*out) && value_magnitude(*out) == (1ULL << 63)) {
+                !value_fits_type(value_negate(*out), expr->expr.type)) {
                 EVAL_REPORT(state, expr->expr.span,
                             "Integer overflow in constant expression\n");
                 return EVAL_ERROR;
@@ -416,7 +416,7 @@ eval_expr_macro(struct eval *state, struct expr_macro *expr, struct value *out)
                 case TYPE_INT:
                 case TYPE_UINT:
                 case TYPE_PTR:
-                    *out = eval_normalize_bits(expr->expr.type, value_to_i64(op));
+                    *out = eval_normalize_bits(expr->expr.type, value_to_u64(op));
                     return EVAL_OK;
 
                 case TYPE_BOOL:

@@ -78,7 +78,6 @@ static void
 checker_local_begin(struct checker *state, struct local_frame *frame,
                     struct type *ret_type)
 {
-    checker_local_pop(state, 0);
     frame->loop_depth = state->loop_depth;
     frame->ret_type = state->ret_type;
     frame->locals_base = state->locals_base;
@@ -2093,6 +2092,7 @@ checker_expr_ident(struct checker *state, struct expr_ident *expr)
         TYCHK_ERROR(state, expr->expr.span,
                     "Undefined variable '%pS'\n",
                     expr->sym);
+        expr->expr.type = type_get_invalid();
         return false;
     }
 
@@ -2111,6 +2111,7 @@ checker_expr_ident(struct checker *state, struct expr_ident *expr)
         TYCHK_ERROR(state, expr->expr.span,
                     "Type '%pS' cannot be used as a value\n",
                     expr->sym);
+        expr->expr.type = type_get_invalid();
         return false;
     }
 

@@ -47,13 +47,15 @@ report_format(FILE *out, const char *fmt, va_list args)
         if (fmt[0] == 'p') {
             if (fmt[1] == 'T') {
                 type = va_arg(args, struct type *);
+                fprintf(out, "%s", TERM_GREEN);
+
                 if (type) {
-                    fprintf(out, "%s", TERM_GREEN);
                     type_format(out, type);
-                    fprintf(out, "%s", TERM_NORM);
                 } else {
                     fprintf(out, "<null>");
                 }
+
+                fprintf(out, "%s", TERM_NORM);
                 fmt += 2;
                 continue;
             }
