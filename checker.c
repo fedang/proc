@@ -17,6 +17,34 @@
 #define TYCHK_INFO(state, span, ...) \
     report_info(&(span), __VA_ARGS__)
 
+static bool checker_resolve_type(struct checker *state, struct type **type);
+
+static bool checker_resolve_binding(struct checker *state, struct binding *bind);
+
+static bool checker_resolve_binding_span(struct checker *state,
+                                         struct binding *bind,
+                                         const struct span *span);
+
+static struct type *checker_resolve_raw(struct checker *state, struct expr *expr);
+
+static bool checker_expr(struct checker *state, struct expr *expr,
+                         struct type *target);
+
+static bool checker_expr_infer(struct checker *state, struct expr *expr,
+                               struct type *target, const char *what);
+
+static bool checker_expr_typed(struct checker *state, struct expr *expr,
+                               struct type *target, const char *what);
+
+static bool checker_expr_macro(struct checker *state, struct expr_macro *expr,
+                               struct type *target);
+
+static bool checker_register_file(struct checker *state, struct modfile *file);
+
+static bool checker_resolve_file(struct checker *state, struct modfile *file);
+
+static bool checker_register_sig(struct checker *state, struct decl_sig *decl);
+
 static void
 checker_root_push(struct checker *state, const char *name, struct type *type)
 {
@@ -231,28 +259,6 @@ checker_cmp(struct checker *state, struct type *t1, struct type *t2)
 /*
  * Compile time evaluation
  */
-static bool checker_resolve_type(struct checker *state, struct type **type);
-
-static bool checker_resolve_binding(struct checker *state, struct binding *bind);
-
-static bool checker_resolve_binding_span(struct checker *state,
-                                         struct binding *bind,
-                                         const struct span *span);
-
-static struct type *checker_resolve_raw(struct checker *state, struct expr *expr);
-
-static bool checker_expr(struct checker *state, struct expr *expr,
-                         struct type *target);
-
-static bool checker_expr_infer(struct checker *state, struct expr *expr,
-                               struct type *target, const char *what);
-
-static bool checker_expr_typed(struct checker *state, struct expr *expr,
-                               struct type *target, const char *what);
-
-static bool checker_expr_macro(struct checker *state, struct expr_macro *expr,
-                               struct type *target);
-
 static bool
 checker_reject_attrs(struct checker *state, struct attr *attr,
                      const char *where)
@@ -622,6 +628,7 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
     struct binding *bind;
     struct type *type, *field_type;
     struct expr_ident *ident;
+    struct expr_sig *e_sig;
     struct expr_unop *unop;
     struct expr_binop *binop;
     struct expr_access *access;
@@ -630,8 +637,11 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
     struct scratch_frame scratch;
     struct struct_field *slot;
     struct expr_macro *macro;
+    struct scope *sig_scope, *saved;
+    struct decl *sig_decl;
     int64_t count;
     size_t i, j;
+    bool ok;
 
     if (!checker_reject_attrs(state, expr->attr, "types"))
         return NULL;
@@ -861,6 +871,30 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
             }
             return type;
 
+        case EXPR_SIG:
+            e_sig = EXPR_AS_SIG(expr);
+            sig_decl = decl_make_sig(NULL, e_sig->block);
+            decl_set_span(sig_decl, expr->span);
+
+            sig_scope = scope_make(NULL, state->curr_scope->prefix,
+                                   state->curr_scope, NULL);
+            sig_scope->decl = sig_decl;
+            type = type_get_sig(NULL, sig_scope);
+            DECL_AS_SIG(sig_decl)->type = type;
+
+            saved = state->curr_scope;
+            state->curr_scope = sig_scope;
+            ok = checker_register_sig(state, DECL_AS_SIG(sig_decl));
+            state->curr_scope = saved;
+
+            for (bind = sig_scope->head; bind != NULL; bind = bind->next) {
+                if (!checker_resolve_binding(state, bind)) {
+                    ok = false;
+                }
+            }
+
+            return ok ? type : type_get_invalid();
+
         case EXPR_MACRO:
             macro = EXPR_AS_MACRO(expr);
             if (macro->name == symbol_typeof) {
@@ -913,10 +947,6 @@ checker_resolve_type(struct checker *state, struct type **type_ptr)
     *type_ptr = type;
     return ok;
 }
-
-static bool checker_register_file(struct checker *state, struct modfile *file);
-
-static bool checker_resolve_file(struct checker *state, struct modfile *file);
 
 static struct scope *
 checker_eval_import(struct checker *state, struct scope *curr_scope,
@@ -1165,9 +1195,15 @@ checker_seal_module(struct checker *state, struct decl_module *mod)
         bind = scope_lookup_local(scope, sig_bind->sym);
 
         if (!bind) {
-            TYCHK_ERROR(state, mod->decl.span,
-                        "Module '%pS' is missing '%pS' required by signature '%pS'\n",
-                        mod->sym, sig_bind->sym, sig_scope->name);
+            if (sig_scope->name) {
+                TYCHK_ERROR(state, mod->decl.span,
+                            "Module '%pS' is missing '%pS' required by signature '%pS'\n",
+                            mod->sym, sig_bind->sym, sig_scope->name);
+            } else {
+                TYCHK_ERROR(state, mod->decl.span,
+                            "Module '%pS' is missing '%pS' required by anonymous signature\n",
+                            mod->sym, sig_bind->sym);
+            }
 
             if (sig_bind->decl) {
                 TYCHK_INFO(state, sig_bind->decl->span,
@@ -1180,10 +1216,9 @@ checker_seal_module(struct checker *state, struct decl_module *mod)
 
         if (BIND_IS_TYPE(sig_bind) != BIND_IS_TYPE(bind)) {
             TYCHK_ERROR(state, bind->decl->span,
-                        "Symbol '%pS' in module '%pS' is a %s, but signature '%pS' expects a %s\n",
+                        "Symbol '%pS' in module '%pS' is a %s, but signature expects a %s\n",
                         sig_bind->sym, mod->sym,
                         BIND_IS_TYPE(bind) ? "type" : "value",
-                        sig_scope->name,
                         BIND_IS_TYPE(sig_bind) ? "type" : "value");
 
             if (sig_bind->decl) {
@@ -1202,15 +1237,9 @@ checker_seal_module(struct checker *state, struct decl_module *mod)
                         BIND_IS_MUTABLE(sig_bind) ? "let" : "var");
 
             if (sig_bind->decl) {
-                if (sig_scope->name) {
-                    TYCHK_INFO(state, sig_bind->decl->span,
-                               "Symbol '%pS' was declared in signature '%pS' here\n",
-                               sig_bind->sym, sig_scope->name);
-                } else {
-                    TYCHK_INFO(state, sig_bind->decl->span,
-                               "Symbol '%pS' was declared in signature here\n",
-                               sig_bind->sym);
-                }
+                TYCHK_INFO(state, sig_bind->decl->span,
+                           "Symbol '%pS' was declared in signature here\n",
+                           sig_bind->sym);
             }
             ok = false;
         }
@@ -1231,14 +1260,12 @@ checker_seal_module(struct checker *state, struct decl_module *mod)
 
         if (!checker_cmp(state, bind->type, type)) {
             TYCHK_ERROR(state, bind->decl->span,
-                        "Type mismatch for '%pS' in module '%pS': got '%pT', but signature '%pS' expects '%pT'\n",
-                        sig_bind->sym, mod->sym, bind->type,
-                        sig_scope->name, type);
+                        "Type mismatch for '%pS' in module '%pS': got '%pT', but signature expects '%pT'\n",
+                        sig_bind->sym, mod->sym, bind->type, type);
 
             if (sig_bind->decl) {
                 TYCHK_INFO(state, sig_bind->decl->span,
-                           "Expected type declared in signature '%pS' here\n",
-                           sig_scope->name);
+                           "Expected type declared in signature here\n");
             }
             ok = false;
         }
@@ -2171,14 +2198,14 @@ checker_expr_assign(struct checker *state, struct expr_binop *expr)
 
     if (!expr_is_lvalue(expr->op_lhs)) {
         TYCHK_ERROR(state, expr->expr.span,
-                    "Assignments require an lvalue as left operand\n");
+                    "Assignments require a lvalue left operand\n");
         expr->expr.type = type_get_invalid();
         return false;
     }
 
     if (!expr_is_mutable(expr->op_lhs)) {
         TYCHK_ERROR(state, expr->expr.span,
-                    "Assignments require mutable left operand\n");
+                    "Assignments require a mutable left operand\n");
         expr->expr.type = type_get_invalid();
         return false;
     }
@@ -3819,6 +3846,12 @@ checker_expr(struct checker *state, struct expr *expr,
 
         case EXPR_STRUCT:
             return checker_expr_struct(state, EXPR_AS_STRUCT(expr), target);
+
+        case EXPR_SIG:
+            TYCHK_ERROR(state, expr->span,
+                        "Anonymous signature cannot be used as a value\n");
+            expr->type = type_get_invalid();
+            return false;
 
         case EXPR_MACRO:
             return checker_expr_macro(state, EXPR_AS_MACRO(expr), target);

@@ -1,0 +1,36 @@
+import sub
+
+module inner : sig {
+    type Handle
+    type Alias = *Handle
+    proc open(): Alias
+    proc read(h: *Handle): i32
+} {
+    struct Handle {
+        code: i32
+    }
+
+    var store: Handle = @zero()
+
+    proc open(): *Handle {
+        store.code = 27
+        return &store
+    }
+
+    proc read(h: *Handle): i32 {
+        return h.code
+    }
+}
+
+proc main(): i32 {
+    var h: inner.Alias = inner.open()
+    var v: sub.Val = sub.add(0)
+
+    if v != 15 {
+        return 1
+    }
+    if inner.read(h) + v != 42 {
+        return 2
+    }
+    return 0
+}

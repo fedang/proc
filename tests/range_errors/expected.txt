@@ -14,7 +14,7 @@ main.lang:19: error: Cannot slice non-memory array value
 main.lang:22: error: Cannot slice type 'int'
    22 |     var d = n[0..1]
       |             ^~~~~~~
-main.lang:26: error: Assignments require an lvalue as left operand
+main.lang:26: error: Assignments require a lvalue left operand
    26 |     arr[0..2] = sl
       |     ^~~~~~~~~~~~~~
 main.lang:27: error: Address-of operator requires a memory location

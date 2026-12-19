@@ -1,0 +1,16 @@
+module sub : sig {
+    type Val = i32
+    var base: Val
+    proc add(x: Val): Val
+}
+
+var base: i32 = 10
+var secret: i32 = 99
+
+proc helper(): i32 {
+    return 5
+}
+
+proc add(x: i32): i32 {
+    return base + helper() + x
+}
