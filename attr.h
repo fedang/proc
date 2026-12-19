@@ -6,24 +6,36 @@
 #include "span.h"
 #include "symbol.h"
 
+struct decl_attr;
+
 struct expr;
 
-struct binding;
+enum attr_tag {
+    ATTR_INVALID,
+};
 
 struct attr {
+    enum attr_tag tag;
+    struct symbol *sym;
+    struct decl_attr *decl;
+};
+
+struct attr_list {
     struct span span;
     struct symbol *name;
     struct symbol **path;
-    struct binding *bind;
+    struct attr *attr;
     size_t path_count;
     struct expr **args;
     size_t args_count;
-    struct attr *next;
+    struct attr_list *next;
 };
 
-struct attr *attr_make(struct span span, struct symbol **path, size_t path_count,
-                       struct expr **args, size_t args_count);
+struct attr_list *attr_list_make(struct span span, struct symbol **path,
+                                 size_t path_count, struct expr **args,
+                                 size_t args_count);
 
-struct attr *attr_concat(struct attr *head, struct attr *tail);
+struct attr_list *attr_list_concat(struct attr_list *head,
+                                   struct attr_list *tail);
 
 #endif

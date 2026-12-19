@@ -76,10 +76,12 @@ struct scope;
 
 struct binding;
 
+struct attr_list;
+
 struct decl;
 
 struct type {
-    struct attr *attr;
+    struct attr_list *attrs;
     enum type_tag tag;
     uint32_t hash;
     union {
@@ -229,36 +231,36 @@ struct type *type_get_any(void);
 
 struct type *type_get_any_int(void);
 
-struct type *type_get_bool(struct attr *attr);
+struct type *type_get_bool(struct attr_list *attrs);
 
-struct type *type_get_void(struct attr *attr);
+struct type *type_get_void(struct attr_list *attrs);
 
-struct type *type_get_range(struct attr *attr);
+struct type *type_get_range(struct attr_list *attrs);
 
-struct type *type_get_never(struct attr *attr);
+struct type *type_get_never(struct attr_list *attrs);
 
-struct type *type_get_int(struct attr *attr, size_t bit_width);
+struct type *type_get_int(struct attr_list *attrs, size_t bit_width);
 
-struct type *type_get_uint(struct attr *attr, size_t bit_width);
+struct type *type_get_uint(struct attr_list *attrs, size_t bit_width);
 
-struct type *type_get_ptr(struct attr *attr, struct type *pointer);
+struct type *type_get_ptr(struct attr_list *attrs, struct type *pointer);
 
-struct type *type_get_array(struct attr *attr, struct type *item, size_t count);
+struct type *type_get_array(struct attr_list *attrs, struct type *item, size_t count);
 
-struct type *type_get_slice(struct attr *attr, struct type *item);
+struct type *type_get_slice(struct attr_list *attrs, struct type *item);
 
-struct type *type_get_struct(struct attr *attr, struct decl *decl,
+struct type *type_get_struct(struct attr_list *attrs, struct decl *decl,
                              struct symbol *name, struct struct_field *fields,
                              size_t fields_count);
 
-struct type *type_get_proc(struct attr *attr, struct type *out,
+struct type *type_get_proc(struct attr_list *attrs, struct type *out,
                            struct type **args, size_t args_count);
 
-struct type *type_get_opaque(struct attr *attr, struct binding *bind);
+struct type *type_get_opaque(struct attr_list *attrs, struct binding *bind);
 
-struct type *type_get_module(struct attr *attr, struct scope *scope);
+struct type *type_get_module(struct attr_list *attrs, struct scope *scope);
 
-struct type *type_get_sig(struct attr *attr, struct scope *scope);
+struct type *type_get_sig(struct attr_list *attrs, struct scope *scope);
 
 void type_format(FILE *out, const struct type *type);
 

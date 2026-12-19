@@ -52,7 +52,7 @@ type_hash(const struct type *type)
     size_t i;
 
     hash = hash_mix(hash, (uint64_t)type->tag);
-    hash = hash_mix(hash, (uintptr_t)type->attr);
+    hash = hash_mix(hash, (uintptr_t)type->attrs);
 
     switch (type->tag) {
         case TYPE_VOID:
@@ -121,7 +121,7 @@ type_equal(const struct type *t1, const struct type *t2)
 {
     size_t i;
 
-    if (t1->tag != t2->tag || t1->attr != t2->attr)
+    if (t1->tag != t2->tag || t1->attrs != t2->attrs)
         return false;
 
     switch (t1->tag) {
@@ -304,67 +304,67 @@ type_get_any_int(void)
 }
 
 struct type *
-type_get_bool(struct attr *attr)
+type_get_bool(struct attr_list *attrs)
 {
     struct type key = {
         .tag = TYPE_BOOL,
-        .attr = attr
+        .attrs = attrs
     };
 
-    return attr
+    return attrs
         ? type_intern(&key)
         : &type_bool;
 }
 
 struct type *
-type_get_void(struct attr *attr)
+type_get_void(struct attr_list *attrs)
 {
     struct type key = {
         .tag = TYPE_VOID,
-        .attr = attr
+        .attrs = attrs
     };
 
-    return attr
+    return attrs
         ? type_intern(&key)
         : &type_void;
 }
 
 struct type *
-type_get_range(struct attr *attr)
+type_get_range(struct attr_list *attrs)
 {
     struct type key = {
         .tag = TYPE_RANGE,
-        .attr = attr
+        .attrs = attrs
     };
 
-    return attr
+    return attrs
         ? type_intern(&key)
         : &type_range;
 }
 
 struct type *
-type_get_never(struct attr *attr)
+type_get_never(struct attr_list *attrs)
 {
     struct type key = {
         .tag = TYPE_NEVER,
-        .attr = attr
+        .attrs = attrs
     };
 
-    return attr
+    return attrs
         ? type_intern(&key)
         : &type_never;
 }
 
 struct type *
-type_get_int(struct attr *attr, size_t bit_width)
+type_get_int(struct attr_list *attrs, size_t bit_width)
 {
     struct type key = {
         .tag = TYPE_INT,
-        .attr = attr,
+        .attrs = attrs,
         .bit_width = bit_width,
     };
 
-    if (!attr) {
+    if (!attrs) {
         switch (bit_width) {
             case 0:
                 return &type_int;
@@ -385,15 +385,15 @@ type_get_int(struct attr *attr, size_t bit_width)
 }
 
 struct type *
-type_get_uint(struct attr *attr, size_t bit_width)
+type_get_uint(struct attr_list *attrs, size_t bit_width)
 {
     struct type key = {
         .tag = TYPE_UINT,
-        .attr = attr,
+        .attrs = attrs,
         .bit_width = bit_width,
     };
 
-    if (!attr) {
+    if (!attrs) {
         switch (bit_width) {
             case 0:
                 return &type_uint;
@@ -414,11 +414,11 @@ type_get_uint(struct attr *attr, size_t bit_width)
 }
 
 struct type *
-type_get_ptr(struct attr *attr, struct type *pointer)
+type_get_ptr(struct attr_list *attrs, struct type *pointer)
 {
     struct type key = {
         .tag = TYPE_PTR,
-        .attr = attr,
+        .attrs = attrs,
         .pointer = pointer,
     };
 
@@ -426,11 +426,11 @@ type_get_ptr(struct attr *attr, struct type *pointer)
 }
 
 struct type *
-type_get_array(struct attr *attr, struct type *item, size_t count)
+type_get_array(struct attr_list *attrs, struct type *item, size_t count)
 {
     struct type key = {
         .tag = TYPE_ARRAY,
-        .attr = attr,
+        .attrs = attrs,
         .array = {
             .item = item,
             .count = count
@@ -441,11 +441,11 @@ type_get_array(struct attr *attr, struct type *item, size_t count)
 }
 
 struct type *
-type_get_slice(struct attr *attr, struct type *item)
+type_get_slice(struct attr_list *attrs, struct type *item)
 {
     struct type key = {
         .tag = TYPE_SLICE,
-        .attr = attr,
+        .attrs = attrs,
         .slice = {
             .item = item
         },
@@ -455,12 +455,12 @@ type_get_slice(struct attr *attr, struct type *item)
 }
 
 struct type *
-type_get_struct(struct attr *attr, struct decl *decl, struct symbol *name,
+type_get_struct(struct attr_list *attrs, struct decl *decl, struct symbol *name,
                 struct struct_field *fields, size_t fields_count)
 {
     struct type key = {
         .tag = TYPE_STRUCT,
-        .attr = attr,
+        .attrs = attrs,
         .strukt = {
             .decl = DECL_AS_STRUCT(decl),
             .name = name,
@@ -474,12 +474,12 @@ type_get_struct(struct attr *attr, struct decl *decl, struct symbol *name,
 }
 
 struct type *
-type_get_proc(struct attr *attr, struct type *out,
+type_get_proc(struct attr_list *attrs, struct type *out,
               struct type **args, size_t args_count)
 {
     struct type key = {
         .tag = TYPE_PROC,
-        .attr = attr,
+        .attrs = attrs,
         .proc = {
             .out = out,
             .args = args,
@@ -491,11 +491,11 @@ type_get_proc(struct attr *attr, struct type *out,
 }
 
 struct type *
-type_get_opaque(struct attr *attr, struct binding *bind)
+type_get_opaque(struct attr_list *attrs, struct binding *bind)
 {
     struct type key = {
         .tag = TYPE_OPAQUE,
-        .attr = attr,
+        .attrs = attrs,
         .opaque = {
             .bind = bind,
         },
@@ -506,11 +506,11 @@ type_get_opaque(struct attr *attr, struct binding *bind)
 }
 
 struct type *
-type_get_module(struct attr *attr, struct scope *scope)
+type_get_module(struct attr_list *attrs, struct scope *scope)
 {
     struct type key = {
         .tag = TYPE_MODULE,
-        .attr = attr,
+        .attrs = attrs,
         .module = {
             .scope = scope
         },
@@ -521,11 +521,11 @@ type_get_module(struct attr *attr, struct scope *scope)
 }
 
 struct type *
-type_get_sig(struct attr *attr, struct scope *scope)
+type_get_sig(struct attr_list *attrs, struct scope *scope)
 {
     struct type key = {
         .tag = TYPE_SIG,
-        .attr = attr,
+        .attrs = attrs,
         .sig = {
             .scope = scope
         },

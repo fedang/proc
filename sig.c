@@ -173,7 +173,7 @@ sig_rebind_type(struct type *type, struct scope *scope,
             }
 
             if (!bind->seal_type) {
-                bind->seal_type = type_get_opaque(type->attr, bind);
+                bind->seal_type = type_get_opaque(type->attrs, bind);
             }
             return bind->seal_type;
 
@@ -181,19 +181,19 @@ sig_rebind_type(struct type *type, struct scope *scope,
             item = sig_rebind_type(type->pointer, scope, sig_scope, seal);
             if (type_same(item, type->pointer))
                 return type;
-            return type_get_ptr(type->attr, item);
+            return type_get_ptr(type->attrs, item);
 
         case TYPE_ARRAY:
             item = sig_rebind_type(type->array.item, scope, sig_scope, seal);
             if (type_same(item, type->array.item))
                 return type;
-            return type_get_array(type->attr, item, type->array.count);
+            return type_get_array(type->attrs, item, type->array.count);
 
         case TYPE_SLICE:
             item = sig_rebind_type(type->slice.item, scope, sig_scope, seal);
             if (type_same(item, type->slice.item))
                 return type;
-            return type_get_slice(type->attr, item);
+            return type_get_slice(type->attrs, item);
 
         case TYPE_PROC:
             item = sig_rebind_type(type->proc.out, scope, sig_scope, seal);
@@ -224,7 +224,7 @@ sig_rebind_type(struct type *type, struct scope *scope,
             if (!changed)
                 return type;
 
-            out = type_get_proc(type->attr, item, scratch_data(&scratch),
+            out = type_get_proc(type->attrs, item, scratch_data(&scratch),
                                 type->proc.args_count);
             scratch_end(&scratch);
             return out;
@@ -255,7 +255,7 @@ sig_rebind_type(struct type *type, struct scope *scope,
             if (!changed)
                 return type;
 
-            out = type_get_struct(type->attr, NULL, NULL,
+            out = type_get_struct(type->attrs, NULL, NULL,
                                   scratch_data(&scratch),
                                   type->strukt.fields_count);
             scratch_end(&scratch);

@@ -151,7 +151,7 @@ struct macro {
 struct expr {
     struct span span;
     struct type *type;
-    struct attr *attr;
+    struct attr_list *attrs;
     enum expr_tag tag;
     struct value ctval;
 };
@@ -271,9 +271,9 @@ expr_set_span(struct expr *expr, struct span span)
 }
 
 static inline void
-expr_set_attr(struct expr *expr, struct attr *attr)
+expr_set_attrs(struct expr *expr, struct attr_list *attrs)
 {
-    expr->attr = attr;
+    expr->attrs = attrs;
 }
 
 static inline void

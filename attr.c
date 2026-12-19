@@ -3,13 +3,13 @@
 #include "attr.h"
 #include "arena.h"
 
-struct attr *
-attr_make(struct span span, struct symbol **path, size_t path_count,
+struct attr_list *
+attr_list_make(struct span span, struct symbol **path, size_t path_count,
           struct expr **args, size_t args_count)
 {
-    struct attr *attr;
+    struct attr_list *attr;
 
-    attr = arena_alloc_zero(&arena_ast, sizeof(struct attr));
+    attr = arena_alloc_zero(&arena_ast, sizeof(struct attr_list));
     attr->span = span;
 
     assert(path_count > 0);
@@ -28,10 +28,10 @@ attr_make(struct span span, struct symbol **path, size_t path_count,
     return attr;
 }
 
-struct attr *
-attr_concat(struct attr *head, struct attr *tail)
+struct attr_list *
+attr_list_concat(struct attr_list *head, struct attr_list *tail)
 {
-    struct attr *node;
+    struct attr_list *node;
 
     if (!head)
         return tail;

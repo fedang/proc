@@ -34,7 +34,7 @@ struct scope;
 struct binding;
 
 struct proc_arg {
-    struct attr *attr;
+    struct attr_list *attrs;
     struct type *type;
     struct symbol *sym;
     unsigned slot;
@@ -56,7 +56,7 @@ enum decl_tag {
 struct decl {
     struct span span;
     enum decl_tag tag;
-    struct attr *attr;
+    struct attr_list *attrs;
     struct binding *bind;
 };
 
@@ -133,9 +133,9 @@ decl_set_span(struct decl *decl, struct span span)
 }
 
 static inline void
-decl_set_attr(struct decl *decl, struct attr *attr)
+decl_set_attrs(struct decl *decl, struct attr_list *attrs)
 {
-    decl->attr = attr;
+    decl->attrs = attrs;
 }
 
 struct decl *decl_make_proc(struct symbol *sym, struct type *out,

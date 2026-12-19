@@ -253,17 +253,17 @@ checker_cmp(struct checker *state, struct type *t1, struct type *t2)
  * Compile time evaluation
  */
 static bool
-checker_reject_attrs(struct checker *state, struct attr *attr,
+checker_reject_attrs(struct checker *state, struct attr_list *attrs,
                      const char *where)
 {
-    if (!attr)
+    if (!attrs)
         return true;
 
-    while (attr != NULL) {
-        TYCHK_ERROR(state, attr->span,
+    while (attrs != NULL) {
+        TYCHK_ERROR(state, attrs->span,
                     "Attribute '#%pS' is not allowed on %s\n",
-                    attr->name, where);
-        attr = attr->next;
+                    attrs->name, where);
+        attrs = attrs->next;
     }
     return false;
 }
@@ -570,8 +570,8 @@ checker_resolve_arrow(struct checker *state, struct expr *e_arg,
         call = EXPR_AS_CALL(e_arg);
         if (EXPR_IS_IDENT(call->op) &&
             EXPR_AS_IDENT(call->op)->sym == symbol_proc) {
-            if (!checker_reject_attrs(state, e_arg->attr, "types") ||
-                !checker_reject_attrs(state, call->op->attr, "types"))
+            if (!checker_reject_attrs(state, e_arg->attrs, "types") ||
+                !checker_reject_attrs(state, call->op->attrs, "types"))
                 return NULL;
 
             args = call->args;
@@ -636,7 +636,7 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
     size_t i, j;
     bool ok;
 
-    if (!checker_reject_attrs(state, expr->attr, "types"))
+    if (!checker_reject_attrs(state, expr->attrs, "types"))
         return NULL;
 
     switch (expr->tag) {
@@ -1483,7 +1483,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
 
         case DECL_PROC:
             proc = DECL_AS_PROC(bind->decl);
-            if (!checker_reject_attrs(state, proc->decl.attr, "procedures")) {
+            if (!checker_reject_attrs(state, proc->decl.attrs, "procedures")) {
                 ok = false;
             }
 
@@ -1530,7 +1530,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                     slot = scratch_append(&scratch, sizeof(struct type *));
                     *slot = proc->args[i].type;
                 }
-                bind->type = type_get_proc(proc->decl.attr, proc->out,
+                bind->type = type_get_proc(proc->decl.attrs, proc->out,
                                            scratch_data(&scratch), proc->args_count);
                 scratch_end(&scratch);
 
@@ -1561,7 +1561,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
 
         case DECL_VAR:
             var = DECL_AS_VAR(bind->decl);
-            if (!checker_reject_attrs(state, var->decl.attr, "variables")) {
+            if (!checker_reject_attrs(state, var->decl.attrs, "variables")) {
                 ok = false;
             }
 
@@ -2124,7 +2124,7 @@ checker_expr_ident(struct checker *state, struct expr_ident *expr)
 static bool
 checker_expr_discard(struct checker *state, struct expr_binop *expr)
 {
-    if (!checker_reject_attrs(state, expr->op_lhs->attr, "expressions")) {
+    if (!checker_reject_attrs(state, expr->op_lhs->attrs, "expressions")) {
         expr->expr.type = type_get_invalid();
         return false;
     }
@@ -3199,7 +3199,7 @@ checker_offset_path(struct checker *state, struct type *type,
     struct type *field_type;
     unsigned index;
 
-    if (!checker_reject_attrs(state, path->attr, "@offset_of field"))
+    if (!checker_reject_attrs(state, path->attrs, "@offset_of field"))
         return NULL;
 
     if (EXPR_IS_IDENT(path)) {
@@ -3811,7 +3811,7 @@ static bool
 checker_expr(struct checker *state, struct expr *expr,
              struct type *target)
 {
-    if (!checker_reject_attrs(state, expr->attr, "expressions")) {
+    if (!checker_reject_attrs(state, expr->attrs, "expressions")) {
         expr->type = type_get_invalid();
         return false;
     }
@@ -3935,7 +3935,7 @@ checker_import_target(struct checker *state, struct expr *path)
 {
     struct expr_access *access;
 
-    if (!checker_reject_attrs(state, path->attr, "imports"))
+    if (!checker_reject_attrs(state, path->attrs, "imports"))
         return NULL;
 
     if (EXPR_IS_IDENT(path)) {
@@ -3969,7 +3969,7 @@ checker_decl_import(struct checker *state, struct decl_import *decl)
     size_t i;
     bool ok = true;
 
-    if (!checker_reject_attrs(state, decl->decl.attr, "imports")) {
+    if (!checker_reject_attrs(state, decl->decl.attrs, "imports")) {
         ok = false;
     }
 
@@ -3977,7 +3977,7 @@ checker_decl_import(struct checker *state, struct decl_import *decl)
             ? EXPR_AS_STRUCT(decl->expr)
             : NULL;
 
-    if (extract && !checker_reject_attrs(state, extract->expr.attr, "imports"))
+    if (extract && !checker_reject_attrs(state, extract->expr.attrs, "imports"))
         ok = false;
 
     path = extract ? extract->op : decl->expr;
@@ -4029,7 +4029,7 @@ checker_decl_import(struct checker *state, struct decl_import *decl)
                 ok = false;
                 continue;
             }
-            if (!checker_reject_attrs(state, value->attr, "imports")) {
+            if (!checker_reject_attrs(state, value->attrs, "imports")) {
                 ok = false;
                 continue;
             }
@@ -4053,7 +4053,7 @@ checker_decl_var(struct checker *state, struct decl_var *decl)
 {
     bool ok = true;
 
-    if (!checker_reject_attrs(state, decl->decl.attr, "local variables"))
+    if (!checker_reject_attrs(state, decl->decl.attrs, "local variables"))
         ok = false;
 
     /*
@@ -4329,7 +4329,7 @@ checker_register_decl(struct checker *state, struct decl *decl)
 
         case DECL_STRUCT:
             strukt = DECL_AS_STRUCT(decl);
-            if (!checker_reject_attrs(state, decl->attr, "struct declarations")) {
+            if (!checker_reject_attrs(state, decl->attrs, "struct declarations")) {
                 ok = false;
             }
 
@@ -4351,7 +4351,7 @@ checker_register_decl(struct checker *state, struct decl *decl)
 
         case DECL_TYPE:
             d_type = DECL_AS_TYPE(decl);
-            if (!checker_reject_attrs(state, decl->attr, "type declarations")) {
+            if (!checker_reject_attrs(state, decl->attrs, "type declarations")) {
                 ok = false;
             }
 
@@ -4378,7 +4378,7 @@ checker_register_decl(struct checker *state, struct decl *decl)
 
         case DECL_MODULE:
             mod = DECL_AS_MODULE(decl);
-            if (!checker_reject_attrs(state, decl->attr, "modules")) {
+            if (!checker_reject_attrs(state, decl->attrs, "modules")) {
                 ok = false;
             }
 
@@ -4421,7 +4421,7 @@ checker_register_decl(struct checker *state, struct decl *decl)
 
         case DECL_SIG:
             sig = DECL_AS_SIG(decl);
-            if (!checker_reject_attrs(state, decl->attr, "signatures")) {
+            if (!checker_reject_attrs(state, decl->attrs, "signatures")) {
                 ok = false;
             }
 
@@ -4515,7 +4515,7 @@ checker_register_file(struct checker *state, struct modfile *file)
          */
         scope = scope_make(mod->sym, file->prefix, state->root_scope, file);
         SCOPE_SET_FLAG(scope, SCOPE_FILE);
-        mod->type = type_get_module(mod->decl.attr, scope);
+        mod->type = type_get_module(mod->decl.attrs, scope);
         scope->decl = file->decl;
     }
 
