@@ -5,6 +5,7 @@
 
 #include "report.h"
 #include "type.h"
+#include "kind.h"
 #include "value.h"
 #include "options.h"
 
@@ -28,6 +29,7 @@ report_format(FILE *out, const char *fmt, va_list args)
     const struct symbol *sym;
     const struct span *span;
     const struct type *type;
+    const struct kind *kind;
     const struct value *val;
     int len;
 
@@ -51,6 +53,21 @@ report_format(FILE *out, const char *fmt, va_list args)
 
                 if (type) {
                     type_format(out, type);
+                } else {
+                    fprintf(out, "<null>");
+                }
+
+                fprintf(out, "%s", TERM_NORM);
+                fmt += 2;
+                continue;
+            }
+
+            if (fmt[1] == 'K') {
+                kind = va_arg(args, struct kind *);
+                fprintf(out, "%s", TERM_GREEN);
+
+                if (kind) {
+                    kind_format(out, kind);
                 } else {
                     fprintf(out, "<null>");
                 }
