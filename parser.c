@@ -1519,6 +1519,51 @@ parser_decl_import(struct parser *state, struct decl **decl)
 }
 
 static bool
+parser_decl_attr(struct parser *state, struct decl **decl)
+{
+    struct symbol *sym;
+    struct scratch_frame scratch;
+    size_t args_count;
+    bool saved_parens, saved_noblock;
+    struct span start;
+
+    start = parser_prev(state)->span;
+
+    if (!parser_check_sym(state, &sym, "Expected attribute name"))
+        return false;
+
+    args_count = 0;
+    scratch_begin(&scratch);
+
+    if (parser_match(state, TOKEN_LPAREN)) {
+        saved_parens = state->parens;
+        saved_noblock = state->no_block;
+        state->parens = true;
+        state->no_block = false;
+
+        if (!parser_arguments(state, &scratch, &args_count)) {
+            state->parens = saved_parens;
+            state->no_block = saved_noblock;
+            scratch_end(&scratch);
+            return false;
+        }
+
+        state->parens = saved_parens;
+        state->no_block = saved_noblock;
+    }
+
+    if (!parser_check_end(state, "Expected newline or ';' after declaration")) {
+        scratch_end(&scratch);
+        return false;
+    }
+
+    *decl = decl_make_attr(sym, scratch_data(&scratch), args_count);
+    decl_set_span(*decl, span_merge(start, parser_prev(state)->span));
+    scratch_end(&scratch);
+    return true;
+}
+
+static bool
 parser_decl_var(struct parser *state, struct decl **decl,
                 bool mutable)
 {
@@ -1592,6 +1637,9 @@ parser_decl(struct parser *state, struct decl **decl)
         } else if (sym == symbol_import) {
             parser_advance(state);
             ok = parser_decl_import(state, decl);
+        } else if (sym == symbol_attr) {
+            parser_advance(state);
+            ok = parser_decl_attr(state, decl);
         } else if (sym == symbol_var || sym == symbol_let) {
             parser_advance(state);
             ok = parser_decl_var(state, decl, sym == symbol_var);

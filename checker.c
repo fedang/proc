@@ -45,12 +45,6 @@ static bool checker_resolve_file(struct checker *state, struct modfile *file);
 
 static bool checker_register_sig(struct checker *state, struct decl_sig *decl);
 
-static void
-checker_root_push(struct checker *state, const char *name, struct type *type)
-{
-    scope_push(state->root_scope, symbol_make(name), type, NULL, BIND_TYPE);
-}
-
 static size_t
 checker_local_push(struct checker *state, struct symbol *sym,
                    struct type *type, bool mutable)
@@ -128,7 +122,7 @@ checker_init(struct checker *state, struct modcache *cache)
     state->curr_scope = root;
 
 #define X(type, init) \
-    checker_root_push(state, #type, init);
+    scope_push(state->root_scope, symbol_make(#type), init, NULL, BIND_TYPE);
     TYPE_LIST(X)
 #undef X
 
@@ -4477,6 +4471,11 @@ checker_register_decl(struct checker *state, struct decl *decl)
             // TODO: Allow macro calls here
             TYCHK_ERROR(state, decl->span,
                         "Expressions are not allowed at module scope\n");
+            return false;
+
+        case DECL_ATTR:
+            TYCHK_ERROR(state, decl->span,
+                        "Attributes are not implemented yet\n");
             return false;
 
         default:

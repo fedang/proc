@@ -1,0 +1,14 @@
+attr X(a, b, c)
+
+sig Sig {
+    attr ABC
+}
+
+module X: Sig {
+    attr ABC
+}
+
+#X.ABC
+proc main(): int {
+    return 0
+}

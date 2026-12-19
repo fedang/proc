@@ -115,3 +115,18 @@ decl_make_expr(struct expr *expr)
     decl->expr = expr;
     return &decl->decl;
 }
+
+struct decl *
+decl_make_attr(struct symbol *sym, struct expr **args, size_t args_count)
+{
+    struct decl_attr *decl;
+    size_t size;
+
+    size = sizeof(struct decl_attr) + args_count * sizeof(struct expr *);
+    decl = decl_make(size, DECL_ATTR);
+    decl->sym = sym;
+    decl->args_count = args_count;
+    if (args_count > 0)
+        memcpy(decl->args, args, args_count * sizeof(struct expr *));
+    return &decl->decl;
+}

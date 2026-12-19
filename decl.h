@@ -26,6 +26,8 @@
 #define DECL_AS_VAR(x)     DECL_AS_T(x, decl_var)
 #define DECL_IS_EXPR(x)    DECL_IS_T(x, DECL_EXPR)
 #define DECL_AS_EXPR(x)    DECL_AS_T(x, decl_expr)
+#define DECL_IS_ATTR(x)    DECL_IS_T(x, DECL_ATTR)
+#define DECL_AS_ATTR(x)    DECL_AS_T(x, decl_attr)
 
 struct scope;
 
@@ -48,6 +50,7 @@ enum decl_tag {
     DECL_IMPORT,
     DECL_VAR,
     DECL_EXPR,
+    DECL_ATTR,
 };
 
 struct decl {
@@ -116,6 +119,13 @@ struct decl_expr {
     struct expr *expr;
 };
 
+struct decl_attr {
+    struct decl decl;
+    struct symbol *sym;
+    size_t args_count;
+    struct expr *args[];
+};
+
 static inline void
 decl_set_span(struct decl *decl, struct span span)
 {
@@ -149,5 +159,8 @@ struct decl *decl_make_var(struct symbol *sym, struct type *type,
                            struct expr *value, bool mutable);
 
 struct decl *decl_make_expr(struct expr *expr);
+
+struct decl *decl_make_attr(struct symbol *sym, struct expr **args,
+                            size_t args_count);
 
 #endif

@@ -8,10 +8,13 @@
 
 struct expr;
 
+struct binding;
+
 struct attr {
     struct span span;
     struct symbol *name;
     struct symbol **path;
+    struct binding *bind;
     size_t path_count;
     struct expr **args;
     size_t args_count;

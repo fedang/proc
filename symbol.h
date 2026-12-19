@@ -19,6 +19,7 @@
     X(type, type) \
     X(module, module) \
     X(sig, sig) \
+    X(attr, attr) \
     X(import, import) \
     /* Special idents */ \
     X(true, true) \
