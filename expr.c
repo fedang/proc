@@ -281,6 +281,8 @@ expr_is_mem(const struct expr *expr)
 bool
 expr_is_mutable(const struct expr *expr)
 {
+    const struct expr_macro *macro;
+
     switch (expr->tag) {
         case EXPR_IDENT:
             return EXPR_AS_IDENT(expr)->mutable;
@@ -290,6 +292,14 @@ expr_is_mutable(const struct expr *expr)
 
         case EXPR_INDEX:
             return expr_is_mutable(EXPR_AS_INDEX(expr)->op);
+
+        case EXPR_MACRO:
+            macro = (const struct expr_macro *)expr;
+            if (macro->macro.tag == MACRO_SLICE)
+                return expr_is_mutable(macro->args[0]);
+            if (macro->macro.tag == MACRO_EXPR)
+                return expr_is_mutable(macro->macro.expr);
+            return true;
 
         default:
             return true;

@@ -3380,10 +3380,15 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
 
             case EVAL_NOT_CONST:
                 if (TYPE_IS_ANY_INT(expr->args[1]->type)) {
-                    TYCHK_ERROR(state, expr->args[1]->span,
-                                "Untyped argument of @cast is not a constant\n");
-                    expr->expr.type = type_get_invalid();
-                    return false;
+                    /*
+                     * Don't reject untyped expressions that are not
+                     * known by eval so they can be handled at runtime
+                     */
+                    if (!checker_expr_infer(state, expr->args[1], NULL,
+                                            "@cast argument")) {
+                        expr->expr.type = type_get_invalid();
+                        return false;
+                    }
                 }
                 break;
 

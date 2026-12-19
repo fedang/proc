@@ -522,8 +522,13 @@ eval_expr_macro(struct eval *state, struct expr_macro *expr, struct value *out)
             if (status != EVAL_OK)
                 return status;
 
-            if (op.tag != VALUE_INTEGER && op.tag != VALUE_BOOL)
+            if (op.tag != VALUE_INTEGER && op.tag != VALUE_BOOL) {
+                if (TYPE_IS_PTR(expr->expr.type) && op.tag == VALUE_STRING) {
+                    *out = op;
+                    return EVAL_OK;
+                }
                 return EVAL_NOT_CONST;
+            }
 
             switch (expr->expr.type->tag) {
                 case TYPE_INT:
