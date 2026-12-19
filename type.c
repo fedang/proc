@@ -273,6 +273,7 @@ type_intern(const struct type *key)
     return type;
 }
 
+// TODO: Eventually remove type raw
 struct type *
 type_make_raw(struct expr *raw)
 {
