@@ -1094,6 +1094,19 @@ irgen_expr_macro(struct irgen *state, struct expr_macro *expr)
             return IRVAL_INT(value_to_i64(expr->macro.value));
 
         case MACRO_CAST:
+            /*
+             * Untyped expressions can be directly emitted
+             */
+            if (expr->expr.ctval.tag != VALUE_INVALID) {
+                val = IRVAL_INT(value_to_i64(expr->expr.ctval));
+                if (TYPE_IS_PTR(expr->expr.type)) {
+                    return irgen_emit_conv(state, "inttoptr", val,
+                                           type_get_uint(NULL, type_ptr_bits()),
+                                           expr->expr.type);
+                }
+                return val;
+            }
+
             arg = expr->args[1];
             val = irgen_expr(state, arg);
             if (state->terminated)
@@ -1535,7 +1548,8 @@ irgen_hoist_expr(struct irgen *state, struct expr *expr)
             if (macro->macro.tag == MACRO_EXPR) {
                 irgen_hoist_expr(state, macro->macro.expr);
             } else if (macro->macro.tag == MACRO_CAST) {
-                irgen_hoist_expr(state, macro->args[1]);
+                if (expr->ctval.tag == VALUE_INVALID)
+                    irgen_hoist_expr(state, macro->args[1]);
             } else if (macro->macro.tag == MACRO_SLICE) {
                 irgen_hoist_expr(state, macro->args[0]);
             } else if (macro->macro.tag == MACRO_FILL) {

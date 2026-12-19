@@ -68,10 +68,6 @@ eval_normalize_bits(struct type *type, uint64_t bits)
     uint64_t mask;
 
     switch (type->tag) {
-        case TYPE_ANY_INT:
-            // FIXME
-            return value_make_integer(bits, false);
-
         case TYPE_BOOL:
             return value_make_bool(bits != 0);
 
@@ -153,6 +149,122 @@ eval_expr_unop(struct eval *state, struct expr_unop *expr, struct value *out)
 }
 
 static enum eval_status
+eval_untyped_arith(struct eval *state, struct expr_binop *expr,
+                   struct value lhs, struct value rhs, struct value *out)
+{
+    uint64_t lhs_mag, rhs_mag, result;
+    bool lhs_neg, rhs_neg, neg;
+
+    lhs_mag = value_magnitude(lhs);
+    rhs_mag = value_magnitude(rhs);
+    lhs_neg = value_is_negative(lhs);
+    rhs_neg = value_is_negative(rhs);
+
+    switch (expr->binop) {
+        case BINOP_SUB:
+            rhs_neg = rhs_mag != 0 && !rhs_neg;
+            /* fall through */
+
+        case BINOP_ADD:
+            if (lhs_neg == rhs_neg) {
+                if (lhs_mag > UINT64_MAX - rhs_mag) {
+                    EVAL_REPORT(state, expr->expr.span,
+                                "Integer overflow in constant expression\n");
+                    return EVAL_ERROR;
+                }
+                *out = value_make_integer(lhs_mag + rhs_mag, lhs_neg);
+            } else if (lhs_mag >= rhs_mag) {
+                *out = value_make_integer(lhs_mag - rhs_mag, lhs_neg);
+            } else {
+                *out = value_make_integer(rhs_mag - lhs_mag, rhs_neg);
+            }
+            return EVAL_OK;
+
+        case BINOP_MUL:
+            if (lhs_mag != 0 && rhs_mag > UINT64_MAX / lhs_mag) {
+                EVAL_REPORT(state, expr->expr.span,
+                            "Integer overflow in constant expression\n");
+                return EVAL_ERROR;
+            }
+            *out = value_make_integer(lhs_mag * rhs_mag, lhs_neg != rhs_neg);
+            return EVAL_OK;
+
+        case BINOP_DIV:
+            if (rhs_mag == 0) {
+                EVAL_REPORT(state, expr->expr.span,
+                            "Division by zero in constant expression\n");
+                return EVAL_ERROR;
+            }
+            *out = value_make_integer(lhs_mag / rhs_mag, lhs_neg != rhs_neg);
+            return EVAL_OK;
+
+        case BINOP_MOD:
+            if (rhs_mag == 0) {
+                EVAL_REPORT(state, expr->expr.span,
+                            "Modulo by zero in constant expression\n");
+                return EVAL_ERROR;
+            }
+            *out = value_make_integer(lhs_mag % rhs_mag, lhs_neg);
+            return EVAL_OK;
+
+        case BINOP_SHL:
+            if (rhs_neg || rhs_mag >= 64) {
+                EVAL_REPORT(state, expr->expr.span,
+                            "Shift amount out of bounds in constant expression\n");
+                return EVAL_ERROR;
+            }
+            if (rhs_mag > 0 && lhs_mag > (UINT64_MAX >> rhs_mag)) {
+                EVAL_REPORT(state, expr->expr.span,
+                            "Integer overflow in constant expression\n");
+                return EVAL_ERROR;
+            }
+            *out = value_make_integer(lhs_mag << rhs_mag, lhs_neg);
+            return EVAL_OK;
+
+        case BINOP_SHR:
+            if (rhs_neg || rhs_mag >= 64) {
+                EVAL_REPORT(state, expr->expr.span,
+                            "Shift amount out of bounds in constant expression\n");
+                return EVAL_ERROR;
+            }
+            result = lhs_neg ? (((lhs_mag - 1) >> rhs_mag) + 1)
+                          : (lhs_mag >> rhs_mag);
+            *out = value_make_integer(result, lhs_neg);
+            return EVAL_OK;
+
+        case BINOP_OR:
+            result = value_to_u64(lhs) | value_to_u64(rhs);
+            neg = lhs_neg || rhs_neg;
+            break;
+
+        case BINOP_AND:
+            result = value_to_u64(lhs) & value_to_u64(rhs);
+            neg = lhs_neg && rhs_neg;
+            break;
+
+        case BINOP_XOR:
+            result = value_to_u64(lhs) ^ value_to_u64(rhs);
+            neg = lhs_neg != rhs_neg;
+            break;
+
+        default:
+            return EVAL_NOT_CONST;
+    }
+
+    if (neg) {
+        if (result == 0) {
+            EVAL_REPORT(state, expr->expr.span,
+                        "Integer overflow in constant expression\n");
+            return EVAL_ERROR;
+        }
+        *out = value_make_integer(0ULL - result, true);
+    } else {
+        *out = value_make_integer(result, false);
+    }
+    return EVAL_OK;
+}
+
+static enum eval_status
 eval_binop_arith(struct eval *state, struct expr_binop *expr,
                  struct value lhs, struct value rhs, struct value *out)
 {
@@ -160,11 +272,10 @@ eval_binop_arith(struct eval *state, struct expr_binop *expr,
     uint64_t u_lhs, u_rhs, result;
     bool unsigned_op;
 
-    // XXX: Improve untyped handling
-    width = !TYPE_IS_ANY_INT(expr->expr.type)
-          ? type_bit_width(expr->expr.type)
-          : 64;
+    if (TYPE_IS_ANY_INT(expr->expr.type))
+        return eval_untyped_arith(state, expr, lhs, rhs, out);
 
+    width = type_bit_width(expr->expr.type);
     unsigned_op = TYPE_IS_UINT(expr->expr.type)
                || TYPE_IS_PTR(expr->expr.type);
 
@@ -197,9 +308,10 @@ eval_binop_arith(struct eval *state, struct expr_binop *expr,
                                 "Integer overflow in constant expression\n");
                     return EVAL_ERROR;
                 }
-                *out = value_make_integer(value_magnitude(lhs) / value_magnitude(rhs),
-                                          value_is_negative(lhs) != value_is_negative(rhs));
-                return EVAL_OK;
+                result = value_magnitude(lhs) / value_magnitude(rhs);
+                if (value_is_negative(lhs) != value_is_negative(rhs))
+                    result = 0ULL - result;
+                break;
             }
             result = u_lhs / u_rhs;
             break;
@@ -217,9 +329,10 @@ eval_binop_arith(struct eval *state, struct expr_binop *expr,
                                 "Integer overflow in constant expression\n");
                     return EVAL_ERROR;
                 }
-                *out = value_make_integer(value_magnitude(lhs) % value_magnitude(rhs),
-                                          value_is_negative(lhs));
-                return EVAL_OK;
+                result = value_magnitude(lhs) % value_magnitude(rhs);
+                if (value_is_negative(lhs))
+                    result = 0ULL - result;
+                break;
             }
             result = u_lhs % u_rhs;
             break;

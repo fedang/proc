@@ -2,9 +2,27 @@
 main.lang:1: error: Constant value '18446744073709551615' out of range
     1 | var bad_arr1: [u8, 0xffffffffffffffff] = @zero()
       |                    ^~~~~~~~~~~~~~~~~~
+main.lang:2: error: Constant value '-9223372036854775809' out of range
+    2 | var bad_arr2: [u8, -9223372036854775807 - 2] = @zero()
+      |                    ^~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:3: error: Integer overflow in constant expression
+    3 | var bad_add: [u8, 0xffffffffffffffff + 1] = @zero()
+      |                   ^~~~~~~~~~~~~~~~~~~~~~
+main.lang:4: error: Integer overflow in constant expression
+    4 | var bad_sub: [u8, -0xffffffffffffffff - 1] = @zero()
+      |                   ^~~~~~~~~~~~~~~~~~~~~~~
+main.lang:5: error: Integer overflow in constant expression
+    5 | var bad_mul: [u8, 0x100000000 * 0x100000000] = @zero()
+      |                   ^~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:7: error: Integer overflow in constant expression
+    7 | var bad_shl2: [u8, 0x8000000000000000 << 1] = @zero()
+      |                    ^~~~~~~~~~~~~~~~~~~~~~~
 main.lang:8: error: Integer overflow in constant expression
     8 | var bad_not: [u8, !0xffffffffffffffff] = @zero()
       |                   ^~~~~~~~~~~~~~~~~~~
+main.lang:9: error: Integer overflow in constant expression
+    9 | var bad_xor: [u8, (-1) ^ 0xffffffffffffffff] = @zero()
+      |                   ^~~~~~~~~~~~~~~~~~~~~~~~~
 main.lang:6: error: Shift amount out of bounds in constant expression
     6 | var bad_shl1: u64 = 1 << 64
       |                     ^~~~~~~

@@ -3217,8 +3217,7 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
                    struct type *target)
 {
     struct type *arg, *op_target, *type;
-    enum eval_status status;
-    size_t offset, bits;
+    size_t offset;
     int64_t count;
 
     if (expr->macro.tag != MACRO_INVALID)
@@ -3328,16 +3327,23 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
             return false;
         }
 
-        if (!checker_expr(state, expr->args[1], NULL))
-            return false;
-
         type = checker_resolve_raw(state, expr->args[0]);
         if (!type)
+            return false;
+
+        if (!checker_expr(state, expr->args[1], NULL))
             return false;
 
         if (type_is_invalid(type) || type_is_invalid(expr->args[1]->type)) {
             expr->expr.type = type_get_invalid();
             return true;
+        }
+
+        if (type_is_untyped(type)) {
+            TYCHK_ERROR(state, expr->expr.span,
+                        "Cannot cast to untyped type '%pT'\n", type);
+            expr->expr.type = type_get_invalid();
+            return false;
         }
 
         if (TYPE_IS_NEVER(expr->args[1]->type)) {
@@ -3352,53 +3358,9 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
             return true;
         }
 
-        if (TYPE_IS_ANY_INT(expr->args[1]->type)) {
-            /*
-             * For concrete integers and pointers try to coerce them
-             * to prevent errors on the overflow of large literals
-             */
-            op_target = NULL;
-            if (type_is_scalar(type)) {
-                bits = TYPE_IS_INT(type) || TYPE_IS_UINT(type)
-                     ? 64
-                     : type_ptr_bits();
-
-                if (EXPR_IS_UNOP(expr->args[1]) &&
-                    EXPR_AS_UNOP(expr->args[1])->unop == UNOP_NEG) {
-                    op_target = type_get_int(NULL, bits);
-                } else {
-                    status = eval_try_ctval(&state->eval, expr->args[1]);
-                    if (status == EVAL_ERROR) {
-                        expr->expr.type = type_get_invalid();
-                        return false;
-                    }
-
-                    if (status == EVAL_OK && value_is_negative(expr->args[1]->ctval)) {
-                        op_target = type_get_int(NULL, bits);
-                    }
-                }
-
-                if (!op_target) {
-                    op_target = type_get_uint(NULL, bits);
-                }
-            }
-
-            if (TYPE_IS_INT(type) || TYPE_IS_UINT(type)) {
-                op_target = type_get_uint(NULL, 64);
-            } else if (TYPE_IS_PTR(type)) {
-                op_target = type_get_uint(NULL, type_ptr_bits());
-            }
-
-            if (!checker_expr_coerce(state, expr->args[1], op_target)) {
-                if (!type_is_invalid(expr->args[1]->type)) {
-                    TYCHK_ERROR(state, expr->args[1]->span,
-                                "Cannot coerce argument of @cast to '%pT'\n",
-                                type);
-                }
-                return false;
-            }
-        } else if (!checker_expr_infer(state, expr->args[1], NULL,
-                                       "@cast argument")) {
+        if (!TYPE_IS_ANY_INT(expr->args[1]->type) &&
+            !checker_expr_infer(state, expr->args[1], NULL,
+                                "@cast argument")) {
             return false;
         }
 
@@ -3411,6 +3373,28 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
 
         expr->macro.tag = MACRO_CAST;
         expr->expr.type = type;
+
+        switch (eval_try_ctval(&state->eval, &expr->expr)) {
+            case EVAL_OK:
+                break;
+
+            case EVAL_NOT_CONST:
+                if (TYPE_IS_ANY_INT(expr->args[1]->type)) {
+                    TYCHK_ERROR(state, expr->args[1]->span,
+                                "Untyped argument of @cast is not a constant\n");
+                    expr->expr.type = type_get_invalid();
+                    return false;
+                }
+                break;
+
+            case EVAL_ERROR:
+                expr->expr.type = type_get_invalid();
+                return false;
+
+            default:
+                unreachable();
+        }
+
         return true;
     }
 
