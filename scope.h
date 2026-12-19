@@ -5,25 +5,20 @@
 #include <stdbool.h>
 
 #include "type.h"
+#include "kind.h"
 #include "decl.h"
 
-#define BIND_TYPE    (1 << 0)
-#define BIND_MACRO   (1 << 1)
-#define BIND_ATTR    (1 << 2)
-#define BIND_SEALED  (1 << 3)
-#define BIND_LINKED  (1 << 4)
-#define BIND_EXTERN  (1 << 5)
-#define BIND_EXPORT  (1 << 6)
-#define BIND_EMIT    (1 << 7)
-#define BIND_MUTABLE (1 << 8)
+#define BIND_SEALED  (1 << 0)
+#define BIND_LINKED  (1 << 1)
+#define BIND_EXTERN  (1 << 2)
+#define BIND_EXPORT  (1 << 3)
+#define BIND_EMIT    (1 << 4)
+#define BIND_MUTABLE (1 << 5)
 
 #define BIND_CHECK_FLAG(b, f)   (((b)->flags & (f)) == (f))
 #define BIND_CLEAR_FLAG(b, f)   ((b)->flags &= ~(f))
 #define BIND_SET_FLAG(b, f)     ((b)->flags |= (f))
 
-#define BIND_IS_TYPE(b)     BIND_CHECK_FLAG(b, BIND_TYPE)
-#define BIND_IS_MACRO(b)    BIND_CHECK_FLAG(b, BIND_MACRO)
-#define BIND_IS_ATTR(b)     BIND_CHECK_FLAG(b, BIND_ATTR)
 #define BIND_IS_SEALED(b)   BIND_CHECK_FLAG(b, BIND_SEALED)
 #define BIND_IS_LINKED(b)   BIND_CHECK_FLAG(b, BIND_LINKED)
 #define BIND_IS_EXTERN(b)   BIND_CHECK_FLAG(b, BIND_EXTERN)
@@ -56,6 +51,8 @@ enum validate_status {
     VALIDATE_INVALID,
 };
 
+struct module;
+
 struct binding {
     struct symbol *sym;
     struct symbol *link_sym;
@@ -63,10 +60,18 @@ struct binding {
     struct scope *scope;
     enum resolve_status resolve;
     enum validate_status validate;
+    struct kind *kind;
+    union {
+        struct {
+            struct type *type;
+            struct type *seal_type;
+        };
+        struct module *module;
+        struct attr *attr;
+        struct macro *macro;
+    };
     struct decl *decl;
     struct decl *orig_decl;
-    struct type *type;
-    struct type *seal_type;
     int flags;
     struct binding *next;
 };
@@ -82,11 +87,48 @@ struct scope {
     struct binding *tail;
 };
 
+static inline bool
+bind_is_value(const struct binding *bind)
+{
+    assert(bind && bind->kind);
+    return KIND_IS_VALUE(bind->kind);
+}
+
+static inline bool
+bind_is_type(const struct binding *bind)
+{
+    assert(bind && bind->kind);
+    return KIND_IS_TYPE(bind->kind) || KIND_IS_SIG(bind->kind);
+}
+
+static inline bool
+bind_is_module(const struct binding *bind)
+{
+    assert(bind && bind->kind);
+    return KIND_IS_MODULE(bind->kind);
+}
+
+static inline bool
+bind_is_attr(const struct binding *bind)
+{
+    assert(bind && bind->kind);
+    return KIND_IS_ATTR(bind->kind);
+}
+
+static inline bool
+bind_is_macro(const struct binding *bind)
+{
+    assert(bind && bind->kind);
+    return KIND_IS_MACRO(bind->kind);
+}
+
+bool bind_is_valid(const struct binding *bind);
+
 struct scope *scope_make(struct symbol *name, struct symbol *prefix,
                          struct scope *parent, struct modfile *file);
 
 struct binding *scope_push(struct scope *scope, struct symbol *sym,
-                           struct type *type, struct decl *decl, int flags);
+                           struct kind *kind, struct decl *decl, int flags);
 
 struct binding *scope_lookup_local(struct scope *scope, struct symbol *sym);
 

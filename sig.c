@@ -51,7 +51,7 @@ sig_forward_types(struct scope *scope, struct scope *sig_scope)
      * if they were not explicitly redeclared
      */
     for (sig_bind = sig_scope->head; sig_bind != NULL; sig_bind = sig_bind->next) {
-        if (!BIND_IS_TYPE(sig_bind) || sig_bind->resolve != RESOLVE_DONE)
+        if (!bind_is_type(sig_bind) || sig_bind->resolve != RESOLVE_DONE)
             continue;
 
         if (sig_bind->decl && DECL_IS_TYPE(sig_bind->decl)) {
@@ -67,9 +67,9 @@ sig_forward_types(struct scope *scope, struct scope *sig_scope)
          * When the signature has no opaque types, forwarded types can be
          * bound directly, otherwise delay resolution to rebind opaques
          */
-        bind = scope_push(scope, sig_bind->sym,
-                          SCOPE_IS_OPAQUE(sig_scope) ? NULL : sig_bind->type,
+        bind = scope_push(scope, sig_bind->sym, sig_bind->kind,
                           sig_bind->decl, sig_bind->flags);
+        bind->type = SCOPE_IS_OPAQUE(sig_scope) ? NULL : sig_bind->type;
         bind->link_sym = sig_bind->link_sym;
         bind->orig_decl = sig_bind->orig_decl
                         ? sig_bind->orig_decl
@@ -165,7 +165,7 @@ sig_rebind_type(struct type *type, struct scope *scope,
                 return type;
 
             if (!seal) {
-                if (!BIND_IS_TYPE(bind) || !bind->type ||
+                if (!bind_is_type(bind) || !bind->type ||
                     type_is_invalid(bind->type))
                     return type;
 

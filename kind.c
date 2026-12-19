@@ -65,27 +65,27 @@ kind_format(FILE *out, const struct kind *kind)
             break;
 
         case KIND_VALUE:
-            fprintf(out, "<value>");
+            fprintf(out, "value");
             break;
 
         case KIND_TYPE:
-            fprintf(out, "<type>");
+            fprintf(out, "type");
             break;
 
         case KIND_SIG:
-            fprintf(out, "<sig>");
+            fprintf(out, "signature");
             break;
 
         case KIND_MODULE:
-            fprintf(out, "<module>");
+            fprintf(out, "module");
             break;
 
         case KIND_ATTR:
-            fprintf(out, "<attr>");
+            fprintf(out, "attribute");
             break;
 
         case KIND_MACRO:
-            fprintf(out, "<macro>");
+            fprintf(out, "macro");
             break;
 
         default:

@@ -64,15 +64,11 @@ report_format(FILE *out, const char *fmt, va_list args)
 
             if (fmt[1] == 'K') {
                 kind = va_arg(args, struct kind *);
-                fprintf(out, "%s", TERM_GREEN);
-
                 if (kind) {
                     kind_format(out, kind);
                 } else {
                     fprintf(out, "<null>");
                 }
-
-                fprintf(out, "%s", TERM_NORM);
                 fmt += 2;
                 continue;
             }

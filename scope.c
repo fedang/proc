@@ -4,6 +4,27 @@
 #include "arena.h"
 #include "scope.h"
 
+bool
+bind_is_valid(const struct binding *bind)
+{
+    if (!bind || !bind->kind)
+        return false;
+
+    if (bind_is_module(bind))
+        return bind->type && !type_is_invalid(bind->type);
+
+    if (bind_is_value(bind) || bind_is_type(bind))
+        return bind->type && !type_is_invalid(bind->type);
+
+    if (bind_is_attr(bind))
+        return bind->attr != NULL;
+
+    if (bind_is_macro(bind))
+        return bind->macro != NULL;
+
+    return false;
+}
+
 struct scope *
 scope_make(struct symbol *name, struct symbol *prefix, struct scope *parent,
            struct modfile *file)
@@ -20,7 +41,7 @@ scope_make(struct symbol *name, struct symbol *prefix, struct scope *parent,
 
 struct binding *
 scope_push(struct scope *scope, struct symbol *sym,
-           struct type *type, struct decl *decl, int flags)
+           struct kind *kind, struct decl *decl, int flags)
 {
     struct binding *bind;
 
@@ -37,7 +58,7 @@ scope_push(struct scope *scope, struct symbol *sym,
     bind->validate = decl ? VALIDATE_NONE : VALIDATE_DONE;
     bind->scope = scope;
     bind->decl = decl;
-    bind->type = type;
+    bind->kind = kind;
     bind->flags = flags;
 
     if (BIND_IS_LINKED(bind)) {

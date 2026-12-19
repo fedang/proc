@@ -103,6 +103,7 @@ void
 checker_init(struct checker *state, struct modcache *cache)
 {
     struct scope *root;
+    struct binding *bind;
 
     state->cache = cache;
     state->ret_type = NULL;
@@ -120,8 +121,12 @@ checker_init(struct checker *state, struct modcache *cache)
     state->root_scope = root;
     state->curr_scope = root;
 
-#define X(type, init) \
-    scope_push(state->root_scope, symbol_make(#type), init, NULL, BIND_TYPE);
+#define X(name, init) \
+    do { \
+        bind = scope_push(state->root_scope, symbol_make(#name), kind_get_type(), \
+                          NULL, 0); \
+        bind->type = (init); \
+    } while (false);
     TYPE_LIST(X)
 #undef X
 
@@ -344,6 +349,12 @@ checker_binding_type(struct checker *state, struct binding *bind,
         if (!checker_resolve_binding_span(state, bind, &span))
             return NULL;
     }
+
+    if (bind_is_module(bind))
+        return bind->type;
+
+    if (!bind_is_value(bind) && !bind_is_type(bind))
+        return NULL;
 
     /*
      * If this binding was sealed by a signature and we are outside its
@@ -660,7 +671,7 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
             if (!type || type_is_invalid(type))
                 return type;
 
-            if (!BIND_IS_TYPE(bind) && !TYPE_IS_MODULE(type)) {
+            if (!bind_is_type(bind) && !TYPE_IS_MODULE(type)) {
                 TYCHK_ERROR(state, expr->span, "'%pS' is not a type\n", ident->sym);
                 return NULL;
             }
@@ -747,7 +758,7 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
             if (!type || type_is_invalid(type))
                 return type;
 
-            if (!BIND_IS_TYPE(bind) && !TYPE_IS_MODULE(type)) {
+            if (!bind_is_type(bind) && !TYPE_IS_MODULE(type)) {
                 TYCHK_ERROR(state, expr->span, "'%pS' is not a type\n", access->field);
                 return NULL;
             }
@@ -1068,7 +1079,7 @@ checker_eval_import(struct checker *state, struct scope *curr_scope,
             return NULL;
         }
 
-        assert(!BIND_IS_TYPE(bind) && "wrong type propagation");
+        assert(!bind_is_type(bind) && "wrong type propagation");
         return bind->type->module.scope;
     }
 
@@ -1097,7 +1108,7 @@ checker_resolve_import(struct checker *state, struct binding *bind)
     }
 
     if (!import->target_scope) {
-        bind->type = type_get_invalid();
+        bind->kind = kind_get_invalid();
         return false;
     }
 
@@ -1108,6 +1119,7 @@ checker_resolve_import(struct checker *state, struct binding *bind)
     if (!bind->import_sym) {
         assert(import->target_scope->decl && "scope without decl");
 
+        bind->kind = kind_get_module();
         bind->type = type_get_module(NULL, import->target_scope);
         bind->orig_decl = import->target_scope->decl;
         // XXX: Check binding flags propagation
@@ -1117,7 +1129,7 @@ checker_resolve_import(struct checker *state, struct binding *bind)
 
     if (!checker_resolve_seal(state, bind->decl->span,
                               state->curr_scope, import->target_scope)) {
-        bind->type = type_get_invalid();
+        bind->kind = kind_get_invalid();
         return false;
     }
 
@@ -1126,28 +1138,49 @@ checker_resolve_import(struct checker *state, struct binding *bind)
         TYCHK_ERROR(state, bind->decl->span,
                     "Module '%pS' has no member named '%pS'\n",
                     import->target_scope->name, bind->import_sym);
-        bind->type = type_get_invalid();
+        bind->kind = kind_get_invalid();
         return false;
     }
 
     if (!checker_binding_visible(state, orig_bind, bind->decl->span)) {
-        bind->type = type_get_invalid();
+        bind->kind = kind_get_invalid();
         return false;
     }
 
-    bind->type = checker_binding_type(state, orig_bind, bind->decl->span);
-    if (!bind->type) {
-        bind->type = type_get_invalid();
+    if (!checker_resolve_binding_span(state, orig_bind, &bind->decl->span)) {
+        bind->kind = kind_get_invalid();
         return false;
     }
 
-    if (orig_bind->seal_type &&
-        !checker_cmp(state, bind->type, orig_bind->seal_type)) {
-        /*
-         * If we are inside the module (access to type != seal_type),
-         * propagate the sealing down the chain for other imports
-         */
-        bind->seal_type = orig_bind->seal_type;
+    bind->kind = orig_bind->kind;
+    if (bind_is_module(orig_bind)) {
+        bind->type = checker_binding_type(state, orig_bind, bind->decl->span);
+        if (!bind->type) {
+            bind->kind = kind_get_invalid();
+            return false;
+        }
+    } else if (bind_is_attr(orig_bind)) {
+        bind->attr = orig_bind->attr;
+    } else if (bind_is_macro(orig_bind)) {
+        bind->macro = orig_bind->macro;
+    } else if (bind_is_value(orig_bind) || bind_is_type(orig_bind)) {
+        bind->type = checker_binding_type(state, orig_bind, bind->decl->span);
+        if (!bind->type) {
+            bind->kind = kind_get_invalid();
+            return false;
+        }
+
+        if (orig_bind->seal_type &&
+            !checker_cmp(state, bind->type, orig_bind->seal_type)) {
+            /*
+             * If we are inside the module (access to type != seal_type),
+             * propagate the sealing down the chain for other imports
+             */
+            bind->seal_type = orig_bind->seal_type;
+        }
+    } else {
+        bind->kind = kind_get_invalid();
+        return false;
     }
 
     bind->link_sym = orig_bind->link_sym;
@@ -1163,7 +1196,7 @@ checker_resolve_import(struct checker *state, struct binding *bind)
         BIND_CLEAR_FLAG(bind, BIND_EMIT);
     }
 
-    return !type_is_invalid(bind->type);
+    return bind_is_valid(bind);
 }
 
 static bool
@@ -1207,12 +1240,10 @@ checker_seal_module(struct checker *state, struct decl_module *mod)
             continue;
         }
 
-        if (BIND_IS_TYPE(sig_bind) != BIND_IS_TYPE(bind)) {
+        if (!kind_same(bind->kind, sig_bind->kind)) {
             TYCHK_ERROR(state, bind->decl->span,
-                        "Symbol '%pS' in module '%pS' is a %s, but signature expects a %s\n",
-                        sig_bind->sym, mod->sym,
-                        BIND_IS_TYPE(bind) ? "type" : "value",
-                        BIND_IS_TYPE(sig_bind) ? "type" : "value");
+                        "Symbol '%pS' in module '%pS' is a %pK, but signature expects a %pK\n",
+                        sig_bind->sym, mod->sym, bind->kind, sig_bind->kind);
 
             if (sig_bind->decl) {
                 TYCHK_INFO(state, sig_bind->decl->span,
@@ -2107,7 +2138,7 @@ checker_expr_ident(struct checker *state, struct expr_ident *expr)
         return true;
     }
 
-    if (BIND_IS_TYPE(bind)) {
+    if (bind_is_type(bind)) {
         TYCHK_ERROR(state, expr->expr.span,
                     "Type '%pS' cannot be used as a value\n",
                     expr->sym);
@@ -2781,7 +2812,7 @@ checker_expr_access(struct checker *state, struct expr_access *expr)
             return true;
         }
 
-        if (BIND_IS_TYPE(bind)) {
+        if (bind_is_type(bind)) {
             TYCHK_ERROR(state, expr->expr.span,
                         "Type '%pS' cannot be used as a value\n",
                         expr->field);
@@ -4002,7 +4033,7 @@ checker_decl_import(struct checker *state, struct decl_import *decl)
          * Differently from other declarations, don't push duplicate imports
          * into scope unconditionally to avoid snowballing errors
          */
-        bind = scope_push(state->curr_scope, target, NULL, &decl->decl, 0);
+        bind = scope_push(state->curr_scope, target, kind_get_invalid(), &decl->decl, 0);
         return ok;
     }
 
@@ -4041,7 +4072,7 @@ checker_decl_import(struct checker *state, struct decl_import *decl)
             continue;
         }
 
-        bind = scope_push(state->curr_scope, local, NULL, &decl->decl, 0);
+        bind = scope_push(state->curr_scope, local, kind_get_invalid(), &decl->decl, 0);
         bind->import_sym = orig;
     }
 
@@ -4310,17 +4341,21 @@ checker_register_decl(struct checker *state, struct decl *decl)
                 /*
                  * Procs inside a signature should not be linked
                  */
-                bind = scope_push(state->curr_scope, proc->sym, NULL, decl, 0);
+                bind = scope_push(state->curr_scope, proc->sym,
+                                  kind_get_value(), decl, 0);
             } else if (!proc->body) {
                 // XXX: do this with attrs/#extern
-                bind = scope_push(state->curr_scope, proc->sym, NULL, decl,
+                bind = scope_push(state->curr_scope, proc->sym,
+                                  kind_get_value(), decl,
                                   BIND_LINKED | BIND_EMIT | BIND_EXTERN);
             } else if (!strcmp(proc->sym->str, "main")) {
                 // XXX: do this with attrs/#export
-                bind = scope_push(state->curr_scope, proc->sym, NULL, decl,
+                bind = scope_push(state->curr_scope, proc->sym,
+                                  kind_get_value(), decl,
                                   BIND_LINKED | BIND_EMIT | BIND_EXPORT);
             } else {
-                bind = scope_push(state->curr_scope, proc->sym, NULL, decl,
+                bind = scope_push(state->curr_scope, proc->sym,
+                                  kind_get_value(), decl,
                                   BIND_LINKED | BIND_EMIT);
             }
 
@@ -4344,8 +4379,9 @@ checker_register_decl(struct checker *state, struct decl *decl)
             }
 
             bind = scope_push(state->curr_scope, strukt->sym,
-                              strukt->type, decl,
-                              BIND_TYPE | BIND_LINKED | BIND_EMIT);
+                              kind_get_type(), decl,
+                              BIND_LINKED | BIND_EMIT);
+            bind->type = strukt->type;
             decl->bind = bind;
             return ok;
 
@@ -4359,8 +4395,8 @@ checker_register_decl(struct checker *state, struct decl *decl)
                 ok = false;
             }
 
-            bind = scope_push(state->curr_scope, d_type->sym, NULL, decl,
-                              BIND_TYPE);
+            bind = scope_push(state->curr_scope, d_type->sym,
+                              kind_get_type(), decl, 0);
 
             /*
              * If no alias type is given, treat as opaque
@@ -4406,7 +4442,9 @@ checker_register_decl(struct checker *state, struct decl *decl)
                 scope->decl = decl;
             }
 
-            bind = scope_push(state->curr_scope, mod->sym, mod->type, decl, 0);
+            bind = scope_push(state->curr_scope, mod->sym,
+                              kind_get_module(), decl, 0);
+            bind->type = mod->type;
             decl->bind = bind;
 
             saved = state->curr_scope;
@@ -4441,8 +4479,9 @@ checker_register_decl(struct checker *state, struct decl *decl)
                 scope->decl = decl;
             }
 
-            bind = scope_push(state->curr_scope, sig->sym, sig->type, decl,
-                              BIND_TYPE);
+            bind = scope_push(state->curr_scope, sig->sym,
+                              kind_get_sig(), decl, 0);
+            bind->type = sig->type;
             decl->bind = bind;
 
             saved = state->curr_scope;
@@ -4469,10 +4508,12 @@ checker_register_decl(struct checker *state, struct decl *decl)
                 /*
                  * Globals inside a signature should not be linked
                  */
-                bind = scope_push(state->curr_scope, var->sym, NULL, decl,
+                bind = scope_push(state->curr_scope, var->sym,
+                                  kind_get_value(), decl,
                                   var->mutable ? BIND_MUTABLE : 0);
             } else {
-                bind = scope_push(state->curr_scope, var->sym, NULL, decl,
+                bind = scope_push(state->curr_scope, var->sym,
+                                  kind_get_value(), decl,
                                   BIND_LINKED | BIND_EMIT |
                                   (var->mutable ? BIND_MUTABLE : 0));
             }
@@ -4735,7 +4776,7 @@ checker_validate_binding_span(struct checker *state, struct binding *bind,
     assert(bind->decl && "impossible");
 
     if (DECL_IS_IMPORT(bind->decl)) {
-        if (!bind->type || type_is_invalid(bind->type)) {
+        if (!bind_is_valid(bind)) {
             bind->validate = VALIDATE_INVALID;
             return false;
         }
