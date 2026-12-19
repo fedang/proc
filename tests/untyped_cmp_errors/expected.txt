@@ -1,0 +1,8 @@
+=== COMPILE EXIT: 1 ===
+main.lang:1: error: Division by zero in constant expression
+    1 | var a: bool = (1 / 0) > 0
+      |                ^~~~~
+main.lang:2: error: Integer overflow in constant expression
+    2 | var b: bool = (0xffffffffffffffff + 1) > 0
+      |                ^~~~~~~~~~~~~~~~~~~~~~
+info: Failed semantic analysis

@@ -2379,13 +2379,36 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr,
     }
 
     /*
+     * A comparison between two untyped operands is itself a compile-time
+     * constant, so try to fold before collapsing to the default type
+     */
+    if (expr->binop >= BINOP_EQ && expr->binop <= BINOP_LTEQ &&
+        TYPE_IS_ANY_INT(expr->op_lhs->type) &&
+        TYPE_IS_ANY_INT(expr->op_rhs->type)) {
+        switch (eval_try_ctval(&state->eval, &expr->expr)) {
+            case EVAL_OK:
+                return true;
+
+            case EVAL_NOT_CONST:
+                break;
+
+            case EVAL_ERROR:
+                expr->expr.type = type_get_invalid();
+                return false;
+
+            default:
+                unreachable();
+        }
+    }
+
+    /*
      * When the result is a concrete type we need to make sure
      * there are no lingering untyped sub-expressions
      */
     if (!TYPE_IS_ANY_INT(expr->expr.type)) {
-        op_type = expr->binop >= BINOP_OR && expr->binop <= BINOP_MOD
-                ? lhs_target
-                : NULL;
+        op_type = expr->binop >= BINOP_EQ && expr->binop <= BINOP_LTEQ
+                ? NULL
+                : lhs_target;
         if (!checker_expr_infer(state, expr->op_lhs, op_type, "left operand") ||
             !checker_expr_infer(state, expr->op_rhs, op_type, "right operand")) {
             expr->expr.type = type_get_invalid();

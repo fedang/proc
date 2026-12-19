@@ -658,6 +658,11 @@ irgen_expr_binop(struct irgen *state, struct expr_binop *expr)
     const char *instr;
     bool unsigned_op, rhs_term;
 
+    if (expr->expr.ctval.tag != VALUE_INVALID) {
+        assert(VALUE_IS_INTEGER(expr->expr.ctval) || VALUE_IS_BOOL(expr->expr.ctval));
+        return IRVAL_INT(value_to_i64(expr->expr.ctval));
+    }
+
     if (expr->binop == BINOP_RANGE) {
         lhs = irgen_expr(state, expr->op_lhs);
         if (state->terminated)
@@ -1098,6 +1103,10 @@ irgen_expr_macro(struct irgen *state, struct expr_macro *expr)
              * Untyped expressions can be directly emitted
              */
             if (expr->expr.ctval.tag != VALUE_INVALID) {
+                if (expr->expr.ctval.tag == VALUE_STRING)
+                    return irgen_alloc_string(state, expr->expr.ctval.string);
+
+                assert(VALUE_IS_INTEGER(expr->expr.ctval) || VALUE_IS_BOOL(expr->expr.ctval));
                 val = IRVAL_INT(value_to_i64(expr->expr.ctval));
                 if (TYPE_IS_PTR(expr->expr.type)) {
                     return irgen_emit_conv(state, "inttoptr", val,
@@ -1496,8 +1505,10 @@ irgen_hoist_expr(struct irgen *state, struct expr *expr)
             break;
 
         case EXPR_BINOP:
-            irgen_hoist_expr(state, EXPR_AS_BINOP(expr)->op_lhs);
-            irgen_hoist_expr(state, EXPR_AS_BINOP(expr)->op_rhs);
+            if (expr->ctval.tag == VALUE_INVALID) {
+                irgen_hoist_expr(state, EXPR_AS_BINOP(expr)->op_lhs);
+                irgen_hoist_expr(state, EXPR_AS_BINOP(expr)->op_rhs);
+            }
             break;
 
         case EXPR_UNOP:

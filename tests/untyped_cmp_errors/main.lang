@@ -1,0 +1,4 @@
+var a: bool = (1 / 0) > 0
+var b: bool = (0xffffffffffffffff + 1) > 0
+
+proc main(): i32 { return 0 }

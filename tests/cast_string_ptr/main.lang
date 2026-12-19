@@ -1,0 +1,29 @@
+var gs: *u8 = @cast(*u8, "global")
+var gv: *void = @cast(*void, "void")
+
+proc first(s: *u8): i32 {
+    return @cast(i32, s[0])
+}
+
+proc main(): i32 {
+    var ls: *u8 = @cast(*u8, "local")
+    if ls[0] != @cast(u8, 108) { return 1 }
+    if first(ls) != 108 { return 2 }
+    if gs[0] != @cast(u8, 103) { return 3 }
+    if @cast(u64, gv) == 0 { return 4 }
+
+    var arr: [*u8, 2] = @fill(@cast(*u8, "fill"), 2)
+    if arr[0][0] != @cast(u8, 102) { return 5 }
+
+    var nested: *void = @cast(*void, "nested")
+    var back: *u8 = @cast(*u8, nested)
+    if back[0] != @cast(u8, 110) { return 6 }
+
+    var ci: i64 = @cast(i64, (1 - 2) / 2)
+    if ci != 0 { return 7 }
+
+    var cb: bool = @cast(bool, -1)
+    if !cb { return 8 }
+
+    return 0
+}
