@@ -17,7 +17,8 @@
 #define TYCHK_INFO(state, span, ...) \
     report_info(&(span), __VA_ARGS__)
 
-static bool checker_resolve_type(struct checker *state, struct type **type);
+static bool checker_resolve_type(struct checker *state, struct expr *expr,
+                                 struct type **type);
 
 static bool checker_resolve_binding(struct checker *state, struct binding *bind);
 
@@ -252,8 +253,6 @@ checker_cmp(struct checker *state, struct type *t1, struct type *t2)
     if (type_is_invalid(t1) || type_is_invalid(t2))
         return true;
 
-    assert(!TYPE_IS_RAW(t1) && "t1 invalid");
-    assert(!TYPE_IS_RAW(t2) && "t2 invalid");
     return type_same(t1, t2);
 }
 
@@ -328,7 +327,7 @@ checker_resolve_seal(struct checker *state, struct span span,
         return true;
 
     mod = DECL_AS_MODULE(target_scope->decl);
-    if (mod->module.sig && TYPE_IS_RAW(mod->module.sig)) {
+    if (!mod->module.sig && mod->module.sig_expr) {
         TYCHK_ERROR(state, span,
                     "Cyclic dependency on module '%pS' before its signature is resolved\n",
                     target_scope->name);
@@ -356,6 +355,14 @@ checker_binding_type(struct checker *state, struct binding *bind,
     if (bind_is_module(bind)) {
         if (!bind->module)
             return NULL;
+
+        if (!bind->module->sig && bind->module->sig_expr) {
+            TYCHK_ERROR(state, span,
+                        "Cyclic dependency on module '%pS' before its signature is resolved\n",
+                        bind->sym);
+            return NULL;
+        }
+
         return bind->module->sig;
     }
 
@@ -556,7 +563,9 @@ checker_resolve_field(struct checker *state, struct span span,
     }
 
     // XXX: does not support some cases, like forward field access
-    if (TYPE_IS_RAW(field_type)) {
+    if (TYPE_IS_STRUCT(type) && !field_type &&
+        index < type->strukt.fields_count &&
+        type->strukt.fields[index].type_expr) {
         TYCHK_ERROR(state, span,
                     "Cyclic definition involving field '%pS' of struct '%pT'\n",
                     name, type);
@@ -918,6 +927,7 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
 
                 slot = scratch_append(&scratch, sizeof(struct struct_field));
                 slot->name = strukt->fields[i].field->sym;
+                slot->type_expr = NULL;
                 slot->type = type;
                 slot->index = i;
             }
@@ -986,28 +996,31 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
 }
 
 static bool
-checker_resolve_type(struct checker *state, struct type **type_ptr)
+checker_resolve_type(struct checker *state, struct expr *expr,
+                     struct type **type_ptr)
 {
     struct type *type;
-    bool ok = true;
 
-    if (!type_ptr || !*type_ptr)
+    if (!type_ptr)
         return true;
 
-    type = *type_ptr;
-    if (TYPE_IS_INVALID(type))
-        return false;
+    /*
+     * An already resolved type supersedes its raw type expression
+     */
+    if (*type_ptr)
+        return !type_is_invalid(*type_ptr);
 
-    if (TYPE_IS_RAW(type)) {
-        type = checker_resolve_raw(state, type->raw);
-        if (!type || type_is_invalid(type)) {
-            type = type_get_invalid();
-            ok = false;
-        }
+    if (!expr)
+        return true;
+
+    type = checker_resolve_raw(state, expr);
+    if (!type || type_is_invalid(type)) {
+        *type_ptr = type_get_invalid();
+        return false;
     }
 
     *type_ptr = type;
-    return ok;
+    return true;
 }
 
 static struct scope *
@@ -1394,13 +1407,15 @@ checker_resolve_module(struct checker *state, struct decl_module *mod)
      */
     state->curr_scope = mod->decl.bind ? mod->decl.bind->scope : scope;
 
-    if (mod->module.sig) {
-        if (!checker_resolve_type(state, &mod->module.sig)) {
+    if (mod->module.sig || mod->module.sig_expr) {
+        if (!checker_resolve_type(state, mod->module.sig_expr,
+                                  &mod->module.sig)) {
             ok = false;
         } else if (!TYPE_IS_SIG(mod->module.sig)) {
             TYCHK_ERROR(state, mod->decl.span,
                         "Expected signature type to seal module '%pS', but got '%pT'\n",
                         mod->sym, mod->module.sig);
+            mod->module.sig = type_get_invalid();
             ok = false;
         }
         seal = ok;
@@ -1501,7 +1516,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
     switch (bind->decl->tag) {
         case DECL_TYPE:
             d_type = DECL_AS_TYPE(bind->decl);
-            if (!d_type->type)
+            if (!d_type->type && !d_type->type_expr)
                 break;
 
             /*
@@ -1527,7 +1542,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                 break;
             }
 
-            if (!checker_resolve_type(state, &d_type->type)) {
+            if (!checker_resolve_type(state, d_type->type_expr, &d_type->type)) {
                 ok = false;
             } else if (TYPE_IS_SIG(d_type->type)) {
                 TYCHK_ERROR(state, bind->decl->span,
@@ -1554,7 +1569,8 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                     }
                 }
 
-                if (!checker_resolve_type(state, &type->strukt.fields[i].type)) {
+                if (!checker_resolve_type(state, type->strukt.fields[i].type_expr,
+                                          &type->strukt.fields[i].type)) {
                     ok = false;
                 } else if (!type_is_sized(type->strukt.fields[i].type)) {
                     TYCHK_ERROR(state, bind->decl->span,
@@ -1593,7 +1609,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                 ok = false;
             }
 
-            if (!checker_resolve_type(state, &proc->out)) {
+            if (!checker_resolve_type(state, proc->out_expr, &proc->out)) {
                 ok = false;
             } else if (!type_is_sized(proc->out)) {
                 TYCHK_ERROR(state, proc->decl.span,
@@ -1619,7 +1635,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                     }
                 }
 
-                if (!checker_resolve_type(state, &ptr->type)) {
+                if (!checker_resolve_type(state, ptr->type_expr, &ptr->type)) {
                     ok = false;
                 } else if (!type_is_sized(ptr->type)) {
                     TYCHK_ERROR(state, proc->decl.span,
@@ -1671,7 +1687,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                 ok = false;
             }
 
-            if (!var->type) {
+            if (!var->type && !var->type_expr) {
                 TYCHK_ERROR(state, var->decl.span,
                             "Global variable '%pS' requires explicit type annotation\n",
                             var->sym);
@@ -1682,7 +1698,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                  * Global variables require explicit annotation, otherwise the
                  * inference of the value type would need eager validation
                  */
-                if (!checker_resolve_type(state, &var->type)) {
+                if (!checker_resolve_type(state, var->type_expr, &var->type)) {
                     ok = false;
                 } else if (!type_is_sized(var->type)) {
                     TYCHK_ERROR(state, var->decl.span,
@@ -1975,6 +1991,7 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
                 for (i = 0; i < strukt->fields_count; i++) {
                     slot = scratch_append(&scratch, sizeof(struct struct_field));
                     slot->name  = strukt->fields[i].field->sym;
+                    slot->type_expr = NULL;
                     slot->type  = strukt->fields[i].value->type;
                     slot->index = i;
                 }
@@ -3167,6 +3184,7 @@ checker_expr_struct(struct checker *state, struct expr_struct *expr,
             for (i = 0; i < expr->fields_count; i++) {
                 slot = scratch_append(&scratch, sizeof(struct struct_field));
                 slot->name = expr->fields[i].field->sym;
+                slot->type_expr = NULL;
                 slot->type = expr->fields[i].value->type;
                 slot->index = i;
             }
@@ -4172,16 +4190,15 @@ checker_decl_var(struct checker *state, struct decl_var *decl)
     /*
      * The user could have provided an explicit type
      */
-    if (decl->type) {
-        if (!checker_resolve_type(state, &decl->type)) {
-            ok = false;
-        } else if (!type_is_invalid(decl->type) && !type_is_sized(decl->type)) {
-            TYCHK_ERROR(state, decl->decl.span,
-                        "Variable '%pS' has unsized type '%pT', consider using a pointer instead\n",
-                        decl->sym, decl->type);
-            ok = false;
-            decl->type = type_get_invalid();
-        }
+    if (!checker_resolve_type(state, decl->type_expr, &decl->type)) {
+        ok = false;
+    } else if (decl->type && !type_is_invalid(decl->type) &&
+               !type_is_sized(decl->type)) {
+        TYCHK_ERROR(state, decl->decl.span,
+                    "Variable '%pS' has unsized type '%pT', consider using a pointer instead\n",
+                    decl->sym, decl->type);
+        ok = false;
+        decl->type = type_get_invalid();
     }
 
     if (decl->value) {
@@ -4298,7 +4315,7 @@ checker_register_sig(struct checker *state, struct decl_sig *decl)
 
             case DECL_VAR:
                 var = DECL_AS_VAR(item);
-                if (!var->type) {
+                if (!var->type && !var->type_expr) {
                     TYCHK_ERROR(state, item->span,
                                 "Variable '%pS' in signature must have a type\n",
                                 var->sym);
@@ -4370,14 +4387,14 @@ checker_seal_file(struct checker *state, struct decl_module *mod)
         return false;
     }
 
-    if (!mod->module.sig) {
+    if (!mod->module.sig && !mod->module.sig_expr) {
         TYCHK_ERROR(state, mod->decl.span,
                     "Module header '%pS' must specify a signature\n",
                     mod->sym);
         return false;
     }
 
-    if (file_mod->module.sig) {
+    if (file_mod->module.sig || file_mod->module.sig_expr) {
         TYCHK_ERROR(state, mod->decl.span,
                     "Duplicate signature specification for module '%pS'\n",
                     mod->sym);
@@ -4388,6 +4405,7 @@ checker_seal_file(struct checker *state, struct decl_module *mod)
         return false;
     }
 
+    file_mod->module.sig_expr = mod->module.sig_expr;
     file_mod->module.sig = mod->module.sig;
     file_mod->decl.span = mod->decl.span;
     return true;
@@ -4414,7 +4432,7 @@ checker_register_decl(struct checker *state, struct decl *decl)
                 ok = false;
             }
 
-            if (!proc->out) {
+            if (!proc->out && !proc->out_expr) {
                 proc->out = type_get_void(NULL);
             }
 
@@ -4484,7 +4502,7 @@ checker_register_decl(struct checker *state, struct decl *decl)
             /*
              * If no alias type is given, treat as opaque
              */
-            if (!d_type->type) {
+            if (!d_type->type && !d_type->type_expr) {
                 bind->type = type_get_opaque(NULL, bind);
                 BIND_SET_FLAG(bind, BIND_FORWARDED);
 

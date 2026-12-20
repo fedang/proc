@@ -9,7 +9,6 @@
 
 #define TYPE_IS_T(x, t)    (((const struct type *)(x))->tag == (t))
 #define TYPE_IS_INVALID(x) TYPE_IS_T(x, TYPE_INVALID)
-#define TYPE_IS_RAW(x)     TYPE_IS_T(x, TYPE_RAW)
 #define TYPE_IS_BOOL(x)    TYPE_IS_T(x, TYPE_BOOL)
 #define TYPE_IS_VOID(x)    TYPE_IS_T(x, TYPE_VOID)
 #define TYPE_IS_NEVER(x)   TYPE_IS_T(x, TYPE_NEVER)
@@ -46,7 +45,6 @@
 
 enum type_tag {
     TYPE_INVALID,
-    TYPE_RAW,
     TYPE_BOOL,
     TYPE_VOID,
     TYPE_RANGE,
@@ -66,9 +64,12 @@ enum type_tag {
 
 struct struct_field {
     struct symbol *name;
+    struct expr *type_expr;
     struct type *type;
     unsigned index;
 };
+
+struct expr;
 
 struct scope;
 
@@ -83,7 +84,6 @@ struct type {
     enum type_tag tag;
     uint32_t hash;
     union {
-        struct expr *raw;
         size_t bit_width;
         struct type *pointer;
         struct {
@@ -148,7 +148,6 @@ bool type_is_inhabited(const struct type *type);
 static inline bool
 type_is_invalid(const struct type *type)
 {
-    assert(!TYPE_IS_RAW(type));
     return TYPE_IS_INVALID(type);
 }
 
@@ -216,8 +215,6 @@ type_same(const struct type *t1, const struct type *t2)
      */
     return t1 == t2;
 }
-
-struct type *type_make_raw(struct expr *raw);
 
 struct type *type_get_invalid(void);
 

@@ -15,7 +15,7 @@ decl_make(size_t size, enum decl_tag tag)
 }
 
 struct decl *
-decl_make_proc(struct symbol *sym, struct type *out,
+decl_make_proc(struct symbol *sym, struct expr *out,
                struct proc_arg *args, size_t args_count, struct expr *body)
 {
     struct decl_proc *decl;
@@ -24,7 +24,7 @@ decl_make_proc(struct symbol *sym, struct type *out,
     size = sizeof(struct decl_proc) + args_count * sizeof(struct proc_arg);
     decl = decl_make(size, DECL_PROC);
     decl->sym = sym;
-    decl->out = out;
+    decl->out_expr = out;
     decl->body = body;
     decl->args_count = args_count;
     if (args_count > 0)
@@ -49,24 +49,24 @@ decl_make_struct(struct symbol *sym, struct struct_field *fields,
 }
 
 struct decl *
-decl_make_type(struct symbol *sym, struct type *type)
+decl_make_type(struct symbol *sym, struct expr *type)
 {
     struct decl_type *decl;
 
     decl = decl_make(sizeof(struct decl_type), DECL_TYPE);
     decl->sym = sym;
-    decl->type = type;
+    decl->type_expr = type;
     return &decl->decl;
 }
 
 struct decl *
-decl_make_module(struct symbol *sym, struct type *sig, struct expr *block)
+decl_make_module(struct symbol *sym, struct expr *sig, struct expr *block)
 {
     struct decl_module *decl;
 
     decl = decl_make(sizeof(struct decl_module), DECL_MODULE);
     decl->sym = sym;
-    decl->module.sig = sig;
+    decl->module.sig_expr = sig;
     decl->block = block;
     return &decl->decl;
 }
@@ -93,14 +93,14 @@ decl_make_import(struct expr *expr)
 }
 
 struct decl *
-decl_make_var(struct symbol *sym, struct type *type, struct expr *value,
+decl_make_var(struct symbol *sym, struct expr *type, struct expr *value,
               bool mutable)
 {
     struct decl_var *decl;
 
     decl = decl_make(sizeof(struct decl_var), DECL_VAR);
     decl->sym = sym;
-    decl->type = type;
+    decl->type_expr = type;
     decl->value = value;
     decl->mutable = mutable;
     return &decl->decl;

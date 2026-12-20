@@ -266,18 +266,6 @@ type_intern(const struct type *key)
     return type;
 }
 
-// TODO: Eventually remove type raw
-struct type *
-type_make_raw(struct expr *raw)
-{
-    struct type *type;
-
-    type = arena_alloc_zero(&arena_type, sizeof(struct type));
-    type->tag = TYPE_RAW;
-    type->raw = raw;
-    return type;
-}
-
 struct type *
 type_get_invalid(void)
 {
@@ -802,10 +790,6 @@ type_format(FILE *out, const struct type *type)
     switch (type->tag) {
         case TYPE_INVALID:
             fprintf(out, "<invalid>");
-            break;
-
-        case TYPE_RAW:
-            fprintf(out, "<unresolved>");
             break;
 
         case TYPE_BOOL:

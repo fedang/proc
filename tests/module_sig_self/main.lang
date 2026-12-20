@@ -1,0 +1,5 @@
+module SelfType : @type_of(SelfType) {
+    proc f() {}
+}
+
+proc main() {}

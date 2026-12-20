@@ -347,42 +347,16 @@ parser_attrs(struct parser *state, struct attr_list **attrs)
 }
 
 /*
- * Types
- */
-// TODO: Parse types as normal expr and reinterpret them later
-static bool
-parser_type(struct parser *state, struct type **type)
-{
-    struct expr *expr;
-    int flags;
-
-    flags = parser_push_flags(state, PARSER_NOBLOCK | (state->flags & PARSER_PARENS));
-
-    /*
-     * Parse types as expressions at precedence 13 (prefix & postfix)
-     */
-    if (!parser_expr_prec(state, &expr, 13)) {
-        parser_pop_flags(state, flags);
-        return false;
-    }
-
-    parser_pop_flags(state, flags);
-    *type = type_make_raw(expr);
-    return true;
-}
-
-
-/*
  * Expressions
  */
 static bool
-parser_expr_strict(struct parser *state, struct expr **expr)
+parser_expr_strict(struct parser *state, struct expr **expr, unsigned base_prec)
 {
     bool ok;
     int flags;
 
     flags = parser_push_flags(state, PARSER_NOBLOCK | (state->flags & PARSER_PARENS));
-    ok = parser_expr_prec(state, expr, 0);
+    ok = parser_expr_prec(state, expr, base_prec);
     parser_pop_flags(state, flags);
     return ok;
 }
@@ -478,7 +452,7 @@ parser_expr_if(struct parser *state, struct expr **expr)
 
     start = parser_prev(state)->span;
 
-    if (!parser_expr_strict(state, &cond))
+    if (!parser_expr_strict(state, &cond, 0))
         goto fail;
 
     if (!parser_check(state, TOKEN_LBRACE, "Expected '{' after if condition"))
@@ -527,7 +501,7 @@ parser_expr_while(struct parser *state, struct expr **expr)
 
     start = parser_prev(state)->span;
 
-    if (!parser_expr_strict(state, &cond))
+    if (!parser_expr_strict(state, &cond, 0))
         return false;
 
     if (!parser_check(state, TOKEN_LBRACE, "Expected '{' after while condition"))
@@ -1243,7 +1217,7 @@ static bool
 parser_decl_proc(struct parser *state, struct decl **decl)
 {
     struct symbol *sym, *arg_sym;
-    struct type *out, *arg_type;
+    struct expr *out, *arg_type;
     struct expr *body;
     struct scratch_frame scratch;
     struct proc_arg *slot;
@@ -1270,13 +1244,13 @@ parser_decl_proc(struct parser *state, struct decl **decl)
                 goto fail;
 
             arg_type = NULL;
-            if (!parser_type(state, &arg_type))
+            if (!parser_expr_strict(state, &arg_type, 2))
                 goto fail;
 
             slot = scratch_append(&scratch, sizeof(struct proc_arg));
             memset(slot, 0, sizeof(struct proc_arg));
             slot->sym = arg_sym;
-            slot->type = arg_type;
+            slot->type_expr = arg_type;
             args_count++;
         } while (parser_match(state, TOKEN_COMMA));
 
@@ -1286,7 +1260,7 @@ parser_decl_proc(struct parser *state, struct decl **decl)
 
     out = NULL;
     if (parser_match(state, TOKEN_COLON)) {
-        if (!parser_type(state, &out))
+        if (!parser_expr_strict(state, &out, 2))
             goto fail;
     }
 
@@ -1316,7 +1290,7 @@ static bool
 parser_decl_struct(struct parser *state, struct decl **decl)
 {
     struct symbol *sym, *field_sym;
-    struct type *field_type;
+    struct expr *field_type;
     struct scratch_frame scratch;
     struct struct_field *slot;
     size_t fields_count;
@@ -1341,12 +1315,13 @@ parser_decl_struct(struct parser *state, struct decl **decl)
             goto fail;
 
         field_type = NULL;
-        if (!parser_type(state, &field_type))
+        if (!parser_expr_strict(state, &field_type, 2))
             goto fail;
 
         slot = scratch_append(&scratch, sizeof(struct struct_field));
         slot->name = field_sym;
-        slot->type = field_type;
+        slot->type_expr = field_type;
+        slot->type = NULL;
         slot->index = fields_count++;
 
         if (!parser_check_end(state, "Expected newline or ';' after field"))
@@ -1370,7 +1345,7 @@ static bool
 parser_decl_type(struct parser *state, struct decl **decl)
 {
     struct symbol *sym;
-    struct type *type;
+    struct expr *type;
     struct span start;
 
     start = parser_prev(state)->span;
@@ -1380,7 +1355,7 @@ parser_decl_type(struct parser *state, struct decl **decl)
 
     type = NULL;
     if (parser_match(state, TOKEN_EQ)) {
-        if (!parser_type(state, &type))
+        if (!parser_expr_strict(state, &type, 2))
             return false;
     }
 
@@ -1396,7 +1371,7 @@ static bool
 parser_decl_module(struct parser *state, struct decl **decl)
 {
     struct symbol *sym;
-    struct type *sig;
+    struct expr *sig;
     struct expr *block;
     struct span start;
 
@@ -1409,7 +1384,7 @@ parser_decl_module(struct parser *state, struct decl **decl)
 
     sig = NULL;
     if (parser_match(state, TOKEN_COLON)) {
-        if (!parser_type(state, &sig))
+        if (!parser_expr_strict(state, &sig, 2))
             return false;
     }
 
@@ -1522,7 +1497,7 @@ parser_decl_var(struct parser *state, struct decl **decl,
                 bool mutable)
 {
     struct symbol *name;
-    struct type *type;
+    struct expr *type;
     struct expr *value;
     struct span start;
 
@@ -1533,7 +1508,7 @@ parser_decl_var(struct parser *state, struct decl **decl,
 
     type = NULL;
     if (parser_match(state, TOKEN_COLON)) {
-        if (!parser_type(state, &type))
+        if (!parser_expr_strict(state, &type, 2))
             return false;
     }
 

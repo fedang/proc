@@ -1,0 +1,5 @@
+=== COMPILE EXIT: 1 ===
+main.lang:1: error: Cyclic dependency on module 'SelfType' before its signature is resolved
+    1 | module SelfType : @type_of(SelfType) {
+      |                            ^~~~~~~~
+info: Failed semantic analysis

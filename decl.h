@@ -36,6 +36,7 @@ struct binding;
 
 struct proc_arg {
     struct attr_list *attrs;
+    struct expr *type_expr;
     struct type *type;
     struct symbol *sym;
     unsigned slot;
@@ -64,6 +65,7 @@ struct decl {
 struct decl_proc {
     struct decl decl;
     struct symbol *sym;
+    struct expr *out_expr;
     struct type *out;
     struct expr *body;
     size_t args_count;
@@ -81,6 +83,7 @@ struct decl_struct {
 struct decl_type {
     struct decl decl;
     struct symbol *sym;
+    struct expr *type_expr;
     struct type *type;
 };
 
@@ -108,6 +111,7 @@ struct decl_import {
 struct decl_var {
     struct decl decl;
     struct symbol *sym;
+    struct expr *type_expr;
     struct type *type;
     struct expr *value;
     unsigned slot;
@@ -138,16 +142,16 @@ decl_set_attrs(struct decl *decl, struct attr_list *attrs)
     decl->attrs = attrs;
 }
 
-struct decl *decl_make_proc(struct symbol *sym, struct type *out,
+struct decl *decl_make_proc(struct symbol *sym, struct expr *out,
                             struct proc_arg *args, size_t args_count,
                             struct expr *body);
 
 struct decl *decl_make_struct(struct symbol *sym, struct struct_field *fields,
                               size_t fields_count);
 
-struct decl *decl_make_type(struct symbol *sym, struct type *type);
+struct decl *decl_make_type(struct symbol *sym, struct expr *type);
 
-struct decl *decl_make_module(struct symbol *sym, struct type *sig,
+struct decl *decl_make_module(struct symbol *sym, struct expr *sig,
                               struct expr *block);
 
 struct decl *decl_make_sig(struct symbol *sym, struct expr *block);
@@ -155,7 +159,7 @@ struct decl *decl_make_sig(struct symbol *sym, struct expr *block);
 struct decl *decl_make_import(struct expr *expr);
 
 
-struct decl *decl_make_var(struct symbol *sym, struct type *type,
+struct decl *decl_make_var(struct symbol *sym, struct expr *type,
                            struct expr *value, bool mutable);
 
 struct decl *decl_make_expr(struct expr *expr);
