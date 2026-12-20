@@ -1,5 +1,5 @@
 === COMPILE EXIT: 1 ===
-main.lang:19: error: Module type mismatch for 'Sub' in module 'BadModule': got '<signature>', but signature expects '<signature>'
+main.lang:19: error: Type mismatch for 'Sub' in module 'BadModule': got '<signature>', but signature expects '<signature>'
    19 |     module Sub : NestedB {
       |     ^~~~~~~~~~~~~~~~~~~~~~~
    20 |         proc value(): i32 { return 4 }
@@ -14,7 +14,7 @@ main.lang:10: info: Expected module declared in signature here
 main.lang:32: error: Type mismatch for 'value' in module 'BadType': got 'i64', but signature expects 'i32'
    32 |     var value: i64 = 9
       |     ^~~~~~~~~~~~~~~~~~
-main.lang:14: info: Expected type declared in signature here
+main.lang:14: info: Expected value declared in signature here
    14 |     var value: i32 = 3
       |     ^~~~~~~~~~~~~~~~~~
 main.lang:41: error: Symbol 'value' in module 'BadKind' is a type, but signature expects a value

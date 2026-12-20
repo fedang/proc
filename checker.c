@@ -162,15 +162,17 @@ checker_register_link(struct checker *state, struct binding *bind)
 {
     struct binding *prev;
     struct symbol *sym;
+    struct type *type, *prev_type;
     size_t idx;
 
     /*
      * Only external and exported symbols share a flat linker namespace
      * and can collide across modules.
      */
+    type = bind_get_type(bind);
     if (!BIND_IS_LINKED(bind) || bind->sym == symbol_underscore ||
         (!BIND_IS_EXTERN(bind) && !BIND_IS_EXPORT(bind)) ||
-        !bind->type || type_is_invalid(bind->type)) {
+        !type || type_is_invalid(type)) {
         return true;
     }
 
@@ -205,11 +207,12 @@ checker_register_link(struct checker *state, struct binding *bind)
                 return false;
             }
 
+            prev_type = bind_get_type(prev);
             if (prev->decl->tag != bind->decl->tag ||
-                !type_same(bind->type, prev->type)) {
+                !type_same(type, prev_type)) {
                 TYCHK_ERROR(state, bind->decl->span,
     				        "Conflicting declaration for external symbol '%pS': got '%pT', expected '%pT'\n",
-                            sym, bind->type, prev->type);
+                            sym, type, prev_type);
                 TYCHK_INFO(state, prev->decl->span,
                            "Previous declaration of '%pS' was here\n", sym);
                 return false;
@@ -1069,6 +1072,9 @@ checker_eval_import(struct checker *state, struct scope *curr_scope,
                 return NULL;
 
             if (!bind_is_module(bind) || !bind->module) {
+                if (!bind_is_valid(bind))
+                    return NULL;
+
                 TYCHK_ERROR(state, path->span,
                             "'%pS' is not a module\n",
                             segment);
@@ -1144,6 +1150,9 @@ checker_eval_import(struct checker *state, struct scope *curr_scope,
             return NULL;
 
         if (!bind_is_module(bind) || !bind->module) {
+            if (!bind_is_valid(bind))
+                return NULL;
+
             TYCHK_ERROR(state, path->span,
                         "'%pS' is not a module\n", access->field);
             return NULL;
@@ -1270,7 +1279,7 @@ checker_seal_module(struct checker *state, struct decl_module *mod)
 {
     struct scope *scope, *sig_scope;
     struct binding *bind, *sig_bind;
-    struct type *type, *sig_type, *seal_type;
+    struct type *type, *sig_type;
     bool ok = true;
 
     scope = mod->module.scope;
@@ -1384,10 +1393,7 @@ checker_seal_module(struct checker *state, struct decl_module *mod)
         if (bind_is_module(bind) || !SCOPE_IS_OPAQUE(sig_scope))
             continue;
 
-        seal_type = sig_rebind_type(sig_bind->type, scope, sig_scope, true);
-        if (!checker_cmp(state, bind->type, seal_type)) {
-            bind->seal_type = seal_type;
-        }
+        bind->seal_type = sig_rebind_type(sig_bind->type, scope, sig_scope, true);
     }
 
     return ok;
@@ -1440,7 +1446,8 @@ checker_resolve_module(struct checker *state, struct decl_module *mod)
             sig_bind = scope_lookup_local(sig_scope, bind->sym);
             if (!sig_bind) {
                 BIND_SET_FLAG(bind, BIND_SEALED);
-            } else if (bind_has_type(sig_bind) &&
+            } else if (kind_same(bind->kind, sig_bind->kind) &&
+                       bind_has_type(sig_bind) &&
                        sig_bind->resolve == RESOLVE_DONE &&
                        bind_is_valid(sig_bind)) {
                 bind->seal_type = sig_rebind_type(sig_bind->type, scope,
@@ -1500,6 +1507,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                    bind->sym);
 
         bind->kind = kind_get_invalid();
+        bind->resolve = RESOLVE_DONE;
         return false;
     }
 

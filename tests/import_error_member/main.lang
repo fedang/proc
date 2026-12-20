@@ -1,0 +1,11 @@
+module B {}
+
+module A {
+    import B { missing }
+}
+
+import A.missing.foo
+
+proc main(): i32 {
+    return 0
+}

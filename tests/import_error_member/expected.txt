@@ -1,0 +1,5 @@
+=== COMPILE EXIT: 1 ===
+main.lang:4: error: Module 'B' has no member named 'missing'
+    4 |     import B { missing }
+      |     ^~~~~~~~~~~~~~~~~~~~
+info: Failed semantic analysis
