@@ -23,7 +23,7 @@ SANFLAGS = -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-re
 COVFLAGS = --coverage -O0
 LDFLAGS +=
 
-.PHONY: all clean valgrind
+.PHONY: all clean
 
 all: $(BIN) $(SAN_BIN) $(COV_BIN)
 
@@ -52,6 +52,3 @@ $(COV_DIR)/%.o: %.c | $(COV_DIR)
 
 clean:
 	rm -rf $(BIN) $(SAN_BIN) $(COV_BIN) $(BUILD)
-
-valgrind: $(BIN)
-	valgrind --leak-check=full --track-origins=yes ./$(BIN)

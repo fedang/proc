@@ -6,8 +6,9 @@ set -u
 COMPILER=${COMPILER:-}
 TESTDIR=${TESTDIR:-"./tests"}
 TIMEOUT="${TIMEOUT:-10}"
-COV=0
+MODE=normal
 COV_DIR=${COV_DIR:-"./build/cov"}
+VALGRIND_DIR=${VALGRIND_DIR:-"./build/valgrind"}
 BLESS=0
 FORCE=0
 VERBOSE=0
@@ -26,8 +27,12 @@ Options:
         show full output for matching tests
   -d,--dry
         dry run (show the name and status) the matching tests
-  -c,--cov
+  -V,--valgrind
+        run the compiler under valgrind
+  -C,--coverage
         run tests with coverage and write a report
+  -S,--sanitizer
+        run tests with the sanitizer build
   -h,--help
         display this help and exit
 EOF
@@ -52,8 +57,16 @@ while [ $# -gt 0 ]; do
             DRY=1
             shift
             ;;
-        -c|--cov)
-            COV=1
+        -V|--valgrind)
+            MODE=valgrind
+            shift
+            ;;
+        -C|--coverage)
+            MODE=coverage
+            shift
+            ;;
+        -S|--sanitizer)
+            MODE=sanitizer
             shift
             ;;
         -h|--help)
@@ -75,12 +88,17 @@ done
 
 if [ -z "$COMPILER" ]
 then
-    if [ "$COV" -eq 1 ]
-    then
-        COMPILER="./comp-cov"
-    else
-        COMPILER="./comp"
-    fi
+    case "$MODE" in
+        coverage)
+            COMPILER="./comp-cov"
+            ;;
+        sanitizer)
+            COMPILER="./comp-san"
+            ;;
+        *)
+            COMPILER="./comp"
+            ;;
+    esac
 fi
 
 [ -x "$COMPILER" ] || { printf 'error: compiler not executable: %s\n' "$COMPILER" >&2; exit 2; }
@@ -89,13 +107,24 @@ COMPILER="$(CDPATH= cd -- "$(dirname -- "$COMPILER")" && pwd)/$(basename -- "$CO
 [ -d "$TESTDIR" ] || { printf 'error: tests dir not found: %s\n' "$TESTDIR" >&2; exit 2; }
 TESTDIR="$(CDPATH= cd -- "$TESTDIR" && pwd)"
 
-if [ "$COV" -eq 1 ]
+if [ "$MODE" = coverage ]
 then
     [ -d "$COV_DIR" ] || { printf 'error: coverage dir not found: %s (run make comp-cov)\n' "$COV_DIR" >&2; exit 2; }
     COV_DIR="$(CDPATH= cd -- "$COV_DIR" && pwd)"
     if [ "$DRY" -eq 0 ]
     then
         rm -f "$COV_DIR"/*.gcda
+    fi
+fi
+
+if [ "$MODE" = valgrind ]
+then
+    command -v valgrind >/dev/null 2>&1 || { printf 'error: valgrind not found\n' >&2; exit 2; }
+    if [ "$DRY" -eq 0 ]
+    then
+        rm -rf "$VALGRIND_DIR"
+        mkdir -p "$VALGRIND_DIR"
+        VALGRIND_DIR="$(CDPATH= cd -- "$VALGRIND_DIR" && pwd)"
     fi
 fi
 
@@ -250,7 +279,15 @@ run_test() {
         fi
         [ -f flags ] && set -- "$@" $(grep -v '^[[:space:]]*#' flags)
         printf 'cd %s && %s %s -o %s\n' "$dir" "$COMPILER" "$*" "$out/out.elf" >"$out/out.cmd"
-        timeout "$TIMEOUT" $STDBUF "$COMPILER" "$@" -o "$out/out.elf" >"$out/out.compile" 2>&1
+        if [ "$MODE" = valgrind ]
+        then
+            timeout "$TIMEOUT" $STDBUF valgrind --leak-check=full --track-origins=yes \
+                --errors-for-leak-kinds=none --error-exitcode=99 \
+                --log-file="$VALGRIND_DIR/$name.log" \
+                "$COMPILER" "$@" -o "$out/out.elf" >"$out/out.compile" 2>&1
+        else
+            timeout "$TIMEOUT" $STDBUF "$COMPILER" "$@" -o "$out/out.elf" >"$out/out.compile" 2>&1
+        fi
         exit $?
     ) 2>/dev/null
     c_rc=$?
@@ -295,6 +332,7 @@ run_test() {
             if [ "$VERBOSE" -eq 1 ]
             then
                 [ -f "$out/out.cmd" ] && printf 'cmd: %s\n' "$(cat "$out/out.cmd")"
+                [ "$MODE" = valgrind ] && [ -s "$VALGRIND_DIR/$name.log" ] && cat "$VALGRIND_DIR/$name.log"
                 cat "$out/actual.txt"
             fi
             FAIL=$((FAIL + 1))
@@ -325,6 +363,7 @@ run_test() {
         if [ "$VERBOSE" -eq 1 ]
         then
             [ -f "$out/out.cmd" ] && printf 'cmd: %s\n' "$(cat "$out/out.cmd")"
+            [ "$MODE" = valgrind ] && [ -s "$VALGRIND_DIR/$name.log" ] && cat "$VALGRIND_DIR/$name.log"
             cat "$out/diff.txt"
         fi
         FAIL=$((FAIL + 1))
@@ -368,7 +407,12 @@ fi
 rc=0
 [ "$FAIL" -eq 0 ] && [ "$MISSING" -eq 0 ] || rc=1
 
-if [ "$COV" -eq 1 ] && [ "$DRY" -eq 0 ]
+if [ "$MODE" = valgrind ] && [ "$DRY" -eq 0 ]
+then
+    printf 'valgrind: logs: %s\n' "$VALGRIND_DIR"
+fi
+
+if [ "$MODE" = coverage ] && [ "$DRY" -eq 0 ]
 then
     coverage_report || rc=1
 fi

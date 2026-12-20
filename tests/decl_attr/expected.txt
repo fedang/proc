@@ -11,4 +11,7 @@ main.lang:8: error: Attributes are not implemented yet
 main.lang:11: error: Attribute '#ABC' is not allowed on procedures
    11 | #X.ABC
       | ^~~~~~
+main.lang:12: error: Attribute '#X' is not allowed on procedures
+   12 | #X(1, 2, 3)
+      | ^~~~~~~~~~~
 info: Failed semantic analysis
