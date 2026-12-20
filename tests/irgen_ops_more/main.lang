@@ -1,0 +1,33 @@
+struct Empty {}
+struct Wrap { e: Empty; x: i32 }
+struct P { a: i32; b: i32 }
+
+var zero_fill: [i32, 0] = @fill(0, 0)
+
+module Ext {
+    proc ext(e: Empty, a: i32, b: i64): i32
+}
+
+proc inc(p: *i32): i32 {
+    return *p + 1
+}
+
+proc cast_same(x: i32): i32 {
+    return @cast(i32, x)
+}
+
+proc main(): i32 {
+    var v: i32 = 4
+    if inc(&v) != 5 { return 1 }
+    if *(&v) != 4 { return 2 }
+    if cast_same(v) != 4 { return 3 }
+    var w: Wrap = Wrap { e = @zero(); x = 9 }
+    if w.x != 9 { return 4 }
+    var arr: [Empty, 2] = [Empty{}, Empty{}]
+    var e = arr[1]
+    var val: P = P { a = 7; b = 8 }
+    var p: *P = &val
+    var pp: **P = &p
+    if pp.a != 7 || pp.b != 8 { return 5 }
+    return 0
+}

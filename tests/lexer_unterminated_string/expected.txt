@@ -1,0 +1,7 @@
+=== COMPILE EXIT: 1 ===
+main.lang:1: error: Expected expression
+    1 | var s: *u8 = "abc
+      |              ^~~~~
+    2 | proc main() {}
+    3 | 
+      |

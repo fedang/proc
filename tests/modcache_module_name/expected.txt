@@ -1,0 +1,2 @@
+=== COMPILE EXIT: 1 ===
+module.lang: error: 'module.lang' must be inside a named directory

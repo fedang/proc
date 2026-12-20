@@ -1,0 +1,128 @@
+=== COMPILE EXIT: 1 ===
+main.lang:2: error: Unknown type 'Missing'
+    2 | type BadAlias = Missing
+      |                 ^~~~~~~
+main.lang:7: error: Expected return value of type 'i32'
+    7 |         return
+      |         ^~~~~~
+main.lang:9: error: Cannot return type '*u8' from procedure expecting 'i32'
+    9 |     return "bad"
+      |     ^~~~~~~~~~~~
+main.lang:12: error: Cannot return type '<integer>' from procedure expecting 'void'
+   12 |     return 1
+      |     ^~~~~~~~
+main.lang:16: error: Expected integer constant expression, but got 'bool'
+   16 |     var a = @fill(1, true)
+      |                      ^~~~
+main.lang:17: error: Invalid type expression
+   17 |     var b = @zero(1)
+      |                   ^
+main.lang:18: error: Expected 0 or 1 argument: @zero() or @zero(type)
+   18 |     var c = @zero(i32, i32)
+      |             ^~~~~~~~~~~~~~~
+main.lang:19: error: Expected 1 argument: @slice(array)
+   19 |     var d = @slice()
+      |             ^~~~~~~~
+main.lang:20: error: Expected 1 argument: @slice(array)
+   20 |     var e = @slice(i32, i32)
+      |             ^~~~~~~~~~~~~~~~
+main.lang:21: error: Expected an array or pointer to array, but got '<integer>'
+   21 |     var f = @slice(1)
+      |             ^~~~~~~~~
+main.lang:22: error: Expected 2 arguments: @cast(type, expr)
+   22 |     var g = @cast(i32)
+      |             ^~~~~~~~~~
+main.lang:23: error: Expected 2 arguments: @cast(type, expr)
+   23 |     var h = @cast(i32, 1, 2)
+      |             ^~~~~~~~~~~~~~~~
+main.lang:24: error: Invalid type expression
+   24 |     var i = @cast(1, 2)
+      |                   ^
+main.lang:25: error: Unsupported non-scalar cast from type '<integer>' to 'P'
+   25 |     var j = @cast(P, 1)
+      |             ^~~~~~~~~~~
+main.lang:26: error: Unsupported non-scalar cast from type 'never' to 'P'
+   26 |     var k = @cast(P, exit())
+      |             ^~~~~~~~~~~~~~~~
+main.lang:27: error: Unsupported non-scalar cast from type 'P' to 'i32'
+   27 |     var l = @cast(i32, P { a = 1 })
+      |             ^~~~~~~~~~~~~~~~~~~~~~~
+main.lang:30: error: Expected 1 argument and no block
+   30 |     var o = @count_of()
+      |             ^~~~~~~~~~~
+main.lang:31: error: Expected 2 arguments: @offset_of(type, field)
+   31 |     var q = @offset_of(i32)
+      |             ^~~~~~~~~~~~~~~
+main.lang:32: error: Cannot infer type of variable 'r'
+   32 |     var r = @zero()
+      |             ^~~~~~~
+main.lang:33: error: Cannot infer type of variable 's'
+   33 |     var s = @undef()
+      |             ^~~~~~~~
+main.lang:34: error: Expected 1 or 2 arguments: @fill(value) or @fill(value, count)
+   34 |     var t = @fill(1, 2, 3)
+      |             ^~~~~~~~~~~~~~
+main.lang:35: error: Undefined variable 'does_not_exist'
+   35 |     var u = @fill(does_not_exist)
+      |                   ^~~~~~~~~~~~~~
+main.lang:36: error: Cannot index pointer to unsized type 'O'
+   36 |     var v = @fill(p[0])
+      |                   ^~~~
+main.lang:37: error: Unknown builtin macro '@find'
+   37 |     var w = @find(1)
+      |             ^~~~~~~~
+main.lang:38: error: '@type_of' produces a type and cannot be used as a value
+   38 |     var x = @type_of(i32)
+      |             ^~~~~~~~~~~~~
+main.lang:39: error: Modulo by zero in constant expression
+   39 |     var y = @cast(i32, 1 % 0)
+      |                        ^~~~~
+main.lang:40: error: Expected array target type for @fill, but got 'i32'
+   40 |     var z: i32 = @fill(1)
+      |                  ^~~~~~~~
+main.lang:41: error: Cannot initialize variable of type '[i32, 2]' with type '[bool, 2]'
+   41 |     var aa: [i32, 2] = @fill(true, 2)
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:42: error: Expected integer constant expression, but got 'bool'
+   42 |     var ab: [i32, 2] = @fill(1, true)
+      |                                 ^~~~
+main.lang:43: error: Undefined variable 'does_not_exist'
+   43 |     var ac2: [i32, 2] = @fill(1, does_not_exist)
+      |                                  ^~~~~~~~~~~~~~
+main.lang:44: error: Expression is not a compile-time constant
+   44 |     var ad2: [i32, n] = @zero()
+      |                    ^
+main.lang:45: error: Expression is not a compile-time constant
+   45 |     var ae2 = @fill(1, n)
+      |                        ^
+main.lang:46: error: Expected 1 argument and no block
+   46 |     var sz1 = @size_of()
+      |               ^~~~~~~~~~
+main.lang:47: error: Expected 1 argument and no block
+   47 |     var sz2 = @size_of(i32, i32)
+      |               ^~~~~~~~~~~~~~~~~~
+main.lang:48: error: Expected 1 argument and no block
+   48 |     var sz3 = @size_of(i32) { }
+      |               ^~~~~~~~~~~~~~~~~
+main.lang:49: error: Expected 1 argument and no block
+   49 |     var al1 = @align_of()
+      |               ^~~~~~~~~~~
+main.lang:50: error: Cannot infer type of @cast argument
+   50 |     var cv1 = @cast(i32, @fill(1))
+      |                          ^~~~~~~~
+main.lang:51: error: Undefined variable 'does_not_exist'
+   51 |     var sl1 = @slice(does_not_exist)
+      |                      ^~~~~~~~~~~~~~
+main.lang:52: error: Undefined variable 'does_not_exist'
+   52 |     var fl1 = @fill(does_not_exist, 2)
+      |                     ^~~~~~~~~~~~~~
+main.lang:54: error: Expected 0 or 1 argument: @zero() or @zero(type)
+   54 |     var ac = @zero(i32) { }
+      |              ^~~~~~~~~~~~~~
+main.lang:55: error: Expected 1 or 2 arguments: @fill(value) or @fill(value, count)
+   55 |     var ad = @fill()
+      |              ^~~~~~~
+main.lang:56: error: Expected 2 arguments: @cast(type, expr)
+   56 |     var ae = @cast(i32, 1) { }
+      |              ^~~~~~~~~~~~~~~~~
+info: Failed semantic analysis

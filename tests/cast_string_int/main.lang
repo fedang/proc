@@ -1,0 +1,6 @@
+proc main(): i32 {
+    var text: *u8 = "x"
+    var addr: i64 = @cast(i64, "y")
+    if addr == 0 { return 1 }
+    return 0
+}

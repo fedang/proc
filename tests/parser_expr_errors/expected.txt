@@ -1,0 +1,115 @@
+=== COMPILE EXIT: 1 ===
+main.lang:1: error: Expected expression
+    1 | proc e1() { var x = f(;) }
+      |                       ^
+main.lang:2: error: Expected expression
+    2 | proc e2() { var x = f(1, ;) }
+      |                          ^
+main.lang:3: error: Expected ')' after argument list
+    3 | proc e3() { var x = f(1, 2 ;) }
+      |                            ^
+main.lang:4: error: Expected expression
+    4 | proc e4() { var x = a[;] }
+      |                       ^
+main.lang:5: error: Expected ']' after index
+    5 | proc e5() { var x = a[0 ;] }
+      |                         ^
+main.lang:6: error: Expected '{' after 'struct'
+    6 | proc e6() { var x = struct ; }
+      |                            ^
+main.lang:7: error: Expected '{' after 'sig'
+    7 | proc e7() { var x = sig ; }
+      |                         ^
+main.lang:8: error: Expected field name
+    8 | proc e8() { var x = Foo { 1 = 2 } }
+      |                           ^
+main.lang:9: error: Expected expression
+    9 | proc e9() { var x = Foo { a = ; } }
+      |                               ^
+main.lang:10: error: Expected newline or ';' after field assignment
+   10 | proc e10() { var x = Foo { a = 1 junk } }
+      |                                  ^~~~
+main.lang:11: error: Expected separator or terminator after field name
+   11 | proc e11() { var x = Foo { a junk } }
+      |                              ^~~~
+main.lang:13: error: Expected ']' after array
+   13 | proc e13() { var x = [1, 2 ;] }
+      |                            ^
+main.lang:14: error: Expected macro name after '@'
+   14 | proc e14() { var x = @ ; }
+      |                        ^
+main.lang:15: error: Expected expression
+   15 | proc e15() { var x = @foo( ;) }
+      |                            ^
+main.lang:16: error: Expected expression
+   16 | proc e16() { var x = @foo() { ; } }
+      |                               ^
+main.lang:17: error: Expected expression
+   17 | proc e17() { var x = - ; }
+      |                        ^
+main.lang:18: error: Expected expression
+   18 | proc e18() { var x = ! ; }
+      |                        ^
+main.lang:19: error: Expected expression
+   19 | proc e19() { var x = * ; }
+      |                        ^
+main.lang:20: error: Expected expression
+   20 | proc e20() { var x = & ; }
+      |                        ^
+main.lang:21: error: Expected ')' after expr
+   21 | proc e21() { var x = (1 ;) }
+      |                         ^
+main.lang:22: error: Expected expression
+   22 | proc e22() { var x = (;) }
+      |                       ^
+main.lang:23: error: Expected field name after '.'
+   23 | proc e23() { var x = obj.; }
+      |                          ^
+main.lang:24: error: Expected field name after '.'
+   24 | proc e24() { var x = obj.1 }
+      |                          ^
+main.lang:25: error: Expected expression
+   25 | proc e25() { #x ; }
+      |                 ^
+main.lang:26: error: Expected '{' after if condition
+   26 | proc e26() { var x = if true ; }
+      |                              ^
+main.lang:27: error: Expected '{' or 'if' after else
+   27 | proc e27() { var x = if true { } else ; }
+      |                                       ^
+main.lang:28: error: Expected '{' after if condition
+   28 | proc e28() { var x = if true { } else if true ; { } }
+      |                                               ^
+main.lang:29: error: Expected expression
+   29 | proc e29() { var x = while ; { } }
+      |                            ^
+main.lang:30: error: Expected '{' after while condition
+   30 | proc e30() { var x = while true ; }
+      |                                 ^
+main.lang:31: error: Expected expression
+   31 | proc e31() { var x = while true { ; } }
+      |                                   ^
+main.lang:32: error: Expected expression
+   32 | proc e32() { var x = [;] }
+      |                       ^
+main.lang:33: error: Expected expression
+   33 | proc e33() { if true { var x = ; } }
+      |                                ^
+main.lang:34: error: Expected expression
+   34 | proc e34() { if true { } else { var x = ; } }
+      |                                         ^
+main.lang:35: error: Expected expression
+   35 | proc e35() { var x = (#a) }
+      |                         ^
+main.lang:36: error: Expected attribute name immediately after '#'
+   36 | proc e36() { var x = (# 1) }
+      |                         ^
+main.lang:37: error: Expected expression
+   37 | proc e37() { var x = struct { a = ; } }
+      |                                   ^
+main.lang:38: error: Expected expression
+   38 | proc e38() { var x = sig { var x = ; } }
+      |                                    ^
+main.lang:39: error: Expected expression
+   39 | proc e39() { var x = 1 + ; }
+      |                          ^

@@ -1,0 +1,23 @@
+=== COMPILE EXIT: 1 ===
+main.lang:1: error: Attributes are not implemented yet
+    1 | attr A
+      | ^~~~~~
+main.lang:3: error: Attribute '#A' is not allowed on struct declarations
+    3 | #A
+      | ^~
+main.lang:7: error: Attribute '#A' is not allowed on type declarations
+    7 | #A
+      | ^~
+main.lang:10: error: Attribute '#A' is not allowed on types
+   10 | type PTR = *#A int;
+      |             ^~
+main.lang:11: error: Attribute '#A' is not allowed on types
+   11 | type PTR2 = *#A *int;
+      |              ^~
+main.lang:12: error: Attribute '#A' is not allowed on types
+   12 | type PTR3 = *#A *#A *int;
+      |              ^~
+main.lang:13: error: Attribute '#A' is not allowed on types
+   13 | type PTR4 = *#A *#A *int;
+      |              ^~
+info: Failed semantic analysis

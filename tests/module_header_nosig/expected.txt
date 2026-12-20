@@ -1,0 +1,5 @@
+=== COMPILE EXIT: 1 ===
+main.lang:1: error: Module header 'main' must specify a signature
+    1 | module main
+      | ^~~~~~~~~~~
+info: Failed semantic analysis

@@ -1,0 +1,13 @@
+=== COMPILE EXIT: 1 ===
+main.lang:5: error: Module 'MissingMod' is missing 'T' required by signature 'S'
+    5 | module MissingMod: S {
+      | ^~~~~~~~~~~~~~~~~~~~~~~
+    6 | }
+      |
+main.lang:2: info: Symbol 'T' is required by signature here
+    2 |     type T
+      |     ^~~~~~
+main.lang:8: error: Unknown type 'NoSuchType'
+    8 |     type T = NoSuchType
+      |              ^~~~~~~~~~
+info: Failed semantic analysis

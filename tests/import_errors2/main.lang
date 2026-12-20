@@ -1,0 +1,17 @@
+module M {
+    proc f() {}
+    var x: i32 = 1
+}
+
+proc local_fn() {}
+proc bad_local(): NoSuchType
+
+import M { x: alias }
+import M { y = 1 }
+import M { z = missing.member }
+import M.p
+import 42
+import struct { a }
+import local_fn
+import bad_local
+proc main(): i32 { return 0 }

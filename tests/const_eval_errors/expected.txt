@@ -1,0 +1,47 @@
+=== COMPILE EXIT: 1 ===
+main.lang:2: error: Modulo by zero in constant expression
+    2 | var bad_mod_arr: [u8, 1 % 0] = @zero()
+      |                       ^~~~~
+main.lang:5: error: Shift amount out of bounds in constant expression
+    5 | var bad_shl_arr: [u8, 1 << 64] = @zero()
+      |                       ^~~~~~~
+main.lang:6: error: Shift amount out of bounds in constant expression
+    6 | var bad_shr_arr: [u8, 1 >> -1] = @zero()
+      |                       ^~~~~~~
+main.lang:1: error: Modulo by zero in constant expression
+    1 | var bad_mod_u: u64 = 1 % 0
+      |                      ^~~~~
+main.lang:3: error: Shift amount out of bounds in constant expression
+    3 | var bad_shl_typed: u8 = 1 << 8
+      |                         ^~~~~~
+main.lang:4: error: Shift amount out of bounds in constant expression
+    4 | var bad_shr_typed: i64 = 1 >> -1
+      |                          ^~~~~~~
+main.lang:8: error: Global variable 'bad_addr' does not have a constant initializer
+    8 | var bad_addr: *i32 = &g_base
+      |                      ^~~~~~~
+main.lang:10: error: Global variable 'g_range' does not have a constant initializer
+   10 | var g_range: range = 1..2
+      |                      ^~~~
+main.lang:11: error: Global variable 'g_str_eq' does not have a constant initializer
+   11 | var g_str_eq: bool = "a" == "b"
+      |                      ^~~~~~~~~~
+main.lang:12: error: Global variable 'g_ptr_str_eq' does not have a constant initializer
+   12 | var g_ptr_str_eq: bool = @cast(*u8, 0) == "s"
+      |                          ^~~~~~~~~~~~~~~~~~~~
+main.lang:13: error: Modulo by zero in constant expression
+   13 | var g_short_err: bool = true && (1 % 0 == 0)
+      |                                  ^~~~~
+main.lang:14: error: Modulo by zero in constant expression
+   14 | var g_short_err2: bool = false || (1 % 0 == 0)
+      |                                    ^~~~~
+main.lang:17: error: Expression is not a compile-time constant
+   17 |     var a: [i32, n] = @zero()
+      |                  ^
+main.lang:18: error: Expression is not a compile-time constant
+   18 |     var b: [i32, n + 1] = @zero()
+      |                  ^~~~~
+main.lang:19: error: Expression is not a compile-time constant
+   19 |     var c = @fill(1, n)
+      |                      ^
+info: Failed semantic analysis

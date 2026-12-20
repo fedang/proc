@@ -1,0 +1,35 @@
+=== COMPILE EXIT: 1 ===
+main.lang:9: error: Import extraction uses '=', not ':'
+    9 | import M { x: alias }
+      |        ^~~~~~~~~~~~~~
+main.lang:10: error: Extraction alias must be a simple identifier
+   10 | import M { y = 1 }
+      |                ^
+main.lang:11: error: Extraction alias must be a simple identifier
+   11 | import M { z = missing.member }
+      |                ^~~~~~~~~~~~~~
+main.lang:13: error: Invalid expression in import path
+   13 | import 42
+      |        ^~
+main.lang:14: error: Expected module path in import
+   14 | import struct { a }
+      | ^~~~~~~~~~~~~~~~~~~
+main.lang:15: error: Redefinition of symbol 'local_fn'
+   15 | import local_fn
+      | ^~~~~~~~~~~~~~~
+main.lang:6: info: Symbol 'local_fn' was originally declared here
+    6 | proc local_fn() {}
+      | ^~~~~~~~~~~~~~~~~~
+main.lang:16: error: Redefinition of symbol 'bad_local'
+   16 | import bad_local
+      | ^~~~~~~~~~~~~~~~
+main.lang:7: info: Symbol 'bad_local' was originally declared here
+    7 | proc bad_local(): NoSuchType
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:7: error: Unknown type 'NoSuchType'
+    7 | proc bad_local(): NoSuchType
+      |                   ^~~~~~~~~~
+main.lang:12: error: Module 'M' has no member named 'p'
+   12 | import M.p
+      |        ^~~
+info: Failed semantic analysis

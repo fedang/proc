@@ -1,0 +1,6 @@
+sig S {
+    proc main()
+}
+module main: S
+module main: S
+proc main() {}

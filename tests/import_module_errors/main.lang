@@ -1,0 +1,5 @@
+import badparse
+import badlex
+import baddef
+import badreg
+proc main(): i32 { return 0 }

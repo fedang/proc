@@ -1,0 +1,43 @@
+=== COMPILE EXIT: 1 ===
+main.lang:2: error: Procedure 'body' in signature cannot have a body
+    2 |     proc body() { }
+      |     ^~~~~~~~~~~~~~~
+main.lang:3: error: Variable 'missing_type' in signature must have a type
+    3 |     var missing_type
+      |     ^~~~~~~~~~~~~~~~
+main.lang:4: error: Variable 'value' in signature cannot have an initializer
+    4 |     var value: i32 = 1
+      |     ^~~~~~~~~~~~~~~~~~
+main.lang:5: error: Struct declarations are not allowed inside signature, use 'type' instead
+    5 |     struct Nope { x: i32 }
+      |     ^~~~~~~~~~~~~~~~~~~~~~
+main.lang:6: error: Imports are not allowed inside signature
+    6 |     import M
+      |     ^~~~~~~~
+main.lang:7: error: Declaration of this kind is not allowed inside signature
+    7 |     attr A
+      |     ^~~~~~
+main.lang:8: error: Declaration of this kind is not allowed inside signature
+    8 |     module N {}
+      |     ^~~~~~~~~~~
+main.lang:11: error: Redefinition of symbol 'dup'
+   11 |     proc dup()
+      |     ^~~~~~~~~~
+main.lang:10: info: Symbol 'dup' was originally declared here
+   10 |     proc dup()
+      |     ^~~~~~~~~~
+main.lang:13: error: Redefinition of symbol 'S'
+   13 | sig S {}
+      | ^~~~~~~~
+main.lang:1: info: Symbol 'S' was originally declared here
+    1 | sig S {
+      | ^~~~~~~~
+    2 |     proc body() { }
+      | ...
+   11 |     proc dup()
+   12 | }
+      |
+main.lang:14: error: Signature 'NoBody' has a malformed body
+   14 | sig NoBody
+      | ^~~~~~~~~~
+info: Failed semantic analysis

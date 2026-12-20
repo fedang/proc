@@ -1,0 +1,16 @@
+sig S {
+    var x: i32
+    let y: i32
+    proc f()
+}
+module M: S {
+    let x: i32 = 1
+    var y: i32 = 1
+    proc f() {}
+}
+module BadType: S {
+    var x: i64 = 1
+    let y: i32 = 1
+    proc f() {}
+}
+proc main(): i32 { return 0 }

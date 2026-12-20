@@ -1,0 +1,32 @@
+module Ext {
+    proc ext_0(); proc ext_1(); proc ext_2(); proc ext_3(); proc ext_4();
+    proc ext_5(); proc ext_6(); proc ext_7(); proc ext_8(); proc ext_9();
+    proc ext_10(); proc ext_11(); proc ext_12(); proc ext_13(); proc ext_14();
+    proc ext_15(); proc ext_16(); proc ext_17(); proc ext_18(); proc ext_19();
+    proc ext_20(); proc ext_21(); proc ext_22(); proc ext_23(); proc ext_24();
+    proc ext_25(); proc ext_26(); proc ext_27(); proc ext_28(); proc ext_29();
+    proc ext_30(); proc ext_31(); proc ext_32(); proc ext_33(); proc ext_34();
+    proc ext_35(); proc ext_36(); proc ext_37(); proc ext_38(); proc ext_39();
+    proc ext_40(); proc ext_41(); proc ext_42(); proc ext_43(); proc ext_44();
+    proc ext_45(); proc ext_46(); proc ext_47(); proc ext_48(); proc ext_49();
+    proc ext_50(); proc ext_51(); proc ext_52(); proc ext_53(); proc ext_54();
+    proc ext_55(); proc ext_56(); proc ext_57(); proc ext_58(); proc ext_59();
+    proc ext_60(); proc ext_61(); proc ext_62(); proc ext_63(); proc ext_64();
+    proc ext_65(); proc ext_66(); proc ext_67(); proc ext_68(); proc ext_69();
+    proc ext_70(); proc ext_71(); proc ext_72(); proc ext_73(); proc ext_74();
+    proc ext_75(); proc ext_76(); proc ext_77(); proc ext_78(); proc ext_79();
+    proc ext_80(); proc ext_81(); proc ext_82(); proc ext_83(); proc ext_84();
+    proc ext_85(); proc ext_86(); proc ext_87(); proc ext_88(); proc ext_89();
+    proc ext_90(); proc ext_91(); proc ext_92(); proc ext_93(); proc ext_94();
+    proc ext_95(); proc ext_96(); proc ext_97(); proc ext_98(); proc ext_99();
+    proc ext_100(); proc ext_101(); proc ext_102(); proc ext_103(); proc ext_104();
+    proc ext_105(); proc ext_106(); proc ext_107(); proc ext_108(); proc ext_109();
+    proc ext_110(); proc ext_111(); proc ext_112(); proc ext_113(); proc ext_114();
+    proc ext_115(); proc ext_116(); proc ext_117(); proc ext_118(); proc ext_119();
+    proc ext_120(); proc ext_121(); proc ext_122(); proc ext_123(); proc ext_124();
+    proc ext_125(); proc ext_126(); proc ext_127(); proc ext_128(); proc ext_129();
+    proc ext_130(); proc ext_131(); proc ext_132(); proc ext_133(); proc ext_134();
+    proc ext_135(); proc ext_136(); proc ext_137(); proc ext_138(); proc ext_139();
+}
+
+proc main(): i32 { return 0 }

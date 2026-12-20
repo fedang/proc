@@ -1,0 +1,10 @@
+sig S {
+    type T
+    type Pair = [*T, 2]
+}
+module MissingMod: S {
+}
+module Invalid: S {
+    type T = NoSuchType
+}
+proc main(): i32 { return 0 }

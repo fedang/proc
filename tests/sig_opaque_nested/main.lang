@@ -1,0 +1,45 @@
+struct Named { x: i32 }
+sig S {
+    type T
+    type Pair = [*T, 2]
+    type Slice = [*T]
+    type PlainArr = [i32, 2]
+    type PlainSlice = [i32]
+    type Callback = proc(i32, *T, i32) -> i32
+    type Box = struct { a: i32; b: *T; c: [*T, 2] }
+    type PlainBox = struct { a: i32; b: i64 }
+    type NamedAlias = Named
+    proc id(p: Pair): Pair
+    proc cb(f: *Callback, b: Box): Slice
+}
+module M : S {
+    type T = i32
+    proc id(p: Pair): Pair { return p }
+    proc cb(f: *Callback, b: Box): Slice {
+        var s: Slice = @zero()
+        return s
+    }
+}
+sig S2 {
+    type T2
+    type Alias = M.T
+}
+module N : S2 {
+    type T2 = i32
+}
+proc main(): i32 {
+    var x: i32 = 7
+    var p: M.Pair = [@cast(*M.T, &x), @cast(*M.T, &x)]
+    var q = M.id(p)
+    var b: M.Box = @zero()
+    b.a = 1
+    b.b = @cast(*M.T, &x)
+    b.c = [@cast(*M.T, &x), @cast(*M.T, &x)]
+    var f: *M.Callback = @cast(*M.Callback, 0)
+    var s = M.cb(f, b)
+    if @cast(uint, q[0]) == 0 { return 1 }
+    if s.len != 0 { return 2 }
+    var named: M.NamedAlias = Named { x = 5 }
+    if named.x != 5 { return 3 }
+    return 0
+}

@@ -1,0 +1,84 @@
+proc need_bool(b: bool) {}
+proc noarg() {}
+proc never_exit(): never
+
+struct Pair { a: i32 }
+type O
+
+proc test_ops() {
+    var b: bool = true
+    var p: *i32 = @zero()
+    var arr: [i32, 2] = @zero()
+    var empty: [i32, 0] = @zero()
+    var empty_never: [never, 0] = @zero()
+    var s: [i32] = @zero()
+    var s_never: [never] = @zero()
+    let c: i32 = 1
+    var b2 = b == b
+    b += true
+    b <<= true
+    b = 1
+    c = 2
+    1 = 2
+    noarg() = 1
+    _ += 1
+    var arrow = 1 -> 2
+    var l = b && b
+    var l2 = 1 && 2
+    var cmp = true < false
+    var add = p + p
+    var d = *1
+    var n = !p
+    var neg = -b
+    var call = b()
+    var bad_args = noarg(1)
+    var bad_arg = need_bool(1)
+    var arg_never = need_bool(never_exit())
+    var idx = b[0]
+    var arr_bool = arr[b]
+    var arr_bad = 1[0]
+    var arr_slice_bad = 1[0..1]
+    var bad_arr_target: i32 = [1, 2]
+    var bad_slice_target: i32 = arr[0..1]
+    var field_coerce: i32 = struct { a = 1 }.a
+    var addr_bad: i64 = &b
+    var arr_bad_elem = [1, does_not_exist]
+    var oo = @offset_of(Pair, nope.b)
+    var empty_idx = empty_never[0]
+    var slice_never_idx = s_never[0]
+    var idx_bad_infer = arr[does_not_exist]
+    var sl_bad = @slice(1)
+    var emp_slice = @slice()
+    var sl_nonmem = @slice([1, 2])
+    var fld = b.x
+    var fld2 = arr.x
+    var emp = []
+    var pa: *O = @zero()
+    var un = [pa[0]]
+    var mism = [1, true]
+    var target: struct { a: i32 } = struct { b = 1 }
+    var named = Pair { a: 1 }
+    var bad_named = i32 { a = 1 }
+    var colon = struct { a: 1 }
+    var nope = Pair { nope = 1 }
+    var field_type = Pair { a = "x" }
+    if 1 { }
+    while 1 { }
+    while true { does_not_exist }
+    if true { type Local = i32 }
+    if true { continue }
+    if true { break }
+    var x = &test_ops
+    var nv = never_exit()
+    var nn = nv + 1
+    var nb = !nv
+    var nd = *nv
+    var na = &nv
+    var ne = nv == 1
+    var nc = nv && true
+    var call_never = nv()
+    var idx_never = nv[0]
+    var fld_never = nv.x
+    return
+}
+proc main(): i32 { return 0 }

@@ -1,0 +1,2 @@
+=== COMPILE EXIT: 1 ===
+1bad.lang: error: Invalid filename '1bad' does not start with [A-Za-z_]

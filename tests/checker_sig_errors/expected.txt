@@ -1,0 +1,20 @@
+=== COMPILE EXIT: 1 ===
+main.lang:7: error: Mutability mismatch for 'x' in module 'M', signature expects mutable
+    7 |     let x: i32 = 1
+      |     ^~~~~~~~~~~~~~
+main.lang:2: info: Symbol 'x' was declared in signature here
+    2 |     var x: i32
+      |     ^~~~~~~~~~
+main.lang:8: error: Mutability mismatch for 'y' in module 'M', signature expects immutable
+    8 |     var y: i32 = 1
+      |     ^~~~~~~~~~~~~~
+main.lang:3: info: Symbol 'y' was declared in signature here
+    3 |     let y: i32
+      |     ^~~~~~~~~~
+main.lang:12: error: Type mismatch for 'x' in module 'BadType': got 'i64', but signature expects 'i32'
+   12 |     var x: i64 = 1
+      |     ^~~~~~~~~~~~~~
+main.lang:2: info: Expected value declared in signature here
+    2 |     var x: i32
+      |     ^~~~~~~~~~
+info: Failed semantic analysis

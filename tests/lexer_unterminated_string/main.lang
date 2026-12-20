@@ -1,0 +1,2 @@
+var s: *u8 = "abc
+proc main() {}

@@ -1,0 +1,148 @@
+=== COMPILE EXIT: 1 ===
+main.lang:2: error: Expected attribute name
+    2 | attr ;
+      |      ^
+main.lang:4: error: Expected expression
+    4 | attr A( ;
+      |         ^
+main.lang:6: error: Expected newline or ';' after declaration
+    6 | attr A() junk
+      |          ^~~~
+main.lang:8: error: Expected attribute name immediately after '#'
+    8 | # attr
+      |   ^~~~
+main.lang:10: error: Expected attribute name after '.'
+   10 | #x.1
+      |    ^
+main.lang:12: error: Expected attribute name immediately after '.'
+   12 | #x. attr
+      |     ^~~~
+main.lang:14: error: Expected attribute name after '#'
+   14 | #.x
+      |  ^
+main.lang:17: error: Expected attribute name immediately after '#'
+   17 | proc ok8() {}
+      | ^~~~
+main.lang:18: error: Expected expression
+   18 | #x(1, ;)
+      |       ^
+main.lang:20: error: Expected expression
+   20 | #x ;
+      |    ^
+main.lang:22: error: Expected procedure name
+   22 | proc ;
+      |      ^
+main.lang:23: error: Expected '(' after function name
+   23 | proc p ;
+      |        ^
+main.lang:24: error: Expected arg name
+   24 | proc p( ;
+      |         ^
+main.lang:25: error: Expected ':' after arg name
+   25 | proc p(a ;
+      |          ^
+main.lang:26: error: Expected expression
+   26 | proc p(a: ;
+      |           ^
+main.lang:27: error: Expected ')' after function args
+   27 | proc p(a: i32 ;
+      |               ^
+main.lang:28: error: Expected expression
+   28 | proc p(): ;
+      |           ^
+main.lang:29: error: Expected '{' or termination after proc signature
+   29 | proc p() junk
+      |          ^~~~
+main.lang:30: error: Expected newline or ';' after declaration
+   30 | proc p() {} junk
+      |             ^~~~
+main.lang:31: error: Expected newline or ';' after expression
+   31 | proc p() { return 1 junk }
+      |                     ^~~~
+main.lang:32: error: Expected structure name
+   32 | struct ;
+      |        ^
+main.lang:33: error: Expected '{' after structure
+   33 | struct S ;
+      |          ^
+main.lang:34: error: Expected field name
+   34 | struct S { ;
+      |            ^
+main.lang:35: error: Expected ':' after field name
+   35 | struct S { a }
+      |              ^
+main.lang:36: error: Expected expression
+   36 | struct S { a: }
+      |               ^
+main.lang:37: error: Expected newline or ';' after field
+   37 | struct S { a: i32 junk }
+      |                   ^~~~
+main.lang:38: error: Expected newline or ';' after declaration
+   38 | struct S { a: i32 } junk
+      |                     ^~~~
+main.lang:39: error: Expected type name
+   39 | type ;
+      |      ^
+main.lang:40: error: Expected expression
+   40 | type T = ;
+      |          ^
+main.lang:41: error: Expected newline or ';' after declaration
+   41 | type T = i32 junk
+      |              ^~~~
+main.lang:42: error: Expected module name
+   42 | module ;
+      |        ^
+main.lang:43: error: Expected expression
+   43 | module M: ;
+      |           ^
+main.lang:45: error: Expected newline or ';' after declaration
+   45 | module M junk
+      |          ^~~~
+main.lang:46: error: Expected signature name
+   46 | sig ;
+      |     ^
+main.lang:47: error: Expected expression
+   47 | sig S { var x = ; }
+      |                 ^
+main.lang:48: error: Expected newline or ';' after declaration
+   48 | sig S junk
+      |       ^~~~
+main.lang:49: error: Expected expression
+   49 | import ;
+      |        ^
+main.lang:51: error: Expected newline or ';' after declaration
+   51 | import M. ;
+      |        ^
+main.lang:52: error: Expected ')' after expr
+   52 | import (M ;
+      |           ^
+main.lang:53: error: Expected newline or ';' after declaration
+   53 | import M junk
+      |          ^~~~
+main.lang:54: error: Expected variable name
+   54 | var ;
+      |     ^
+main.lang:55: error: Expected expression
+   55 | var x: ;
+      |        ^
+main.lang:56: error: Expected newline or ';' after statement
+   56 | var x: i32 junk
+      |            ^~~~
+main.lang:57: error: Expected expression
+   57 | var x = ;
+      |         ^
+main.lang:58: error: Expected variable name
+   58 | let ;
+      |     ^
+main.lang:59: error: Expected expression
+   59 | let x: ;
+      |        ^
+main.lang:60: error: Expected expression
+   60 | let x: i32 = ;
+      |              ^
+main.lang:61: error: Expected newline or ';' after statement
+   61 | let x: i32 = 1 junk
+      |                ^~~~
+main.lang:64: error: Expected structure name
+   64 | 
+      | 

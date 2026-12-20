@@ -1,0 +1,58 @@
+type O
+type BadAlias = NoSuchType
+struct S { a: i32 }
+struct BadField { x: Missing }
+struct RecAnon { n: struct { r: RecAnon } }
+proc unsized_param(x: O) {}
+var unsized_global: O = @zero()
+var unsized_slice: [O] = @zero()
+var unsized_anon: struct { a: O } = @zero()
+var dup_anon: struct { a: i32; a: i64 } = @zero()
+type BadUnary = (-i32)
+type BadBinary = (i32 + i64)
+type BadIndex = i32[2]
+type BadArray = [i32, 1, 2]
+type BadMacro = @sizeof(i32)
+type BadTypeof = @type_of()
+type BadProcRet = proc() -> O
+type BadProcArg = proc(O) -> i32
+type BadProcOut = proc() -> Missing
+type BadProcArg2 = proc(Missing) -> i32
+type BadAnon = sig { type X = Missing }
+type BadSigArg = @sig_of(does_not_exist)
+type BadNamed = (S { a = 1 })
+type BadMemberUnknown = Missing.member
+type BadArr = [Missing, 2]
+module M { var x: i32 = 1 }
+type BadSigPtr = *@sig_of(M)
+type BadMember = M.nope
+proc bad_access() {
+    var x = M.nope
+}
+proc use_objs() {
+    var a: O = @zero()
+    var b: [O] = @zero()
+    var c: struct { a: O } = @zero()
+    var d = S { a = 1; a = 2 }
+    var e = [@zero(BadAlias)]
+    var f = [1, @zero(BadAlias)]
+    var g = BadAlias { a = 1 }
+    var h = Missing { a = 1 }
+    return
+}
+proc use_bad_alias() {
+    var a = @size_of(BadAlias)
+    var b = @align_of(BadAlias)
+    var c = @count_of(BadAlias)
+    var d = @offset_of(BadAlias, x)
+    var e = @zero(BadAlias)
+    var f = @cast(BadAlias, 1)
+    var g = @slice(BadAlias)
+}
+proc use_bad_field(b: BadField, p: *BadField, z: [RecAnon, 0], sl: [RecAnon]) {
+    var y = b.x
+    var q = p.x
+    var r = z[0]
+    var t = sl[0]
+}
+proc main(): i32 { return 0 }

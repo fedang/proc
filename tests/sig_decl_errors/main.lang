@@ -1,0 +1,16 @@
+sig S {
+    proc body() { }
+    var missing_type
+    var value: i32 = 1
+    struct Nope { x: i32 }
+    import M
+    attr A
+    module N {}
+    let kept: i32
+    proc dup()
+    proc dup()
+}
+sig S {}
+sig NoBody
+module M {}
+proc main(): i32 { return 0 }

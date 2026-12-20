@@ -1,0 +1,41 @@
+proc e1() { var x = f(;) }
+proc e2() { var x = f(1, ;) }
+proc e3() { var x = f(1, 2 ;) }
+proc e4() { var x = a[;] }
+proc e5() { var x = a[0 ;] }
+proc e6() { var x = struct ; }
+proc e7() { var x = sig ; }
+proc e8() { var x = Foo { 1 = 2 } }
+proc e9() { var x = Foo { a = ; } }
+proc e10() { var x = Foo { a = 1 junk } }
+proc e11() { var x = Foo { a junk } }
+proc e12() { var x = [1, ] }
+proc e13() { var x = [1, 2 ;] }
+proc e14() { var x = @ ; }
+proc e15() { var x = @foo( ;) }
+proc e16() { var x = @foo() { ; } }
+proc e17() { var x = - ; }
+proc e18() { var x = ! ; }
+proc e19() { var x = * ; }
+proc e20() { var x = & ; }
+proc e21() { var x = (1 ;) }
+proc e22() { var x = (;) }
+proc e23() { var x = obj.; }
+proc e24() { var x = obj.1 }
+proc e25() { #x ; }
+proc e26() { var x = if true ; }
+proc e27() { var x = if true { } else ; }
+proc e28() { var x = if true { } else if true ; { } }
+proc e29() { var x = while ; { } }
+proc e30() { var x = while true ; }
+proc e31() { var x = while true { ; } }
+proc e32() { var x = [;] }
+proc e33() { if true { var x = ; } }
+proc e34() { if true { } else { var x = ; } }
+proc e35() { var x = (#a) }
+proc e36() { var x = (# 1) }
+proc e37() { var x = struct { a = ; } }
+proc e38() { var x = sig { var x = ; } }
+proc e39() { var x = 1 + ; }
+proc e40() { var x = #a #b (#c 1) }
+proc main() {}

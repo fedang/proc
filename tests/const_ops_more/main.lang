@@ -1,0 +1,21 @@
+var g_mod_u: u64 = 17 % 5
+var g_and: i64 = 6 & 3
+var g_or: i64 = 6 | 3
+var g_ge: bool = 5 >= 5
+var g_le: bool = 5 <= 4
+var g_sc_and: bool = false && (true == false)
+var g_sc_or: bool = true || (true == false)
+var g_and_b: bool = true && (true == true)
+var g_or_b: bool = false || (true == false)
+var g_zero_bool_eq: bool = @zero(bool) == @zero(bool)
+var g_arr_ops: [u8, (5 - 2) + (1 | 2) + (6 & 3) + (5 ^ 1) + (7 % 4) + (1 << 2) + (8 >> 1) + (!5) + 10] = @zero()
+var g_neg_zero: [u8, !((-1) | 0)] = @zero()
+
+proc main(): i32 {
+    if g_mod_u != 2 || g_and != 2 || g_or != 7 { return 1 }
+    if !g_ge || g_le { return 2 }
+    if g_sc_and || !g_sc_or || !g_and_b || g_or_b || !g_zero_bool_eq { return 3 }
+    if @count_of(@type_of(g_arr_ops)) != 27 { return 4 }
+    if @count_of(@type_of(g_neg_zero)) != 0 { return 5 }
+    return 0
+}

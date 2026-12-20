@@ -1,0 +1,32 @@
+var global_ret: i32 = if true { return 1 } else { return 2 }
+sig S {
+    var x: i32
+    let y: i32
+    proc main()
+}
+module M {
+    var x: i32 = 1
+}
+module N {}
+module BadSig: i32 {}
+proc test_import() {}
+proc test_modaddr() {
+    var p = &M
+    var q = &M.x
+    var r = &test_modaddr
+    var s = M.nope
+    M.x = 2
+    var t = @zero()
+    var u = @fill(1)
+    let lv: i32 = 1
+    lv = 2
+    var unsized_local: S = @zero()
+    var noinit: i32
+    var noinit2
+    var rng: range = 0..1
+    var rng_bad: i32 = rng
+    var sl: [i32] = @zero()
+    var sl_bad = sl.nope
+    var rng_field = rng.nope
+}
+proc main(): i32 { return 0 }

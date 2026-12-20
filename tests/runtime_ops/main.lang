@@ -1,0 +1,45 @@
+proc bump(p: *i32): bool {
+    *p = *p + 1
+    return true
+}
+
+proc main(): i32 {
+    var a: i64 = -17
+    var b: i64 = 5
+    if a % b != -2 { return 1 }
+    var ua: u64 = 18446744073709551615
+    var ub: u64 = 10
+    if ua % ub != 5 { return 2 }
+    if a >= b { return 3 }
+    if !(a <= b) { return 4 }
+    if a > b { return 5 }
+    if !(a < b) { return 6 }
+    var x: u64 = 1
+    x <<= 5
+    if x != 32 { return 7 }
+    x >>= 2
+    if x != 8 { return 8 }
+    x |= 3
+    if x != 11 { return 9 }
+    x &= 6
+    if x != 2 { return 10 }
+    x ^= 7
+    if x != 5 { return 11 }
+    x %= 3
+    if x != 2 { return 12 }
+    var y: i64 = -8
+    y >>= 1
+    if y != -4 { return 13 }
+    y <<= 2
+    if y != -16 { return 14 }
+    var calls: i32 = 0
+    if false && bump(&calls) { return 15 }
+    if true || bump(&calls) { } else { return 16 }
+    if calls != 0 { return 17 }
+    if true && bump(&calls) { } else { return 18 }
+    if false || bump(&calls) { } else { return 19 }
+    if calls != 2 { return 20 }
+    if true && false { return 21 }
+    if false || false { return 22 }
+    return 0
+}

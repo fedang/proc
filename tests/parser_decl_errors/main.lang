@@ -1,0 +1,63 @@
+proc ok0() {}
+attr ;
+proc ok1() {}
+attr A( ;
+proc ok2() {}
+attr A() junk
+proc ok3() {}
+# attr
+proc ok4() {}
+#x.1
+proc ok5() {}
+#x. attr
+proc ok6() {}
+#.x
+proc ok7() {}
+#
+proc ok8() {}
+#x(1, ;)
+proc ok9() {}
+#x ;
+proc ok10() {}
+proc ;
+proc p ;
+proc p( ;
+proc p(a ;
+proc p(a: ;
+proc p(a: i32 ;
+proc p(): ;
+proc p() junk
+proc p() {} junk
+proc p() { return 1 junk }
+struct ;
+struct S ;
+struct S { ;
+struct S { a }
+struct S { a: }
+struct S { a: i32 junk }
+struct S { a: i32 } junk
+type ;
+type T = ;
+type T = i32 junk
+module ;
+module M: ;
+module M { junk }
+module M junk
+sig ;
+sig S { var x = ; }
+sig S junk
+import ;
+import M.
+import M. ;
+import (M ;
+import M junk
+var ;
+var x: ;
+var x: i32 junk
+var x = ;
+let ;
+let x: ;
+let x: i32 = ;
+let x: i32 = 1 junk
+proc main() {}
+struct

@@ -1,0 +1,26 @@
+proc main(): i32 {
+    var s: *u8 = "a\nb\tc\rd\\e\"f\0g\qh"
+    if s[0] != 97 { return 1 }
+    if s[1] != 10 { return 2 }
+    if s[2] != 98 { return 3 }
+    if s[3] != 9 { return 4 }
+    if s[4] != 99 { return 5 }
+    if s[5] != 13 { return 6 }
+    if s[6] != 100 { return 7 }
+    if s[7] != 92 { return 8 }
+    if s[8] != 101 { return 9 }
+    if s[9] != 34 { return 10 }
+    if s[10] != 102 { return 11 }
+    if s[11] != 0 { return 12 }
+    if s[12] != 103 { return 13 }
+    if s[13] != 113 { return 14 }
+    if s[14] != 104 { return 15 }
+    if s[15] != 0 { return 16 }
+    var ml: *u8 = "x
+y"
+    if ml[0] != 120 || ml[1] != 10 || ml[2] != 121 { return 17 }
+    var cont: *u8 = "m\
+n"
+    if cont[0] != 109 || cont[1] != 10 || cont[2] != 110 { return 18 }
+    return 0
+}

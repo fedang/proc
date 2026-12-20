@@ -1,0 +1,22 @@
+var bad_mod_u: u64 = 1 % 0
+var bad_mod_arr: [u8, 1 % 0] = @zero()
+var bad_shl_typed: u8 = 1 << 8
+var bad_shr_typed: i64 = 1 >> -1
+var bad_shl_arr: [u8, 1 << 64] = @zero()
+var bad_shr_arr: [u8, 1 >> -1] = @zero()
+var g_base: i32 = 3
+var bad_addr: *i32 = &g_base
+var g_void: void = @zero(void)
+var g_range: range = 1..2
+var g_str_eq: bool = "a" == "b"
+var g_ptr_str_eq: bool = @cast(*u8, 0) == "s"
+var g_short_err: bool = true && (1 % 0 == 0)
+var g_short_err2: bool = false || (1 % 0 == 0)
+
+proc use_runtime(n: i32) {
+    var a: [i32, n] = @zero()
+    var b: [i32, n + 1] = @zero()
+    var c = @fill(1, n)
+}
+
+proc main(): i32 { return 0 }

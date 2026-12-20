@@ -1,0 +1,17 @@
+attr A
+
+#A
+struct X {
+}
+
+#A
+type Y = int
+
+type PTR = *#A int;
+type PTR2 = *#A *int;
+type PTR3 = *#A *#A *int;
+type PTR4 = *#A *#A *int;
+
+proc main(): int {
+    return 0
+}

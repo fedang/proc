@@ -1,0 +1,155 @@
+=== COMPILE EXIT: 1 ===
+main.lang:18: error: Operator requires integer type, but got 'bool'
+   18 |     b += true
+      |     ^~~~~~~~~
+main.lang:19: error: Operator requires integer type, but got 'bool'
+   19 |     b <<= true
+      |     ^~~~~~~~~~
+main.lang:20: error: Cannot apply binary operator to 'bool' and '<integer>'
+   20 |     b = 1
+      |     ^~~~~
+main.lang:21: error: Assignments require a mutable left operand
+   21 |     c = 2
+      |     ^~~~~
+main.lang:22: error: Assignments require a lvalue left operand
+   22 |     1 = 2
+      |     ^~~~~
+main.lang:23: error: Cannot apply binary operator to 'void' and '<integer>'
+   23 |     noarg() = 1
+      |     ^~~~~~~~~~~
+main.lang:24: error: Only simple assignment is allowed on '_'
+   24 |     _ += 1
+      |     ^~~~~~
+main.lang:25: error: Operator '->' can only be used in procedure types
+   25 |     var arrow = 1 -> 2
+      |                 ^~~~~~
+main.lang:27: error: Logical operators require 'bool' operands, but got '<integer>'
+   27 |     var l2 = 1 && 2
+      |              ^~~~~~
+main.lang:28: error: Comparison operator requires ordered type, but got 'bool'
+   28 |     var cmp = true < false
+      |               ^~~~~~~~~~~~
+main.lang:29: error: Operator requires integer type, but got '*i32'
+   29 |     var add = p + p
+      |               ^~~~~
+main.lang:30: error: Cannot dereference non-pointer type '<integer>'
+   30 |     var d = *1
+      |             ^~
+main.lang:31: error: Expected 'bool' or integer type, but got '*i32'
+   31 |     var n = !p
+      |             ^~
+main.lang:32: error: Expected integer type, but got 'bool'
+   32 |     var neg = -b
+      |               ^~
+main.lang:33: error: Expected procedure type, but got 'bool'
+   33 |     var call = b()
+      |                ^~~
+main.lang:34: error: Procedure expects 0 arguments, but 1 were provided
+   34 |     var bad_args = noarg(1)
+      |                    ^~~~~~~~
+main.lang:2: info: Procedure 'noarg' was declared here
+    2 | proc noarg() {}
+      | ^~~~~~~~~~~~~~~
+main.lang:35: error: Argument has type '<integer>', expected 'bool'
+   35 |     var bad_arg = need_bool(1)
+      |                   ^~~~~~~~~~~~
+main.lang:37: error: Cannot index into type 'bool'
+   37 |     var idx = b[0]
+      |               ^~~~
+main.lang:38: error: Expected index of integer or range type, but got 'bool'
+   38 |     var arr_bool = arr[b]
+      |                    ^~~~~~
+main.lang:39: error: Cannot index into type '<integer>'
+   39 |     var arr_bad = 1[0]
+      |                   ^~~~
+main.lang:40: error: Cannot slice type '<integer>'
+   40 |     var arr_slice_bad = 1[0..1]
+      |                         ^~~~~~~
+main.lang:41: error: Cannot initialize variable of type 'i32' with type '[<integer>, 2]'
+   41 |     var bad_arr_target: i32 = [1, 2]
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:42: error: Cannot initialize variable of type 'i32' with type '[i32]'
+   42 |     var bad_slice_target: i32 = arr[0..1]
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:43: error: Cannot initialize variable of type 'i32' with type 'int'
+   43 |     var field_coerce: i32 = struct { a = 1 }.a
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:44: error: Cannot initialize variable of type 'i64' with type '*bool'
+   44 |     var addr_bad: i64 = &b
+      |     ^~~~~~~~~~~~~~~~~~~~~~
+main.lang:45: error: Undefined variable 'does_not_exist'
+   45 |     var arr_bad_elem = [1, does_not_exist]
+      |                            ^~~~~~~~~~~~~~
+main.lang:46: error: Struct 'Pair' has no field named 'nope'
+   46 |     var oo = @offset_of(Pair, nope.b)
+      |                               ^~~~
+main.lang:47: error: Cannot index zero-length array of uninhabited type 'never'
+   47 |     var empty_idx = empty_never[0]
+      |                     ^~~~~~~~~~~~~~
+main.lang:48: error: Cannot index slice of uninhabited type 'never'
+   48 |     var slice_never_idx = s_never[0]
+      |                           ^~~~~~~~~~
+main.lang:49: error: Undefined variable 'does_not_exist'
+   49 |     var idx_bad_infer = arr[does_not_exist]
+      |                             ^~~~~~~~~~~~~~
+main.lang:50: error: Expected an array or pointer to array, but got '<integer>'
+   50 |     var sl_bad = @slice(1)
+      |                  ^~~~~~~~~
+main.lang:51: error: Expected 1 argument: @slice(array)
+   51 |     var emp_slice = @slice()
+      |                     ^~~~~~~~
+main.lang:53: error: Cannot access field 'x' on non-struct type 'bool'
+   53 |     var fld = b.x
+      |               ^~~
+main.lang:54: error: Cannot access field 'x' on non-struct type '[i32, 2]'
+   54 |     var fld2 = arr.x
+      |                ^~~~~
+main.lang:55: error: Empty array literal is not allowed
+   55 |     var emp = []
+      |               ^~
+main.lang:57: error: Cannot index pointer to unsized type 'O'
+   57 |     var un = [pa[0]]
+      |               ^~~~~
+main.lang:58: error: Elements have mismatched types '<integer>' and 'bool'
+   58 |     var mism = [1, true]
+      |                 ^
+main.lang:59: error: Cannot initialize variable of type 'struct { a: i32 }' with type 'struct { b: <integer> }'
+   59 |     var target: struct { a: i32 } = struct { b = 1 }
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:60: error: Struct literals use '=', not ':'
+   60 |     var named = Pair { a: 1 }
+      |                 ^~~~~~~~~~~~~
+main.lang:61: error: Expected struct type for literal, but got 'i32'
+   61 |     var bad_named = i32 { a = 1 }
+      |                     ^~~
+main.lang:62: error: Struct literals use '=', not ':'
+   62 |     var colon = struct { a: 1 }
+      |                 ^~~~~~~~~~~~~~~
+main.lang:63: error: Struct 'Pair' has no field named 'nope'
+   63 |     var nope = Pair { nope = 1 }
+      |                       ^~~~
+main.lang:5: info: Struct 'Pair' was declared here
+    5 | struct Pair { a: i32 }
+      | ^~~~~~~~~~~~~~~~~~~~~~
+main.lang:64: error: Field 'a' type mismatch, got '*u8' instead of 'i32'
+   64 |     var field_type = Pair { a = "x" }
+      |                                 ^~~
+main.lang:65: error: Condition must be 'bool', but got '<integer>'
+   65 |     if 1 { }
+      |     ^~~~~~~~
+main.lang:66: error: Condition must be 'bool', but got '<integer>'
+   66 |     while 1 { }
+      |     ^~~~~~~~~~~
+main.lang:67: error: Undefined variable 'does_not_exist'
+   67 |     while true { does_not_exist }
+      |                  ^~~~~~~~~~~~~~
+main.lang:68: error: Declaration of this kind is not allowed inside blocks
+   68 |     if true { type Local = i32 }
+      |               ^~~~~~~~~~~~~~~~
+main.lang:69: error: Cannot continue outside of a loop
+   69 |     if true { continue }
+      |               ^~~~~~~~
+main.lang:70: error: Cannot break outside of a loop
+   70 |     if true { break }
+      |               ^~~~~
+info: Failed semantic analysis

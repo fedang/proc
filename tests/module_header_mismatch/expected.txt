@@ -1,0 +1,5 @@
+=== COMPILE EXIT: 1 ===
+main.lang:2: error: Module header 'wrong' does not match file module name 'main'
+    2 | module wrong: S
+      | ^~~~~~~~~~~~~~~
+info: Failed semantic analysis

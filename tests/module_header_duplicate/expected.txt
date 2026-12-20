@@ -1,0 +1,8 @@
+=== COMPILE EXIT: 1 ===
+main.lang:5: error: Duplicate signature specification for module 'main'
+    5 | module main: S
+      | ^~~~~~~~~~~~~~
+main.lang:4: info: Signature for module 'main' was previously specified here
+    4 | module main: S
+      | ^~~~~~~~~~~~~~
+info: Failed semantic analysis

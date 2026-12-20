@@ -1,0 +1,16 @@
+=== COMPILE EXIT: 1 ===
+badparse/module.lang:1: error: Expected arg name
+    1 | proc x( {
+      |         ^
+badlex/module.lang:1: error: Expected expression
+    1 | var s: *u8 = "abc
+      |              ^~~~~
+    2 | 
+      |
+baddef/module.lang:2: error: Redefinition of symbol 'x'
+    2 | var x: i32 = 2
+      | ^~~~~~~~~~~~~~
+baddef/module.lang:1: info: Symbol 'x' was originally declared here
+    1 | var x: i32 = 1
+      | ^~~~~~~~~~~~~~
+info: Failed semantic analysis

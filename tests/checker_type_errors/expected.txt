@@ -1,0 +1,95 @@
+=== COMPILE EXIT: 1 ===
+main.lang:2: error: Unknown type 'NoSuchType'
+    2 | type BadAlias = NoSuchType
+      |                 ^~~~~~~~~~
+main.lang:4: error: Unknown type 'Missing'
+    4 | struct BadField { x: Missing }
+      |                      ^~~~~~~
+main.lang:5: error: Struct 'RecAnon' has infinitely recursive layout
+    5 | struct RecAnon { n: struct { r: RecAnon } }
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:6: error: Parameter 'x' has unsized type 'O', consider using a pointer instead
+    6 | proc unsized_param(x: O) {}
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:7: error: Global variable 'unsized_global' has unsized type 'O'
+    7 | var unsized_global: O = @zero()
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:8: error: Array element type 'O' is unsized
+    8 | var unsized_slice: [O] = @zero()
+      |                     ^
+main.lang:9: error: Anonymous struct field 'a' has unsized type 'O'
+    9 | var unsized_anon: struct { a: O } = @zero()
+      |                               ^
+main.lang:10: error: Field 'a' declared more than once
+   10 | var dup_anon: struct { a: i32; a: i64 } = @zero()
+      |                                ^
+main.lang:11: error: Invalid unary operator in type
+   11 | type BadUnary = (-i32)
+      |                  ^~~~
+main.lang:12: error: Invalid binary operator in type
+   12 | type BadBinary = (i32 + i64)
+      |                   ^~~~~~~~~
+main.lang:13: error: Array types are '[type, count]', not 'type[count]'
+   13 | type BadIndex = i32[2]
+      |                 ^~~~~~
+main.lang:14: error: Expected '[type]' or '[type, count]' for array/slice
+   14 | type BadArray = [i32, 1, 2]
+      |                 ^~~~~~~~~~~
+main.lang:15: error: Macro '@sizeof' cannot be used as a type
+   15 | type BadMacro = @sizeof(i32)
+      |                 ^~~~~~~~~~~~
+main.lang:16: error: Expected 1 argument and no block
+   16 | type BadTypeof = @type_of()
+      |                  ^~~~~~~~~~
+main.lang:17: error: Procedure type has unsized return type 'O'
+   17 | type BadProcRet = proc() -> O
+      |                             ^
+main.lang:18: error: Procedure parameter has unsized type 'O', consider using a pointer instead
+   18 | type BadProcArg = proc(O) -> i32
+      |                        ^
+main.lang:19: error: Unknown type 'Missing'
+   19 | type BadProcOut = proc() -> Missing
+      |                             ^~~~~~~
+main.lang:20: error: Unknown type 'Missing'
+   20 | type BadProcArg2 = proc(Missing) -> i32
+      |                         ^~~~~~~
+main.lang:21: error: Unknown type 'Missing'
+   21 | type BadAnon = sig { type X = Missing }
+      |                               ^~~~~~~
+main.lang:22: error: Undefined variable 'does_not_exist'
+   22 | type BadSigArg = @sig_of(does_not_exist)
+      |                          ^~~~~~~~~~~~~~
+main.lang:23: error: Named struct literal is not a type
+   23 | type BadNamed = (S { a = 1 })
+      |                  ^~~~~~~~~~~
+main.lang:24: error: Unknown type 'Missing'
+   24 | type BadMemberUnknown = Missing.member
+      |                         ^~~~~~~
+main.lang:25: error: Unknown type 'Missing'
+   25 | type BadArr = [Missing, 2]
+      |                ^~~~~~~
+main.lang:27: error: Cannot make a pointer type from '<signature>'
+   27 | type BadSigPtr = *@sig_of(M)
+      |                  ^~~~~~~~~~~
+main.lang:28: error: Module 'M' has no member named 'nope'
+   28 | type BadMember = M.nope
+      |                  ^~~~~~
+main.lang:30: error: Module 'M' has no member named 'nope'
+   30 |     var x = M.nope
+      |             ^~~~~~
+main.lang:33: error: Variable 'a' has unsized type 'O', consider using a pointer instead
+   33 |     var a: O = @zero()
+      |     ^~~~~~~~~~~~~~~~~~
+main.lang:34: error: Array element type 'O' is unsized
+   34 |     var b: [O] = @zero()
+      |             ^
+main.lang:35: error: Anonymous struct field 'a' has unsized type 'O'
+   35 |     var c: struct { a: O } = @zero()
+      |                        ^
+main.lang:36: error: Field 'a' initialized more than once
+   36 |     var d = S { a = 1; a = 2 }
+      |                        ^
+main.lang:40: error: Unknown type 'Missing'
+   40 |     var h = Missing { a = 1 }
+      |             ^~~~~~~
+info: Failed semantic analysis

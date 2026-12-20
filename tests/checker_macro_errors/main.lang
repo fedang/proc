@@ -1,0 +1,58 @@
+type O
+type BadAlias = Missing
+struct P { a: i32 }
+proc exit(): never
+proc test_returns(x: bool): i32 {
+    if x {
+        return
+    }
+    return "bad"
+}
+proc test_void_return(): void {
+    return 1
+}
+proc test_macros(n: i32): void {
+    var p: *O = @zero()
+    var a = @fill(1, true)
+    var b = @zero(1)
+    var c = @zero(i32, i32)
+    var d = @slice()
+    var e = @slice(i32, i32)
+    var f = @slice(1)
+    var g = @cast(i32)
+    var h = @cast(i32, 1, 2)
+    var i = @cast(1, 2)
+    var j = @cast(P, 1)
+    var k = @cast(P, exit())
+    var l = @cast(i32, P { a = 1 })
+    var m = @cast(i32, exit())
+    var nv = @cast(bool, exit())
+    var o = @count_of()
+    var q = @offset_of(i32)
+    var r = @zero()
+    var s = @undef()
+    var t = @fill(1, 2, 3)
+    var u = @fill(does_not_exist)
+    var v = @fill(p[0])
+    var w = @find(1)
+    var x = @type_of(i32)
+    var y = @cast(i32, 1 % 0)
+    var z: i32 = @fill(1)
+    var aa: [i32, 2] = @fill(true, 2)
+    var ab: [i32, 2] = @fill(1, true)
+    var ac2: [i32, 2] = @fill(1, does_not_exist)
+    var ad2: [i32, n] = @zero()
+    var ae2 = @fill(1, n)
+    var sz1 = @size_of()
+    var sz2 = @size_of(i32, i32)
+    var sz3 = @size_of(i32) { }
+    var al1 = @align_of()
+    var cv1 = @cast(i32, @fill(1))
+    var sl1 = @slice(does_not_exist)
+    var fl1 = @fill(does_not_exist, 2)
+    var fl2 = @fill(1, @zero(BadAlias))
+    var ac = @zero(i32) { }
+    var ad = @fill()
+    var ae = @cast(i32, 1) { }
+}
+proc main(): i32 { return 0 }

@@ -1,0 +1,12 @@
+sig Plain {
+    type A = i32
+    type Arr = [i32, 2]
+    proc f(x: A): A
+}
+module PlainM: Plain {
+    proc f(x: i32): i32 { return x + 1 }
+}
+proc main(): i32 {
+    var v: PlainM.A = 1
+    return PlainM.f(v) - 2
+}
