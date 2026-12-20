@@ -1249,7 +1249,7 @@ checker_seal_module(struct checker *state, struct decl_module *mod)
 {
     struct scope *scope, *sig_scope;
     struct binding *bind, *sig_bind;
-    struct type *type, *seal_type;
+    struct type *type, *sig_type, *seal_type;
     bool ok = true;
 
     scope = mod->module.scope;
@@ -1307,9 +1307,9 @@ checker_seal_module(struct checker *state, struct decl_module *mod)
 
         if (BIND_IS_MUTABLE(sig_bind) != BIND_IS_MUTABLE(bind)) {
             TYCHK_ERROR(state, bind->decl->span,
-                        "Mutability mismatch for '%pS' in module '%pS', signature expects '%s'\n",
+                        "Mutability mismatch for '%pS' in module '%pS', signature expects %s\n",
                         sig_bind->sym, mod->sym,
-                        BIND_IS_MUTABLE(sig_bind) ? "let" : "var");
+                        BIND_IS_MUTABLE(sig_bind) ? "mutable" : "immutable");
 
             if (sig_bind->decl) {
                 TYCHK_INFO(state, sig_bind->decl->span,
@@ -1319,7 +1319,38 @@ checker_seal_module(struct checker *state, struct decl_module *mod)
             ok = false;
         }
 
-        if (type_is_invalid(sig_bind->type) || type_is_invalid(bind->type)) {
+        if (bind_is_attr(bind) || bind_is_macro(bind)) {
+            BIND_CLEAR_FLAG(bind, BIND_SEALED);
+            continue;
+        }
+
+        if (!bind_is_valid(sig_bind) || !bind_is_valid(bind)) {
+            ok = false;
+            continue;
+        }
+
+        if (bind_is_module(bind)) {
+            type = bind->module->sig;
+            sig_type = sig_bind->module->sig;
+        } else {
+            type = bind->type;
+            sig_type = sig_bind->type;
+        }
+
+        if (SCOPE_IS_OPAQUE(sig_scope)) {
+            sig_type = sig_rebind_type(sig_type, scope, sig_scope, false);
+        }
+
+        if (!checker_cmp(state, type, sig_type)) {
+            TYCHK_ERROR(state, bind->decl->span,
+                        "Type mismatch for '%pS' in module '%pS': got '%pT', but signature expects '%pT'\n",
+                        sig_bind->sym, mod->sym, type, sig_type);
+
+            if (sig_bind->decl) {
+                TYCHK_INFO(state, sig_bind->decl->span,
+                           "Expected %pK declared in signature here\n",
+                           bind->kind);
+            }
             ok = false;
             continue;
         }
@@ -1329,23 +1360,7 @@ checker_seal_module(struct checker *state, struct decl_module *mod)
          */
         BIND_CLEAR_FLAG(bind, BIND_SEALED);
 
-        type = SCOPE_IS_OPAQUE(sig_scope)
-             ? sig_rebind_type(sig_bind->type, scope, sig_scope, false)
-             : sig_bind->type;
-
-        if (!checker_cmp(state, bind->type, type)) {
-            TYCHK_ERROR(state, bind->decl->span,
-                        "Type mismatch for '%pS' in module '%pS': got '%pT', but signature expects '%pT'\n",
-                        sig_bind->sym, mod->sym, bind->type, type);
-
-            if (sig_bind->decl) {
-                TYCHK_INFO(state, sig_bind->decl->span,
-                           "Expected type declared in signature here\n");
-            }
-            ok = false;
-        }
-
-        if (!SCOPE_IS_OPAQUE(sig_scope))
+        if (bind_is_module(bind) || !SCOPE_IS_OPAQUE(sig_scope))
             continue;
 
         seal_type = sig_rebind_type(sig_bind->type, scope, sig_scope, true);

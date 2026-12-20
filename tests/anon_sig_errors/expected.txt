@@ -18,7 +18,7 @@ main.lang:7: info: Symbol 'kind' was declared in signature here
 main.lang:15: error: Type mismatch for 'bad_ty' in module 'M3': got 'i64', but signature expects 'i32'
    15 |     var bad_ty: i64 = 0
       |     ^~~~~~~~~~~~~~~~~~~
-main.lang:13: info: Expected type declared in signature here
+main.lang:13: info: Expected value declared in signature here
    13 |     var bad_ty: i32
       |     ^~~~~~~~~~~~~~~
 main.lang:31: error: Procedure 'body_in_sig' in signature cannot have a body
