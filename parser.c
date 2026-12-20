@@ -20,11 +20,7 @@ parser_init(struct parser *state, struct source *src,
     state->tokens = tokens;
     state->curr = 0;
     state->depth = 0;
-    state->error = false;
-    state->aborted = false;
-    state->perfect = true;
-    state->parens = false;
-    state->no_block = false;
+    state->flags = 0;
 }
 
 static inline struct token *
@@ -80,18 +76,14 @@ static void
 parser_error(struct parser *state, const char *msg)
 {
     report_error(&parser_curr(state)->span, "%s\n", msg);
-
-    state->error = true;
-    state->perfect = false;
+    state->flags |= PARSER_ERROR | PARSER_REJECT;
 }
 
 static void
 parser_error_prev(struct parser *state, const char *msg)
 {
     report_error(&parser_prev(state)->span, "%s\n", msg);
-
-    state->error = true;
-    state->perfect = false;
+    state->flags |= PARSER_ERROR | PARSER_REJECT;
 }
 
 static inline bool
@@ -113,12 +105,12 @@ parser_adjacent(struct parser *state)
 static bool
 parser_enter(struct parser *state)
 {
-    if (state->aborted)
+    if (state->flags & PARSER_ABORT)
         return false;
 
     if (state->depth >= PARSER_MAX_DEPTH) {
         parser_error(state, "Maximum nesting depth exceeded");
-        state->aborted = true;
+        state->flags |= PARSER_ABORT;
         return false;
     }
 
@@ -131,6 +123,22 @@ parser_leave(struct parser *state)
 {
     assert(state->depth > 0 && "unbalanced parser depth");
     state->depth--;
+}
+
+static int
+parser_push_flags(struct parser *state, int flags)
+{
+    int old = state->flags;
+    state->flags &= ~(PARSER_PARENS | PARSER_NOBLOCK);
+    state->flags |= flags;
+    return old;
+}
+
+static void
+parser_pop_flags(struct parser *state, int flags)
+{
+    state->flags &= ~(PARSER_PARENS | PARSER_NOBLOCK);
+    state->flags |= flags;
 }
 
 static inline bool
@@ -210,10 +218,7 @@ parser_sync(struct parser *state)
 {
     struct symbol *sym;
 
-    state->error = false;
-    state->parens = false;
-    state->no_block = false;
-
+    state->flags &= ~(PARSER_ERROR | PARSER_PARENS | PARSER_NOBLOCK);
     while (!parser_eof(state)) {
         if (parser_peek_sym(state, &sym)) {
             if (sym == symbol_proc || sym == symbol_struct ||
@@ -267,8 +272,8 @@ parser_attrs(struct parser *state, struct attr_list **attrs)
     struct scratch_frame path, args;
     struct symbol *name, **slot;
     size_t path_count, args_count;
-    bool saved_parens, saved_noblock;
     struct span start;
+    int flags;
 
     head = NULL;
     tail = NULL;
@@ -312,21 +317,16 @@ parser_attrs(struct parser *state, struct attr_list **attrs)
         scratch_begin(&args);
 
         if (parser_adjacent(state) && parser_match(state, TOKEN_LPAREN)) {
-            saved_parens = state->parens;
-            saved_noblock = state->no_block;
-            state->parens = true;
-            state->no_block = false;
+            flags = parser_push_flags(state, PARSER_PARENS);
 
             if (!parser_arguments(state, &args, &args_count)) {
-                state->parens = saved_parens;
-                state->no_block = saved_noblock;
+                parser_pop_flags(state, flags);
                 scratch_end(&args);
                 scratch_end(&path);
                 return false;
             }
 
-            state->parens = saved_parens;
-            state->no_block = saved_noblock;
+            parser_pop_flags(state, flags);
         }
 
         node = attr_list_make(span_merge(start, parser_prev(state)->span),
@@ -354,21 +354,19 @@ static bool
 parser_type(struct parser *state, struct type **type)
 {
     struct expr *expr;
-    bool saved_noblock;
+    int flags;
 
-    saved_noblock = state->no_block;
-    state->no_block = true;
+    flags = parser_push_flags(state, PARSER_NOBLOCK | (state->flags & PARSER_PARENS));
 
     /*
      * Parse types as expressions at precedence 13 (prefix & postfix)
      */
     if (!parser_expr_prec(state, &expr, 13)) {
-        state->no_block = saved_noblock;
+        parser_pop_flags(state, flags);
         return false;
     }
 
-    state->no_block = saved_noblock;
-
+    parser_pop_flags(state, flags);
     *type = type_make_raw(expr);
     return true;
 }
@@ -380,11 +378,12 @@ parser_type(struct parser *state, struct type **type)
 static bool
 parser_expr_strict(struct parser *state, struct expr **expr)
 {
-    bool ok, saved = state->no_block;
+    bool ok;
+    int flags;
 
-    state->no_block = true;
+    flags = parser_push_flags(state, PARSER_NOBLOCK | (state->flags & PARSER_PARENS));
     ok = parser_expr_prec(state, expr, 0);
-    state->no_block = saved;
+    parser_pop_flags(state, flags);
     return ok;
 }
 
@@ -394,18 +393,14 @@ parser_expr_block(struct parser *state, struct expr **expr)
     struct scratch_frame scratch;
     struct decl **slot, *item;
     size_t items_count;
-    bool saved_parens, saved_noblock;
     struct span start;
+    int flags;
 
     if (!parser_enter(state))
         return false;
 
     start = parser_prev(state)->span;
-
-    saved_parens = state->parens;
-    saved_noblock = state->no_block;
-    state->parens = false;
-    state->no_block = false;
+    flags = parser_push_flags(state, 0);
 
     items_count = 0;
     scratch_begin(&scratch);
@@ -425,8 +420,7 @@ parser_expr_block(struct parser *state, struct expr **expr)
     if (!parser_check(state, TOKEN_RBRACE, "Expected '}' after block body"))
         goto fail;
 
-    state->parens = saved_parens;
-    state->no_block = saved_noblock;
+    parser_pop_flags(state, flags);
 
     *expr = expr_make_block(items_count);
     if (items_count > 0) {
@@ -439,8 +433,7 @@ parser_expr_block(struct parser *state, struct expr **expr)
     return true;
 
 fail:
-    state->parens = saved_parens;
-    state->no_block = saved_noblock;
+    parser_pop_flags(state, flags);
     scratch_end(&scratch);
     parser_leave(state);
     return false;
@@ -674,13 +667,11 @@ parser_expr_struct(struct parser *state, struct expr *op, struct expr **expr)
     struct scratch_frame scratch;
     struct struct_init *slot;
     struct symbol *field;
-    bool saved_parens, saved_noblock, colon;
     size_t fields_count;
+    bool colon;
+    int flags;
 
-    saved_parens = state->parens;
-    saved_noblock = state->no_block;
-    state->parens = true;
-    state->no_block = false;
+    flags = parser_push_flags(state, PARSER_PARENS);
 
     fields_count = 0;
     scratch_begin(&scratch);
@@ -713,8 +704,7 @@ parser_expr_struct(struct parser *state, struct expr *op, struct expr **expr)
         fields_count++;
     }
 
-    state->parens = saved_parens;
-    state->no_block = saved_noblock;
+    parser_pop_flags(state, flags);
 
     *expr = expr_make_struct(op, fields_count);
     if (fields_count > 0) {
@@ -725,8 +715,7 @@ parser_expr_struct(struct parser *state, struct expr *op, struct expr **expr)
     return true;
 
 fail:
-    state->parens = saved_parens;
-    state->no_block = saved_noblock;
+    parser_pop_flags(state, flags);
     scratch_end(&scratch);
     return false;
 }
@@ -736,15 +725,13 @@ parser_expr_array(struct parser *state, struct expr **expr)
 {
     struct scratch_frame scratch;
     struct expr **slot, *op;
-    bool ok, saved_parens, saved_noblock;
     size_t items_count;
+    bool ok;
+    int flags;
 
-    saved_parens = state->parens;
-    saved_noblock = state->no_block;
-    state->parens = true;
-    state->no_block = false;
-
+    flags = parser_push_flags(state, PARSER_PARENS);
     ok = true;
+
     items_count = 0;
     scratch_begin(&scratch);
 
@@ -776,8 +763,7 @@ parser_expr_array(struct parser *state, struct expr **expr)
     }
 
 done:
-    state->parens = saved_parens;
-    state->no_block = saved_noblock;
+    parser_pop_flags(state, flags);
     scratch_end(&scratch);
     return ok;
 }
@@ -788,8 +774,8 @@ parser_expr_macro(struct parser *state, struct expr **expr)
     struct scratch_frame scratch;
     struct expr *body;
     struct symbol *sym;
-    bool saved_parens, saved_noblock;
     size_t args_count;
+    int flags;
 
     if (!parser_check_sym(state, &sym, "Expected macro name after '@'"))
         return false;
@@ -798,24 +784,20 @@ parser_expr_macro(struct parser *state, struct expr **expr)
     scratch_begin(&scratch);
 
     if (parser_match(state, TOKEN_LPAREN)) {
-        saved_parens = state->parens;
-        saved_noblock = state->no_block;
-        state->parens = true;
-        state->no_block = false;
+        flags = parser_push_flags(state, PARSER_PARENS);
 
         if (!parser_arguments(state, &scratch, &args_count)) {
-            state->parens = saved_parens;
-            state->no_block = saved_noblock;
+            parser_pop_flags(state, flags);
             goto fail;
         }
 
-        state->parens = saved_parens;
-        state->no_block = saved_noblock;
+        parser_pop_flags(state, flags);
     }
 
     body = NULL;
-    if (!state->no_block && parser_same_line(state) &&
-        parser_match(state, TOKEN_LBRACE)) {
+    if (!(state->flags & PARSER_NOBLOCK) &&
+            parser_same_line(state) &&
+            parser_match(state, TOKEN_LBRACE)) {
         if (!parser_expr_block(state, &body))
             goto fail;
     }
@@ -841,8 +823,8 @@ parser_expr_simple(struct parser *state, struct expr **expr)
     struct expr *op;
     struct symbol *sym;
     struct value_string string;
-    bool saved_parens, saved_noblock;
     struct span start;
+    int flags;
 
     start = parser_curr(state)->span;
 
@@ -876,7 +858,7 @@ parser_expr_simple(struct parser *state, struct expr **expr)
     }
 
     if (parser_peek(state, TOKEN_LBRACE)) {
-        if (state->no_block) {
+        if (state->flags & PARSER_NOBLOCK) {
             parser_error(state, "Block expression is not allowed in this context");
             return false;
         }
@@ -984,27 +966,23 @@ parser_expr_simple(struct parser *state, struct expr **expr)
 
     // '(' expr ')'
     if (parser_match(state, TOKEN_LPAREN)) {
-        saved_parens = state->parens;
-        saved_noblock = state->no_block;
-        state->parens = true;
-        state->no_block = false;
+        flags = parser_push_flags(state, PARSER_PARENS);
 
         if (!parser_expr_prec(state, expr, 0)) {
-            state->parens = saved_parens;
-            state->no_block = saved_noblock;
+            parser_pop_flags(state, flags);
             return false;
         }
 
         if (!parser_check(state, TOKEN_RPAREN, "Expected ')' after expr")) {
-            state->parens = saved_parens;
-            state->no_block = saved_noblock;
+            parser_pop_flags(state, flags);
             return false;
         }
 
-        state->parens = saved_parens;
-        state->no_block = saved_noblock;
+        parser_pop_flags(state, flags);
 
-        // Do not merge the span containing parenthesis
+        /*
+         * Do not merge the span containing parenthesis
+         */
         return true;
     }
 
@@ -1020,13 +998,10 @@ static bool
 parser_expr_call(struct parser *state, struct expr *op, struct expr **expr)
 {
     struct scratch_frame scratch;
-    bool saved_parens, saved_noblock;
     size_t args_count;
+    int flags;
 
-    saved_parens = state->parens;
-    saved_noblock = state->no_block;
-    state->parens = true;
-    state->no_block = false;
+    flags = parser_push_flags(state, PARSER_PARENS);
 
     args_count = 0;
     scratch_begin(&scratch);
@@ -1039,14 +1014,12 @@ parser_expr_call(struct parser *state, struct expr *op, struct expr **expr)
                args_count * sizeof(struct expr *));
     }
 
-    state->parens = saved_parens;
-    state->no_block = saved_noblock;
+    parser_pop_flags(state, flags);
     scratch_end(&scratch);
     return true;
 
 fail:
-    state->parens = saved_parens;
-    state->no_block = saved_noblock;
+    parser_pop_flags(state, flags);
     scratch_end(&scratch);
     return false;
 }
@@ -1055,28 +1028,21 @@ static bool
 parser_expr_index(struct parser *state, struct expr *op, struct expr **expr)
 {
     struct expr *rhs;
-    bool saved_parens, saved_noblock;
+    int flags;
 
-    saved_parens = state->parens;
-    saved_noblock = state->no_block;
-    state->parens = true;
-    state->no_block = false;
-
+    flags = parser_push_flags(state, PARSER_PARENS);
     if (!parser_expr_prec(state, &rhs, 0))
         goto fail;
 
     if (!parser_check(state, TOKEN_RBRACK, "Expected ']' after index"))
         goto fail;
 
-    state->parens = saved_parens;
-    state->no_block = saved_noblock;
-
+    parser_pop_flags(state, flags);
     *expr = expr_make_index(op, rhs);
     return true;
 
 fail:
-    state->parens = saved_parens;
-    state->no_block = saved_noblock;
+    parser_pop_flags(state, flags);
     return false;
 }
 
@@ -1189,7 +1155,7 @@ parser_expr_attr(struct parser *state, struct expr **expr,
     }
 
     while (true) {
-        if (!state->parens && !parser_same_line(state))
+        if (!(state->flags & PARSER_PARENS) && !parser_same_line(state))
             break;
 
         op_tag = parser_curr(state)->tag;
@@ -1200,7 +1166,7 @@ parser_expr_attr(struct parser *state, struct expr **expr,
         if (prec < base_prec || prec == 0)
             break;
 
-        if (op_tag == TOKEN_LBRACE && state->no_block)
+        if (op_tag == TOKEN_LBRACE && (state->flags & PARSER_NOBLOCK))
             break;
 
         parser_advance(state);
@@ -1491,25 +1457,18 @@ static bool
 parser_decl_import(struct parser *state, struct decl **decl)
 {
     struct expr *expr;
-    bool saved_parens, saved_noblock;
     struct span start;
+    int flags;
 
     start = parser_prev(state)->span;
-
-    saved_parens = state->parens;
-    saved_noblock = state->no_block;
-    state->parens = false;
-    state->no_block = false;
+    flags = parser_push_flags(state, 0);
 
     if (!parser_expr(state, &expr)) {
-        state->parens = saved_parens;
-        state->no_block = saved_noblock;
+        parser_pop_flags(state, flags);
         return false;
     }
 
-    state->parens = saved_parens;
-    state->no_block = saved_noblock;
-
+    parser_pop_flags(state, flags);
     if (!parser_check_end(state, "Expected newline or ';' after declaration"))
         return false;
 
@@ -1524,8 +1483,8 @@ parser_decl_attr(struct parser *state, struct decl **decl)
     struct symbol *sym;
     struct scratch_frame scratch;
     size_t args_count;
-    bool saved_parens, saved_noblock;
     struct span start;
+    int flags;
 
     start = parser_prev(state)->span;
 
@@ -1536,20 +1495,15 @@ parser_decl_attr(struct parser *state, struct decl **decl)
     scratch_begin(&scratch);
 
     if (parser_match(state, TOKEN_LPAREN)) {
-        saved_parens = state->parens;
-        saved_noblock = state->no_block;
-        state->parens = true;
-        state->no_block = false;
+        flags = parser_push_flags(state, PARSER_PARENS);
 
         if (!parser_arguments(state, &scratch, &args_count)) {
-            state->parens = saved_parens;
-            state->no_block = saved_noblock;
+            parser_pop_flags(state, flags);
             scratch_end(&scratch);
             return false;
         }
 
-        state->parens = saved_parens;
-        state->no_block = saved_noblock;
+        parser_pop_flags(state, flags);
     }
 
     if (!parser_check_end(state, "Expected newline or ';' after declaration")) {
@@ -1681,7 +1635,7 @@ parser_module(struct parser *state, struct decl **decl)
     items_count = 0;
     scratch_begin(&scratch);
 
-    while (!parser_eof(state) && !state->aborted) {
+    while (!parser_eof(state) && !(state->flags & PARSER_ABORT)) {
         if (parser_decl(state, &item)) {
             slot = scratch_append(&scratch, sizeof(struct decl *));
             *slot = item;
@@ -1708,5 +1662,5 @@ parser_module(struct parser *state, struct decl **decl)
 
     *decl = decl_make_module(NULL, NULL, block);
     decl_set_span(*decl, span);
-    return state->perfect;
+    return !(state->flags & PARSER_REJECT);
 }
