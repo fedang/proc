@@ -3,13 +3,16 @@
 
 set -u
 
-COMPILER=${COMPILER:-"./comp"}
+COMPILER=${COMPILER:-}
 TESTDIR=${TESTDIR:-"./tests"}
 TIMEOUT="${TIMEOUT:-10}"
+COV=0
+COV_DIR=${COV_DIR:-"./build/cov"}
 BLESS=0
 FORCE=0
 VERBOSE=0
 DRY=0
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 
 usage() {
     cat <<EOF >&2
@@ -23,6 +26,8 @@ Options:
         show full output for matching tests
   -d,--dry
         dry run (show the name and status) the matching tests
+  -c,--cov
+        run tests with coverage and write a report
   -h,--help
         display this help and exit
 EOF
@@ -47,6 +52,10 @@ while [ $# -gt 0 ]; do
             DRY=1
             shift
             ;;
+        -c|--cov)
+            COV=1
+            shift
+            ;;
         -h|--help)
             usage 0
             ;;
@@ -64,11 +73,31 @@ while [ $# -gt 0 ]; do
 done
 
 
+if [ -z "$COMPILER" ]
+then
+    if [ "$COV" -eq 1 ]
+    then
+        COMPILER="./comp-cov"
+    else
+        COMPILER="./comp"
+    fi
+fi
+
 [ -x "$COMPILER" ] || { printf 'error: compiler not executable: %s\n' "$COMPILER" >&2; exit 2; }
 COMPILER="$(CDPATH= cd -- "$(dirname -- "$COMPILER")" && pwd)/$(basename -- "$COMPILER")"
 
 [ -d "$TESTDIR" ] || { printf 'error: tests dir not found: %s\n' "$TESTDIR" >&2; exit 2; }
 TESTDIR="$(CDPATH= cd -- "$TESTDIR" && pwd)"
+
+if [ "$COV" -eq 1 ]
+then
+    [ -d "$COV_DIR" ] || { printf 'error: coverage dir not found: %s (run make comp-cov)\n' "$COV_DIR" >&2; exit 2; }
+    COV_DIR="$(CDPATH= cd -- "$COV_DIR" && pwd)"
+    if [ "$DRY" -eq 0 ]
+    then
+        rm -f "$COV_DIR"/*.gcda
+    fi
+fi
 
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]
 then
@@ -117,6 +146,38 @@ match() {
         esac
     done
     return 1
+}
+
+coverage_report() {
+    report_dir="$COV_DIR/report"
+    rm -rf "$report_dir"
+
+    if ! ls "$COV_DIR"/*.gcda >/dev/null 2>&1
+    then
+        printf 'coverage: no coverage data generated\n' >&2
+        return
+    fi
+
+    mkdir -p "$report_dir"
+
+    if command -v gcovr >/dev/null 2>&1
+    then
+        mkdir -p "$report_dir/html"
+        gcovr --root "$ROOT" --object-directory "$COV_DIR" \
+            --txt "$report_dir/coverage.txt" \
+            --html-details "$report_dir/html/index.html" \
+            --print-summary || return
+    else
+        printf 'coverage: gcovr not found, falling back to gcov\n' >&2
+        mkdir -p "$report_dir/gcov"
+        (
+            cd "$ROOT" || exit 2
+            gcov -b -c -o "$COV_DIR" *.c >"$report_dir/gcov.txt" 2>&1 || exit 1
+            mv ./*.gcov "$report_dir/gcov/"
+        ) || return
+    fi
+
+    printf 'coverage: report: %s\n' "$report_dir"
 }
 
 export ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=0:abort_on_error=1}"
@@ -304,4 +365,12 @@ else
     printf 'pass: %d, fail: %d, missing: %d, skip: %d\n' "$PASS" "$FAIL" "$MISSING" "$SKIP"
 fi
 
-[ "$FAIL" -eq 0 ] && [ "$MISSING" -eq 0 ]
+rc=0
+[ "$FAIL" -eq 0 ] && [ "$MISSING" -eq 0 ] || rc=1
+
+if [ "$COV" -eq 1 ] && [ "$DRY" -eq 0 ]
+then
+    coverage_report || rc=1
+fi
+
+exit "$rc"
