@@ -1,0 +1,57 @@
+sig Nested {
+    proc value(): i32
+}
+
+module Template {
+    module Sub : Nested {
+        proc value(): i32 { return 7 }
+    }
+    proc top(): i32 { return 11 }
+}
+
+module Copy : @sig_of(Template) {
+    module Sub : Nested {
+        proc value(): i32 { return 21 }
+    }
+    proc top(): i32 { return 31 }
+}
+
+sig API {
+    type Handle
+    proc get(): *Handle
+}
+
+module Provider : API {
+    type Handle = i32
+    proc get(): *Handle { return @cast(*Handle, 0) }
+}
+
+module Consumer : @sig_of(Provider) {
+    type Handle = i32
+    proc get(): *Handle { return @cast(*Handle, 0) }
+}
+
+module Outer {
+    module Inner {
+        proc run(): i32 { return 3 }
+    }
+}
+
+module Impl : @sig_of(Outer.Inner) {
+    proc run(): i32 { return 4 }
+}
+
+proc main(): i32 {
+    if Copy.Sub.value() != 21 { return 1 }
+    if Copy.top() != 31 { return 2 }
+    if Template.Sub.value() != 7 { return 3 }
+    if Template.top() != 11 { return 4 }
+
+    var c = Consumer.get()
+    if @cast(uint, c) != 0 { return 5 }
+    var p = Provider.get()
+    if @cast(uint, p) != 0 { return 6 }
+    if Impl.run() != 4 { return 7 }
+
+    return 0
+}

@@ -1,0 +1,60 @@
+sig NestedA {
+    proc value(): i32
+}
+
+sig NestedB {
+    proc value(): i32
+}
+
+module Template {
+    module Sub : NestedA {
+        proc value(): i32 { return 1 }
+    }
+    proc top(): i32 { return 2 }
+    var value: i32 = 3
+    type Alias = i32
+}
+
+module BadModule : @sig_of(Template) {
+    module Sub : NestedB {
+        proc value(): i32 { return 4 }
+    }
+    proc top(): i32 { return 5 }
+    var value: i32 = 6
+    type Alias = i32
+}
+
+module BadType : @sig_of(Template) {
+    module Sub : NestedA {
+        proc value(): i32 { return 7 }
+    }
+    proc top(): i32 { return 8 }
+    var value: i64 = 9
+    type Alias = i32
+}
+
+module BadKind : @sig_of(Template) {
+    module Sub : NestedA {
+        proc value(): i32 { return 10 }
+    }
+    proc top(): i32 { return 11 }
+    type value = i32
+    type Alias = i32
+}
+
+module MissingMember : @sig_of(Template) {
+    module Sub : NestedA {
+        proc value(): i32 { return 12 }
+    }
+    proc top(): i32 { return 13 }
+    type Alias = i32
+}
+
+type BadSig = @sig_of(Template)
+type BadArg = @sig_of(1)
+type NoArgs = @sig_of()
+
+proc main(): i32 {
+    _ = @sig_of(Template)
+    return 0
+}

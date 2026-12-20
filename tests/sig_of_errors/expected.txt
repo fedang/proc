@@ -1,0 +1,49 @@
+=== COMPILE EXIT: 1 ===
+main.lang:19: error: Module type mismatch for 'Sub' in module 'BadModule': got '<signature>', but signature expects '<signature>'
+   19 |     module Sub : NestedB {
+      |     ^~~~~~~~~~~~~~~~~~~~~~~
+   20 |         proc value(): i32 { return 4 }
+   21 |     }
+      |
+main.lang:10: info: Expected module declared in signature here
+   10 |     module Sub : NestedA {
+      |     ^~~~~~~~~~~~~~~~~~~~~~~
+   11 |         proc value(): i32 { return 1 }
+   12 |     }
+      |
+main.lang:32: error: Type mismatch for 'value' in module 'BadType': got 'i64', but signature expects 'i32'
+   32 |     var value: i64 = 9
+      |     ^~~~~~~~~~~~~~~~~~
+main.lang:14: info: Expected type declared in signature here
+   14 |     var value: i32 = 3
+      |     ^~~~~~~~~~~~~~~~~~
+main.lang:41: error: Symbol 'value' in module 'BadKind' is a type, but signature expects a value
+   41 |     type value = i32
+      |     ^~~~~~~~~~~~~~~~
+main.lang:14: info: Symbol 'value' was declared in signature here
+   14 |     var value: i32 = 3
+      |     ^~~~~~~~~~~~~~~~~~
+main.lang:45: error: Module 'MissingMember' is missing 'value' required by signature 'Template'
+   45 | module MissingMember : @sig_of(Template) {
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   46 |     module Sub : NestedA {
+      | ...
+   50 |     type Alias = i32
+   51 | }
+      |
+main.lang:14: info: Symbol 'value' is required by signature here
+   14 |     var value: i32 = 3
+      |     ^~~~~~~~~~~~~~~~~~
+main.lang:53: error: Cannot alias type 'BadSig' to '<signature>'
+   53 | type BadSig = @sig_of(Template)
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:54: error: Expected a module in @sig_of
+   54 | type BadArg = @sig_of(1)
+      |                       ^
+main.lang:55: error: Expected 1 argument and no block
+   55 | type NoArgs = @sig_of()
+      |               ^~~~~~~~~
+main.lang:58: error: '@sig_of' produces a type and cannot be used as a value
+   58 |     _ = @sig_of(Template)
+      |         ^~~~~~~~~~~~~~~~~
+info: Failed semantic analysis
