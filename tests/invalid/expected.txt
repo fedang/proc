@@ -25,9 +25,9 @@ invalid.lang:67: error: Cyclic definition involving symbol 'A'
 invalid.lang:66: info: Symbol 'A' was originally declared here
    66 | type A = B
       | ^~~~~~~~~~
-invalid.lang:69: error: Cannot alias type 'Alias' to '<module>'
+invalid.lang:69: error: 'XYZ' is not a type
    69 | type Alias = XYZ
-      | ^~~~~~~~~~~~~~~~
+      |              ^~~
 invalid.lang:71: error: Field 'a' of anonymous struct type has no type
    71 | proc anon(x: struct {a;b;}) {
       |                      ^
@@ -66,15 +66,15 @@ invalid.lang:45: info: Struct 'K' was declared here
    46 |     a: int
    47 | }
       |
-invalid.lang:55: error: Cannot apply binary operator to '<integer>' and '<module>'
+invalid.lang:55: error: Cannot apply binary operator to '<integer>' and '<signature>'
    55 |     1 + XYZ
       |     ^~~~~~~
-invalid.lang:57: error: Variable 'sus' has unsized type '<module>', consider using a pointer instead
+invalid.lang:57: error: 'XYZ' is not a type
    57 |     var sus: XYZ = @zero()
-      |     ^~~~~~~~~~~~~~~~~~~~~~
-invalid.lang:58: error: Cannot make a pointer type from '<module>'
+      |              ^~~
+invalid.lang:58: error: 'XYZ' is not a type
    58 |     var sus2: *XYZ = @zero()
-      |               ^~~~
+      |                ^~~
 invalid.lang:75: error: Field 'a' initialized more than once
    75 |         a = 2 // double field! structurally wrong for anon structs
       |         ^
@@ -111,10 +111,10 @@ invalid.lang:105: error: Cannot initialize variable of type 'u32' with type 'i32
 invalid.lang:106: error: Cannot initialize variable of type '[u32, 3]' with type '[<integer>, 2]'
   106 |     var e: [u32, 3] = [1, 2]
       |     ^~~~~~~~~~~~~~~~~~~~~~~~
-invalid.lang:112: error: Expression statement has unsized type '<module>'
+invalid.lang:112: error: Expression statement has unsized type '<signature>'
   112 |     AII
       |     ^~~
-invalid.lang:114: error: Equality operator requires scalar type, but got '<module>'
+invalid.lang:114: error: Equality operator requires scalar type, but got '<signature>'
   114 |     AII == AII
       |     ^~~~~~~~~~
 info: Failed semantic analysis

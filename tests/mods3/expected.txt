@@ -30,7 +30,7 @@ mod1.lang:7: info: Previous definition of 'main' was here
    10 |     return 0
    11 | }
       |
-mod1.lang:8: error: Variable 'm' has unsized type '<module>', consider using a pointer instead
+mod1.lang:8: error: Variable 'm' has unsized type '<signature>', consider using a pointer instead
     8 |     var m = Lib.Math
       |     ^~~~~~~~~~~~~~~~
 info: Failed semantic analysis

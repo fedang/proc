@@ -12,8 +12,8 @@ sig_binding_visible(const struct scope *scope, struct binding *bind,
         return true;
 
     assert(DECL_IS_MODULE(bind->scope->decl));
-    sig = DECL_AS_MODULE(bind->scope->decl)->sig;
-    assert(TYPE_IS_SIG(sig));
+    sig = DECL_AS_MODULE(bind->scope->decl)->module.sig;
+    assert(sig && TYPE_IS_SIG(sig));
 
     if (sig->sig.scope->name) {
         report_error(&span,

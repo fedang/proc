@@ -101,10 +101,6 @@ type_hash(const struct type *type)
             hash = hash_mix(hash, (uintptr_t)type->opaque.bind);
             break;
 
-        case TYPE_MODULE:
-            hash = hash_mix(hash, (uintptr_t)type->module.scope);
-            break;
-
         case TYPE_SIG:
             hash = hash_mix(hash, (uintptr_t)type->sig.scope);
             break;
@@ -185,9 +181,6 @@ type_equal(const struct type *t1, const struct type *t2)
              * Opaque types are identified by their binding
              */
             return t1->opaque.bind == t2->opaque.bind;
-
-        case TYPE_MODULE:
-            return t1->module.scope == t2->module.scope;
 
         case TYPE_SIG:
             return t1->sig.scope == t2->sig.scope;
@@ -506,21 +499,6 @@ type_get_opaque(struct attr_list *attrs, struct binding *bind)
 }
 
 struct type *
-type_get_module(struct attr_list *attrs, struct scope *scope)
-{
-    struct type key = {
-        .tag = TYPE_MODULE,
-        .attrs = attrs,
-        .module = {
-            .scope = scope
-        },
-    };
-
-    assert(scope && (!scope->decl || DECL_IS_MODULE(scope->decl)));
-    return type_intern(&key);
-}
-
-struct type *
 type_get_sig(struct attr_list *attrs, struct scope *scope)
 {
     struct type key = {
@@ -531,7 +509,8 @@ type_get_sig(struct attr_list *attrs, struct scope *scope)
         },
     };
 
-    assert(scope && (!scope->decl || DECL_IS_SIG(scope->decl)));
+    assert(scope && (!scope->decl || DECL_IS_SIG(scope->decl) ||
+                     DECL_IS_MODULE(scope->decl)));
     return type_intern(&key);
 }
 
@@ -918,10 +897,6 @@ type_format(FILE *out, const struct type *type)
             }
             fprintf(out, ") -> ");
             type_format(out, type->proc.out);
-            break;
-
-        case TYPE_MODULE:
-            fprintf(out, "<module>");
             break;
 
         case TYPE_SIG:

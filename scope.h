@@ -7,24 +7,27 @@
 #include "type.h"
 #include "kind.h"
 #include "decl.h"
+#include "module.h"
 
-#define BIND_SEALED  (1 << 0)
-#define BIND_LINKED  (1 << 1)
-#define BIND_EXTERN  (1 << 2)
-#define BIND_EXPORT  (1 << 3)
-#define BIND_EMIT    (1 << 4)
-#define BIND_MUTABLE (1 << 5)
+#define BIND_SEALED    (1 << 0)
+#define BIND_LINKED    (1 << 1)
+#define BIND_EXTERN    (1 << 2)
+#define BIND_EXPORT    (1 << 3)
+#define BIND_EMIT      (1 << 4)
+#define BIND_MUTABLE   (1 << 5)
+#define BIND_FORWARDED (1 << 6)
 
 #define BIND_CHECK_FLAG(b, f)   (((b)->flags & (f)) == (f))
 #define BIND_CLEAR_FLAG(b, f)   ((b)->flags &= ~(f))
 #define BIND_SET_FLAG(b, f)     ((b)->flags |= (f))
 
-#define BIND_IS_SEALED(b)   BIND_CHECK_FLAG(b, BIND_SEALED)
-#define BIND_IS_LINKED(b)   BIND_CHECK_FLAG(b, BIND_LINKED)
-#define BIND_IS_EXTERN(b)   BIND_CHECK_FLAG(b, BIND_EXTERN)
-#define BIND_IS_EXPORT(b)   BIND_CHECK_FLAG(b, BIND_EXPORT)
-#define BIND_IS_EMIT(b)     BIND_CHECK_FLAG(b, BIND_EMIT)
-#define BIND_IS_MUTABLE(b)  BIND_CHECK_FLAG(b, BIND_MUTABLE)
+#define BIND_IS_SEALED(b)    BIND_CHECK_FLAG(b, BIND_SEALED)
+#define BIND_IS_LINKED(b)    BIND_CHECK_FLAG(b, BIND_LINKED)
+#define BIND_IS_EXTERN(b)    BIND_CHECK_FLAG(b, BIND_EXTERN)
+#define BIND_IS_EXPORT(b)    BIND_CHECK_FLAG(b, BIND_EXPORT)
+#define BIND_IS_EMIT(b)      BIND_CHECK_FLAG(b, BIND_EMIT)
+#define BIND_IS_MUTABLE(b)   BIND_CHECK_FLAG(b, BIND_MUTABLE)
+#define BIND_IS_FORWARDED(b) BIND_CHECK_FLAG(b, BIND_FORWARDED)
 
 #define SCOPE_FILE   (1 << 0)
 #define SCOPE_OPAQUE (1 << 1)
@@ -50,8 +53,6 @@ enum validate_status {
     VALIDATE_DONE,
     VALIDATE_INVALID,
 };
-
-struct module;
 
 struct binding {
     struct symbol *sym;
@@ -99,6 +100,20 @@ bind_is_type(const struct binding *bind)
 {
     assert(bind && bind->kind);
     return KIND_IS_TYPE(bind->kind) || KIND_IS_SIG(bind->kind);
+}
+
+static inline bool
+bind_has_type(const struct binding *bind)
+{
+    return bind_is_value(bind) || bind_is_type(bind);
+}
+
+static inline struct type *
+bind_get_type(const struct binding *bind)
+{
+    if (bind_has_type(bind))
+        return bind->type;
+    return NULL;
 }
 
 static inline bool

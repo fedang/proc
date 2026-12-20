@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 #include "expr.h"
+#include "module.h"
 
 #define DECL_IS_T(x, t)    (((const struct decl *)(x))->tag == (t))
 #define DECL_AS_T(x, t)    ((struct t *)(x))
@@ -86,9 +87,8 @@ struct decl_type {
 struct decl_module {
     struct decl decl;
     struct symbol *sym;
-    struct type *sig;
     struct expr *block;
-    struct type *type;
+    struct module module;
 };
 
 struct decl_sig {

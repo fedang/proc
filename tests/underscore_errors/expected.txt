@@ -23,7 +23,7 @@ main.lang:13: error: Identifier '_' cannot be used as a value
 main.lang:14: error: Only simple assignment is allowed on '_'
    14 |     _ += 1
       |     ^~~~~~
-main.lang:15: error: Cannot discard unsized type '<module>'
+main.lang:15: error: Cannot discard unsized type '<signature>'
    15 |     _ = M
       |         ^
 main.lang:16: error: Cannot discard unsized type 'proc() -> void'

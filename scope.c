@@ -10,10 +10,13 @@ bind_is_valid(const struct binding *bind)
     if (!bind || !bind->kind)
         return false;
 
-    if (bind_is_module(bind))
-        return bind->type && !type_is_invalid(bind->type);
+    if (bind_is_module(bind)) {
+        return bind->module && bind->module->scope &&
+               bind->module->sig && TYPE_IS_SIG(bind->module->sig) &&
+               !type_is_invalid(bind->module->sig);
+    }
 
-    if (bind_is_value(bind) || bind_is_type(bind))
+    if (bind_has_type(bind))
         return bind->type && !type_is_invalid(bind->type);
 
     if (bind_is_attr(bind))

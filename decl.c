@@ -66,7 +66,7 @@ decl_make_module(struct symbol *sym, struct type *sig, struct expr *block)
 
     decl = decl_make(sizeof(struct decl_module), DECL_MODULE);
     decl->sym = sym;
-    decl->sig = sig;
+    decl->module.sig = sig;
     decl->block = block;
     return &decl->decl;
 }

@@ -24,7 +24,6 @@
 #define TYPE_IS_STRUCT(x)  TYPE_IS_T(x, TYPE_STRUCT)
 #define TYPE_IS_PROC(x)    TYPE_IS_T(x, TYPE_PROC)
 #define TYPE_IS_OPAQUE(x)  TYPE_IS_T(x, TYPE_OPAQUE)
-#define TYPE_IS_MODULE(x)  TYPE_IS_T(x, TYPE_MODULE)
 #define TYPE_IS_SIG(x)     TYPE_IS_T(x, TYPE_SIG)
 
 #define TYPE_LIST(X) \
@@ -62,7 +61,6 @@ enum type_tag {
     TYPE_STRUCT,
     TYPE_PROC,
     TYPE_OPAQUE,
-    TYPE_MODULE,
     TYPE_SIG,
 };
 
@@ -109,9 +107,6 @@ struct type {
         struct {
             struct binding *bind;
         } opaque;
-        struct {
-            struct scope *scope;
-        } module;
         struct {
             struct scope *scope;
         } sig;
@@ -187,7 +182,6 @@ type_is_sized(const struct type *type)
         && !type_is_untyped(type)
         && !TYPE_IS_PROC(type)
         && !TYPE_IS_OPAQUE(type)
-        && !TYPE_IS_MODULE(type)
         && !TYPE_IS_SIG(type);
 }
 
@@ -257,8 +251,6 @@ struct type *type_get_proc(struct attr_list *attrs, struct type *out,
                            struct type **args, size_t args_count);
 
 struct type *type_get_opaque(struct attr_list *attrs, struct binding *bind);
-
-struct type *type_get_module(struct attr_list *attrs, struct scope *scope);
 
 struct type *type_get_sig(struct attr_list *attrs, struct scope *scope);
 

@@ -325,7 +325,7 @@ checker_resolve_seal(struct checker *state, struct span span,
         return true;
 
     mod = DECL_AS_MODULE(target_scope->decl);
-    if (mod->sig && TYPE_IS_RAW(mod->sig)) {
+    if (mod->module.sig && TYPE_IS_RAW(mod->module.sig)) {
         TYCHK_ERROR(state, span,
                     "Cyclic dependency on module '%pS' before its signature is resolved\n",
                     target_scope->name);
@@ -350,10 +350,13 @@ checker_binding_type(struct checker *state, struct binding *bind,
             return NULL;
     }
 
-    if (bind_is_module(bind))
-        return bind->type;
+    if (bind_is_module(bind)) {
+        if (!bind->module)
+            return NULL;
+        return bind->module->sig;
+    }
 
-    if (!bind_is_value(bind) && !bind_is_type(bind))
+    if (!bind_has_type(bind))
         return NULL;
 
     /*
@@ -626,6 +629,69 @@ checker_resolve_arrow(struct checker *state, struct expr *e_arg,
     return type;
 }
 
+/*
+ * Resolve an identifier/member path rooted in a module. Returns:
+ *   1  path resolved to a binding
+ *   0  expression is not rooted in a module
+ *  -1  an error was reported while resolving a module path/member
+ */
+static int
+checker_resolve_path_binding(struct checker *state, struct expr *expr,
+                             struct binding **out)
+{
+    struct expr_access *access;
+    struct expr_ident *ident;
+    struct binding *bind, *parent;
+    struct scope *scope;
+    int status;
+
+    if (EXPR_IS_IDENT(expr)) {
+        ident = EXPR_AS_IDENT(expr);
+        bind = scope_lookup(state->curr_scope, ident->sym);
+        if (!bind)
+            return 0;
+
+        if (!checker_resolve_binding_span(state, bind, &expr->span))
+            return -1;
+
+        *out = bind;
+        return 1;
+    }
+
+    if (!EXPR_IS_ACCESS(expr))
+        return 0;
+
+    access = EXPR_AS_ACCESS(expr);
+    status = checker_resolve_path_binding(state, access->op, &parent);
+    if (status <= 0)
+        return status;
+
+    if (!bind_is_module(parent))
+        return 0;
+
+    if (!parent->module)
+        return -1;
+
+    scope = parent->module->scope;
+    if (!checker_resolve_seal(state, expr->span, state->curr_scope, scope))
+        return -1;
+
+    bind = scope_lookup_local(scope, access->field);
+    if (!bind) {
+        TYCHK_ERROR(state, expr->span,
+                    "Module '%pS' has no member named '%pS'\n",
+                    scope->name, access->field);
+        return -1;
+    }
+
+    if (!checker_binding_visible(state, bind, expr->span) ||
+        !checker_resolve_binding_span(state, bind, &expr->span))
+        return -1;
+
+    *out = bind;
+    return 1;
+}
+
 static struct type *
 checker_resolve_raw(struct checker *state, struct expr *expr)
 {
@@ -671,7 +737,7 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
             if (!type || type_is_invalid(type))
                 return type;
 
-            if (!bind_is_type(bind) && !TYPE_IS_MODULE(type)) {
+            if (!bind_is_type(bind)) {
                 TYCHK_ERROR(state, expr->span, "'%pS' is not a type\n", ident->sym);
                 return NULL;
             }
@@ -690,7 +756,7 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
             if (!type || type_is_invalid(type))
                 return type;
 
-            if (TYPE_IS_MODULE(type) || TYPE_IS_SIG(type)) {
+            if (TYPE_IS_SIG(type)) {
                 TYCHK_ERROR(state, expr->span,
                             "Cannot make a pointer type from '%pT'\n",
                             type);
@@ -720,6 +786,23 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
         case EXPR_ACCESS:
             access = EXPR_AS_ACCESS(expr);
 
+            // TODO: Clean this up eventually
+            switch (checker_resolve_path_binding(state, expr, &bind)) {
+                case -1:
+                    return NULL;
+
+                case 1:
+                    if (!bind_is_type(bind)) {
+                        TYCHK_ERROR(state, expr->span,
+                                    "'%pS' is not a type\n", access->field);
+                        return NULL;
+                    }
+                    return checker_binding_type(state, bind, expr->span);
+
+                default:
+                    break;
+            }
+
             type = checker_resolve_raw(state, access->op);
             if (!type || type_is_invalid(type))
                 return type;
@@ -732,38 +815,10 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
                 return field_type ? field_type : type_get_invalid();
             }
 
-            if (!TYPE_IS_MODULE(type)) {
-                TYCHK_ERROR(state, expr->span,
-                            "Expected a module or struct for member access, but got '%pT'\n",
-                            type);
-                return NULL;
-            }
-
-            if (!checker_resolve_seal(state, expr->span,
-                                      state->curr_scope, type->module.scope))
-                return NULL;
-
-            bind = scope_lookup_local(type->module.scope, access->field);
-            if (!bind) {
-                TYCHK_ERROR(state, expr->span,
-                            "Module '%pS' has no member named '%pS'\n",
-                            type->module.scope->name, access->field);
-                return NULL;
-            }
-
-            if (!checker_binding_visible(state, bind, expr->span))
-               return NULL;
-
-            type = checker_binding_type(state, bind, expr->span);
-            if (!type || type_is_invalid(type))
-                return type;
-
-            if (!bind_is_type(bind) && !TYPE_IS_MODULE(type)) {
-                TYCHK_ERROR(state, expr->span, "'%pS' is not a type\n", access->field);
-                return NULL;
-            }
-
-            return type;
+            TYCHK_ERROR(state, expr->span,
+                        "Expected a module or struct for member access, but got '%pT'\n",
+                        type);
+            return NULL;
 
         case EXPR_ARRAY:
             array = EXPR_AS_ARRAY(expr);
@@ -992,17 +1047,14 @@ checker_eval_import(struct checker *state, struct scope *curr_scope,
             if (!checker_resolve_binding_span(state, bind, &path->span))
                 return NULL;
 
-            if (type_is_invalid(bind->type))
-                return NULL;
-
-            if (!TYPE_IS_MODULE(bind->type)) {
+            if (!bind_is_module(bind) || !bind->module) {
                 TYCHK_ERROR(state, path->span,
                             "'%pS' is not a module\n",
                             segment);
                 return NULL;
             }
 
-            return bind->type->module.scope;
+            return bind->module->scope;
         }
 
         /*
@@ -1036,7 +1088,7 @@ checker_eval_import(struct checker *state, struct scope *curr_scope,
         if (!checker_resolve_file(state, file))
             return NULL;
 
-        return DECL_AS_MODULE(file->decl)->type->module.scope;
+        return DECL_AS_MODULE(file->decl)->module.scope;
     }
 
     if (EXPR_IS_ACCESS(path)) {
@@ -1070,17 +1122,13 @@ checker_eval_import(struct checker *state, struct scope *curr_scope,
         if (!checker_resolve_binding_span(state, bind, &path->span))
             return NULL;
 
-        if (type_is_invalid(bind->type))
-            return NULL;
-
-        if (!TYPE_IS_MODULE(bind->type)) {
+        if (!bind_is_module(bind) || !bind->module) {
             TYCHK_ERROR(state, path->span,
                         "'%pS' is not a module\n", access->field);
             return NULL;
         }
 
-        assert(!bind_is_type(bind) && "wrong type propagation");
-        return bind->type->module.scope;
+        return bind->module->scope;
     }
 
     TYCHK_ERROR(state, path->span,
@@ -1117,10 +1165,11 @@ checker_resolve_import(struct checker *state, struct binding *bind)
      * just bind the last module in the path
      */
     if (!bind->import_sym) {
-        assert(import->target_scope->decl && "scope without decl");
+        assert(import->target_scope->decl &&
+               DECL_IS_MODULE(import->target_scope->decl));
 
         bind->kind = kind_get_module();
-        bind->type = type_get_module(NULL, import->target_scope);
+        bind->module = &DECL_AS_MODULE(import->target_scope->decl)->module;
         bind->orig_decl = import->target_scope->decl;
         // XXX: Check binding flags propagation
         BIND_CLEAR_FLAG(bind, BIND_SEALED);
@@ -1154,16 +1203,12 @@ checker_resolve_import(struct checker *state, struct binding *bind)
 
     bind->kind = orig_bind->kind;
     if (bind_is_module(orig_bind)) {
-        bind->type = checker_binding_type(state, orig_bind, bind->decl->span);
-        if (!bind->type) {
-            bind->kind = kind_get_invalid();
-            return false;
-        }
+        bind->module = orig_bind->module;
     } else if (bind_is_attr(orig_bind)) {
         bind->attr = orig_bind->attr;
     } else if (bind_is_macro(orig_bind)) {
         bind->macro = orig_bind->macro;
-    } else if (bind_is_value(orig_bind) || bind_is_type(orig_bind)) {
+    } else if (bind_has_type(orig_bind)) {
         bind->type = checker_binding_type(state, orig_bind, bind->decl->span);
         if (!bind->type) {
             bind->kind = kind_get_invalid();
@@ -1207,8 +1252,9 @@ checker_seal_module(struct checker *state, struct decl_module *mod)
     struct type *type, *seal_type;
     bool ok = true;
 
-    scope = mod->type->module.scope;
-    sig_scope = mod->sig->sig.scope;
+    scope = mod->module.scope;
+    assert(mod->module.sig && TYPE_IS_SIG(mod->module.sig));
+    sig_scope = mod->module.sig->sig.scope;
 
     /*
      * Mark all bindings in the module as sealed, then clear them as we go
@@ -1236,6 +1282,11 @@ checker_seal_module(struct checker *state, struct decl_module *mod)
                            "Symbol '%pS' is required by signature here\n",
                            sig_bind->sym);
             }
+            ok = false;
+            continue;
+        }
+
+        if (KIND_IS_INVALID(bind->kind) || KIND_IS_INVALID(sig_bind->kind)) {
             ok = false;
             continue;
         }
@@ -1313,7 +1364,7 @@ checker_resolve_module(struct checker *state, struct decl_module *mod)
     struct binding *bind, *sig_bind;
     bool seal, ok = true;
 
-    scope = mod->type->module.scope;
+    scope = mod->module.scope;
     saved = state->curr_scope;
 
     /*
@@ -1322,26 +1373,27 @@ checker_resolve_module(struct checker *state, struct decl_module *mod)
      */
     state->curr_scope = mod->decl.bind ? mod->decl.bind->scope : scope;
 
-    if (mod->sig) {
-        if (!checker_resolve_type(state, &mod->sig)) {
+    if (mod->module.sig) {
+        if (!checker_resolve_type(state, &mod->module.sig)) {
             ok = false;
-        } else if (!TYPE_IS_SIG(mod->sig)) {
+        } else if (!TYPE_IS_SIG(mod->module.sig)) {
             TYCHK_ERROR(state, mod->decl.span,
                         "Expected signature type to seal module '%pS', but got '%pT'\n",
-                        mod->sym, mod->sig);
+                        mod->sym, mod->module.sig);
             ok = false;
         }
         seal = ok;
     } else {
         /*
-         * If we don't have a signature to begin with, just don't seal
-         * Formally, we are creating an implicit sig coinciding with the module
+         * Unsealed modules have an implicit signature that exports
+         * all of their members
          */
+        mod->module.sig = type_get_sig(NULL, scope);
         seal = false;
     }
 
     if (seal) {
-        sig_scope = mod->sig->sig.scope;
+        sig_scope = mod->module.sig->sig.scope;
         ok = sig_forward_types(scope, sig_scope);
 
         /*
@@ -1352,8 +1404,9 @@ checker_resolve_module(struct checker *state, struct decl_module *mod)
             sig_bind = scope_lookup_local(sig_scope, bind->sym);
             if (!sig_bind) {
                 BIND_SET_FLAG(bind, BIND_SEALED);
-            } else if (sig_bind->resolve == RESOLVE_DONE && sig_bind->type &&
-                       !type_is_invalid(sig_bind->type)) {
+            } else if (bind_has_type(sig_bind) &&
+                       sig_bind->resolve == RESOLVE_DONE &&
+                       bind_is_valid(sig_bind)) {
                 bind->seal_type = sig_rebind_type(sig_bind->type, scope,
                                                   sig_scope, true);
             }
@@ -1395,10 +1448,10 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
 
     if (bind->resolve == RESOLVE_PENDING) {
         /*
-         * Bindings whose type is set before resolution (e.g. modules, structs)
-         * can be safely looked up recursively
+         * Forwarded bindings have their identity available before their
+         * body finishes resolving, so recursive references are valid
          */
-        if (bind->type)
+        if (BIND_IS_FORWARDED(bind))
             return true;
 
         assert(bind->decl && "primitives should not be pending");
@@ -1410,7 +1463,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                    "Symbol '%pS' was originally declared here\n",
                    bind->sym);
 
-        bind->type = type_get_invalid();
+        bind->kind = kind_get_invalid();
         return false;
     }
 
@@ -1453,8 +1506,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
 
             if (!checker_resolve_type(state, &d_type->type)) {
                 ok = false;
-            } else if (TYPE_IS_MODULE(d_type->type)
-                    || TYPE_IS_SIG(d_type->type)) {
+            } else if (TYPE_IS_SIG(d_type->type)) {
                 TYCHK_ERROR(state, bind->decl->span,
                             "Cannot alias type '%pS' to '%pT'\n",
                             bind->sym, d_type->type);
@@ -2493,8 +2545,7 @@ checker_expr_unop(struct checker *state, struct expr_unop *expr,
             return false;
         }
 
-        if (TYPE_IS_MODULE(expr->op->type) ||
-            TYPE_IS_SIG(expr->op->type)) {
+        if (TYPE_IS_SIG(expr->op->type)) {
             TYCHK_ERROR(state, expr->expr.span,
                         "Address-of module is not implemented yet\n");
             return false;
@@ -2764,7 +2815,8 @@ static bool
 checker_expr_access(struct checker *state, struct expr_access *expr)
 {
     struct type *type, *field_type;
-    struct binding *bind;
+    struct binding *bind, *member;
+    struct module *module;
     unsigned index;
 
     if (!checker_expr(state, expr->op, NULL))
@@ -2781,27 +2833,34 @@ checker_expr_access(struct checker *state, struct expr_access *expr)
         return true;
     }
 
-    if (TYPE_IS_MODULE(type)) {
-        if (!checker_resolve_seal(state, expr->expr.span,
-                                  state->curr_scope, type->module.scope)) {
+    bind = expr_get_binding(expr->op);
+    if (bind && bind_is_module(bind)) {
+        module = bind->module;
+        if (!module) {
             expr->expr.type = type_get_invalid();
             return false;
         }
 
-        bind = scope_lookup_local(type->module.scope, expr->field);
-        if (!bind) {
+        if (!checker_resolve_seal(state, expr->expr.span,
+                                  state->curr_scope, module->scope)) {
+            expr->expr.type = type_get_invalid();
+            return false;
+        }
+
+        member = scope_lookup_local(module->scope, expr->field);
+        if (!member) {
             TYCHK_ERROR(state, expr->expr.span,
                         "Module '%pS' has no member named '%pS'\n",
-                        type->module.scope->name, expr->field);
+                        module->scope->name, expr->field);
             return false;
         }
 
-        if (!checker_binding_visible(state, bind, expr->expr.span)) {
+        if (!checker_binding_visible(state, member, expr->expr.span)) {
             expr->expr.type = type_get_invalid();
             return false;
         }
 
-        type = checker_binding_type(state, bind, expr->expr.span);
+        type = checker_binding_type(state, member, expr->expr.span);
         if (!type) {
             expr->expr.type = type_get_invalid();
             return false;
@@ -2812,7 +2871,7 @@ checker_expr_access(struct checker *state, struct expr_access *expr)
             return true;
         }
 
-        if (bind_is_type(bind)) {
+        if (bind_is_type(member)) {
             TYCHK_ERROR(state, expr->expr.span,
                         "Type '%pS' cannot be used as a value\n",
                         expr->field);
@@ -2820,7 +2879,7 @@ checker_expr_access(struct checker *state, struct expr_access *expr)
         }
 
         expr->expr.type = type;
-        expr->bind = bind;
+        expr->bind = member;
         return true;
     }
 
@@ -4288,14 +4347,14 @@ checker_seal_file(struct checker *state, struct decl_module *mod)
         return false;
     }
 
-    if (!mod->sig) {
+    if (!mod->module.sig) {
         TYCHK_ERROR(state, mod->decl.span,
                     "Module header '%pS' must specify a signature\n",
                     mod->sym);
         return false;
     }
 
-    if (file_mod->sig) {
+    if (file_mod->module.sig) {
         TYCHK_ERROR(state, mod->decl.span,
                     "Duplicate signature specification for module '%pS'\n",
                     mod->sym);
@@ -4306,7 +4365,7 @@ checker_seal_file(struct checker *state, struct decl_module *mod)
         return false;
     }
 
-    file_mod->sig = mod->sig;
+    file_mod->module.sig = mod->module.sig;
     file_mod->decl.span = mod->decl.span;
     return true;
 }
@@ -4382,6 +4441,7 @@ checker_register_decl(struct checker *state, struct decl *decl)
                               kind_get_type(), decl,
                               BIND_LINKED | BIND_EMIT);
             bind->type = strukt->type;
+            BIND_SET_FLAG(bind, BIND_FORWARDED);
             decl->bind = bind;
             return ok;
 
@@ -4403,6 +4463,7 @@ checker_register_decl(struct checker *state, struct decl *decl)
              */
             if (!d_type->type) {
                 bind->type = type_get_opaque(NULL, bind);
+                BIND_SET_FLAG(bind, BIND_FORWARDED);
 
                 if (state->curr_scope->decl &&
                     DECL_IS_SIG(state->curr_scope->decl)) {
@@ -4430,7 +4491,7 @@ checker_register_decl(struct checker *state, struct decl *decl)
                 ok = false;
             }
 
-            if (!mod->type) {
+            if (!mod->module.scope) {
                 /*
                  * File modules are handled in checker_register_file, while
                  * module decls inherit the prefix from the enclosing scope
@@ -4438,17 +4499,18 @@ checker_register_decl(struct checker *state, struct decl *decl)
                 prefix = symbol_mangle(state->curr_scope->prefix, mod->sym);
 
                 scope = scope_make(mod->sym, prefix, state->curr_scope, NULL);
-                mod->type = type_get_module(NULL, scope);
+                mod->module.scope = scope;
                 scope->decl = decl;
             }
 
             bind = scope_push(state->curr_scope, mod->sym,
                               kind_get_module(), decl, 0);
-            bind->type = mod->type;
+            bind->module = &mod->module;
+            BIND_SET_FLAG(bind, BIND_FORWARDED);
             decl->bind = bind;
 
             saved = state->curr_scope;
-            state->curr_scope = mod->type->module.scope;
+            state->curr_scope = mod->module.scope;
 
             if (!checker_register_module(state, mod)) {
                 ok = false;
@@ -4482,6 +4544,7 @@ checker_register_decl(struct checker *state, struct decl *decl)
             bind = scope_push(state->curr_scope, sig->sym,
                               kind_get_sig(), decl, 0);
             bind->type = sig->type;
+            BIND_SET_FLAG(bind, BIND_FORWARDED);
             decl->bind = bind;
 
             saved = state->curr_scope;
@@ -4550,18 +4613,18 @@ checker_register_file(struct checker *state, struct modfile *file)
     file->registered = true;
 
     mod = DECL_AS_MODULE(file->decl);
-    if (!mod->type) {
+    if (!mod->module.scope) {
         /*
          * Principal modules calculate their prefix from their file path
          */
         scope = scope_make(mod->sym, file->prefix, state->root_scope, file);
         SCOPE_SET_FLAG(scope, SCOPE_FILE);
-        mod->type = type_get_module(mod->decl.attrs, scope);
+        mod->module.scope = scope;
         scope->decl = file->decl;
     }
 
     saved = state->curr_scope;
-    state->curr_scope = mod->type->module.scope;
+    state->curr_scope = mod->module.scope;
 
     ok = checker_register_module(state, mod);
 
@@ -4663,8 +4726,8 @@ checker_validate_decl(struct checker *state, struct decl *decl)
                 return true;
             }
 
-            assert(mod->type && "impossible for nested modules");
-            if (!TYPE_IS_MODULE(mod->type)) {
+            assert(mod->module.scope && "impossible for nested modules");
+            if (!mod->module.scope) {
                 TYCHK_ERROR(state, decl->span,
                             "Module '%pS' was not registered\n",
                             mod->sym);
@@ -4787,8 +4850,8 @@ checker_validate_binding_span(struct checker *state, struct binding *bind,
                                                span);
         } else if (bind->orig_decl && DECL_IS_MODULE(bind->orig_decl)) {
             mod = DECL_AS_MODULE(bind->orig_decl);
-            if (mod->type && TYPE_IS_MODULE(mod->type)) {
-                ok = checker_validate_file(state, mod->type->module.scope->file);
+            if (mod->module.scope && mod->module.scope->file) {
+                ok = checker_validate_file(state, mod->module.scope->file);
             } else {
                 ok = checker_validate_decl(state, bind->orig_decl);
             }
@@ -4840,7 +4903,7 @@ checker_validate_module(struct checker *state, struct decl_module *mod)
     struct binding *bind;
     bool ok = true;
 
-    scope = mod->type->module.scope;
+    scope = mod->module.scope;
     saved = state->curr_scope;
     state->curr_scope = scope;
 
@@ -4873,7 +4936,7 @@ checker_resolve_file(struct checker *state, struct modfile *file)
     file->resolved = true;
 
     mod = DECL_AS_MODULE(file->decl);
-    if (!mod->type) {
+    if (!mod->module.scope) {
         TYCHK_ERROR(state, mod->decl.span,
                      "Module '%s' was not registered before resolution\n",
                      file->abs_path);
