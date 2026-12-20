@@ -9,7 +9,7 @@ module Template {
     proc top(): i32 { return 11 }
 }
 
-module Copy : @sig_of(Template) {
+module Copy : @type_of(Template) {
     module Sub : Nested {
         proc value(): i32 { return 21 }
     }
@@ -26,7 +26,7 @@ module Provider : API {
     proc get(): *Handle { return @cast(*Handle, 0) }
 }
 
-module Consumer : @sig_of(Provider) {
+module Consumer : @type_of(Provider) {
     type Handle = i32
     proc get(): *Handle { return @cast(*Handle, 0) }
 }
@@ -37,7 +37,7 @@ module Outer {
     }
 }
 
-module Impl : @sig_of(Outer.Inner) {
+module Impl : @type_of(Outer.Inner) {
     proc run(): i32 { return 4 }
 }
 

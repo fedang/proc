@@ -35,7 +35,6 @@
     X(countof, count_of) \
     X(offsetof, offset_of) \
     X(typeof, type_of) \
-    X(sigof, sig_of) \
     X(cast, cast) \
     X(slice, slice) \
     X(zero, zero) \

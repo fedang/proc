@@ -24,8 +24,8 @@ main.lang:14: info: Symbol 'value' was declared in signature here
    14 |     var value: i32 = 3
       |     ^~~~~~~~~~~~~~~~~~
 main.lang:45: error: Module 'MissingMember' is missing 'value' required by signature 'Template'
-   45 | module MissingMember : @sig_of(Template) {
-      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   45 | module MissingMember : @type_of(Template) {
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
    46 |     module Sub : NestedA {
       | ...
    50 |     type Alias = i32
@@ -35,15 +35,15 @@ main.lang:14: info: Symbol 'value' is required by signature here
    14 |     var value: i32 = 3
       |     ^~~~~~~~~~~~~~~~~~
 main.lang:53: error: Cannot alias type 'BadSig' to '<signature>'
-   53 | type BadSig = @sig_of(Template)
-      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-main.lang:54: error: Expected a module in @sig_of
-   54 | type BadArg = @sig_of(1)
-      |                       ^
+   53 | type BadSig = @type_of(Template)
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:54: error: Undefined variable 'does_not_exist'
+   54 | type BadArg = @type_of(does_not_exist)
+      |                        ^~~~~~~~~~~~~~
 main.lang:55: error: Expected 1 argument and no block
-   55 | type NoArgs = @sig_of()
-      |               ^~~~~~~~~
-main.lang:58: error: '@sig_of' produces a type and cannot be used as a value
-   58 |     _ = @sig_of(Template)
-      |         ^~~~~~~~~~~~~~~~~
+   55 | type NoArgs = @type_of()
+      |               ^~~~~~~~~~
+main.lang:58: error: '@type_of' produces a type and cannot be used as a value
+   58 |     _ = @type_of(Template)
+      |         ^~~~~~~~~~~~~~~~~~
 info: Failed semantic analysis

@@ -973,27 +973,6 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
                 return macro->args[0]->type;
             }
 
-            if (macro->name == symbol_sigof) {
-                if (macro->body || macro->args_count != 1) {
-                    TYCHK_ERROR(state, expr->span,
-                                "Expected 1 argument and no block\n");
-                    return NULL;
-                }
-
-                if (!checker_expr_typed(state, macro->args[0], NULL,
-                                        "@sig_of argument"))
-                    return NULL;
-
-                bind = expr_get_binding(macro->args[0]);
-                if (!bind || !bind_is_module(bind) || !bind->module) {
-                    TYCHK_ERROR(state, macro->args[0]->span,
-                                "Expected a module in @sig_of\n");
-                    return NULL;
-                }
-
-                return bind->module->sig;
-            }
-
             TYCHK_ERROR(state, expr->span,
                         "Macro '@%pS' cannot be used as a type\n",
                         macro->name);
@@ -3380,7 +3359,7 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
     if (expr->macro.tag != MACRO_INVALID)
         return true;
 
-    if (expr->name == symbol_typeof || expr->name == symbol_sigof) {
+    if (expr->name == symbol_typeof) {
         TYCHK_ERROR(state, expr->expr.span,
                     "'@%pS' produces a type and cannot be used as a value\n",
                     expr->name);

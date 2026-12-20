@@ -15,7 +15,7 @@ module Template {
     type Alias = i32
 }
 
-module BadModule : @sig_of(Template) {
+module BadModule : @type_of(Template) {
     module Sub : NestedB {
         proc value(): i32 { return 4 }
     }
@@ -24,7 +24,7 @@ module BadModule : @sig_of(Template) {
     type Alias = i32
 }
 
-module BadType : @sig_of(Template) {
+module BadType : @type_of(Template) {
     module Sub : NestedA {
         proc value(): i32 { return 7 }
     }
@@ -33,7 +33,7 @@ module BadType : @sig_of(Template) {
     type Alias = i32
 }
 
-module BadKind : @sig_of(Template) {
+module BadKind : @type_of(Template) {
     module Sub : NestedA {
         proc value(): i32 { return 10 }
     }
@@ -42,7 +42,7 @@ module BadKind : @sig_of(Template) {
     type Alias = i32
 }
 
-module MissingMember : @sig_of(Template) {
+module MissingMember : @type_of(Template) {
     module Sub : NestedA {
         proc value(): i32 { return 12 }
     }
@@ -50,11 +50,11 @@ module MissingMember : @sig_of(Template) {
     type Alias = i32
 }
 
-type BadSig = @sig_of(Template)
-type BadArg = @sig_of(1)
-type NoArgs = @sig_of()
+type BadSig = @type_of(Template)
+type BadArg = @type_of(does_not_exist)
+type NoArgs = @type_of()
 
 proc main(): i32 {
-    _ = @sig_of(Template)
+    _ = @type_of(Template)
     return 0
 }

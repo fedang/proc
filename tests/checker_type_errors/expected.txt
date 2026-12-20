@@ -57,8 +57,8 @@ main.lang:21: error: Unknown type 'Missing'
    21 | type BadAnon = sig { type X = Missing }
       |                               ^~~~~~~
 main.lang:22: error: Undefined variable 'does_not_exist'
-   22 | type BadSigArg = @sig_of(does_not_exist)
-      |                          ^~~~~~~~~~~~~~
+   22 | type BadSigArg = @type_of(does_not_exist)
+      |                           ^~~~~~~~~~~~~~
 main.lang:23: error: Named struct literal is not a type
    23 | type BadNamed = (S { a = 1 })
       |                  ^~~~~~~~~~~
@@ -69,8 +69,8 @@ main.lang:25: error: Unknown type 'Missing'
    25 | type BadArr = [Missing, 2]
       |                ^~~~~~~
 main.lang:27: error: Cannot make a pointer type from '<signature>'
-   27 | type BadSigPtr = *@sig_of(M)
-      |                  ^~~~~~~~~~~
+   27 | type BadSigPtr = *@type_of(M)
+      |                  ^~~~~~~~~~~~
 main.lang:28: error: Module 'M' has no member named 'nope'
    28 | type BadMember = M.nope
       |                  ^~~~~~

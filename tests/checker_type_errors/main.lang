@@ -19,12 +19,12 @@ type BadProcArg = proc(O) -> i32
 type BadProcOut = proc() -> Missing
 type BadProcArg2 = proc(Missing) -> i32
 type BadAnon = sig { type X = Missing }
-type BadSigArg = @sig_of(does_not_exist)
+type BadSigArg = @type_of(does_not_exist)
 type BadNamed = (S { a = 1 })
 type BadMemberUnknown = Missing.member
 type BadArr = [Missing, 2]
 module M { var x: i32 = 1 }
-type BadSigPtr = *@sig_of(M)
+type BadSigPtr = *@type_of(M)
 type BadMember = M.nope
 proc bad_access() {
     var x = M.nope
