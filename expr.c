@@ -124,14 +124,14 @@ expr_make_sig(struct expr *block)
 }
 
 struct expr *
-expr_make_macro(struct symbol *name, struct expr *body, size_t args_count)
+expr_make_macro(struct expr *callee, struct expr *body, size_t args_count)
 {
     struct expr_macro *expr;
     size_t size;
 
     size = sizeof(struct expr_macro) + args_count * sizeof(struct expr *);
     expr = expr_make(size, EXPR_MACRO);
-    expr->name = name;
+    expr->callee = callee;
     expr->body = body;
     expr->args_count = args_count;
     return &expr->expr;

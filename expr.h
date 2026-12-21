@@ -199,7 +199,7 @@ struct expr_sig {
 
 struct expr_macro {
     struct expr expr;
-    struct symbol *name;
+    struct expr *callee;
     struct expr *body;
     struct macro *macro;
     struct expr *expand;
@@ -282,7 +282,7 @@ struct expr *expr_make_struct(struct expr *op, size_t fields_count);
 
 struct expr *expr_make_sig(struct expr *block);
 
-struct expr *expr_make_macro(struct symbol *name, struct expr *body,
+struct expr *expr_make_macro(struct expr *callee, struct expr *body,
                              size_t args_count);
 
 struct expr *expr_make_block(size_t items_count);

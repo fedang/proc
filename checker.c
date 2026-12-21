@@ -699,14 +699,26 @@ checker_resolve_path_binding(struct checker *state, struct expr *expr,
 }
 
 static struct macro *
-checker_resolve_macro(struct checker *state, struct symbol *name,
+checker_resolve_macro(struct checker *state, struct expr *callee,
                       struct span span)
 {
     struct binding *bind;
+    struct symbol *name;
+
+    if (!EXPR_IS_IDENT(callee)) {
+        TYCHK_ERROR(state, span,
+                    "Qualified macros are not supported\n");
+        return macro_get_invalid();
+    }
+
+    name = EXPR_AS_IDENT(callee)->sym;
+    assert(name);
 
     bind = scope_lookup(state->curr_scope, name);
     if (!bind) {
-        TYCHK_ERROR(state, span, "Unknown macro '@%pS'\n", name);
+        TYCHK_ERROR(state, span,
+                    "Unknown macro '@%pS'\n",
+                    name);
         return macro_get_invalid();
     }
 
@@ -714,7 +726,9 @@ checker_resolve_macro(struct checker *state, struct symbol *name,
         return macro_get_invalid();
 
     if (!bind_is_macro(bind) || !bind->macro) {
-        TYCHK_ERROR(state, span, "'%pS' is not a macro\n", name);
+        TYCHK_ERROR(state, span,
+                    "'%pS' is not a macro\n",
+                    name);
         return macro_get_invalid();
     }
 
@@ -987,7 +1001,7 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
         case EXPR_MACRO:
             macro = EXPR_AS_MACRO(expr);
             if (!macro->macro)
-                macro->macro = checker_resolve_macro(state, macro->name, expr->span);
+                macro->macro = checker_resolve_macro(state, macro->callee, expr->span);
 
             if (macro_is_invalid(macro->macro))
                 return NULL;
@@ -1008,7 +1022,7 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
 
             TYCHK_ERROR(state, expr->span,
                         "Macro '@%pS' cannot be used as a type\n",
-                        macro->name);
+                        expr_get_binding(macro->callee)->sym);
             return NULL;
 
         default:
@@ -3408,23 +3422,30 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
                    struct type *target)
 {
     struct macro *macro;
+    struct symbol *name;
     struct type *arg, *op_target, *type;
     size_t offset;
     int64_t count;
 
-    if (!expr->macro)
-        expr->macro = checker_resolve_macro(state, expr->name,
+    if (!expr->macro) {
+        expr->macro = checker_resolve_macro(state, expr->callee,
                                             expr->expr.span);
+    }
+
     macro = expr->macro;
     if (macro_is_invalid(macro)) {
         expr->expr.type = type_get_invalid();
         return false;
     }
 
+    // TODO: Improve
+    name = EXPR_AS_IDENT(expr->callee)->sym;
+    assert(name);
+
     if (macro->tag == MACRO_TYPEOF) {
         TYCHK_ERROR(state, expr->expr.span,
                     "'@%pS' produces a type and cannot be used as a value\n",
-                    expr->name);
+                    name);
         return false;
     }
 
@@ -3489,7 +3510,8 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
     if (macro->tag == MACRO_OFFSETOF) {
         if (expr->body || expr->args_count != 2) {
             TYCHK_ERROR(state, expr->expr.span,
-                        "Expected 2 arguments: @offset_of(type, field)\n");
+                        "Expected 2 arguments: @%pS(type, field)\n",
+                        name);
             return false;
         }
 
@@ -3514,7 +3536,8 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
     if (macro->tag == MACRO_CAST) {
         if (expr->body || expr->args_count != 2) {
             TYCHK_ERROR(state, expr->expr.span,
-                        "Expected 2 arguments: @cast(type, expr)\n");
+                        "Expected 2 arguments: @%pS(type, expr)\n",
+                        name);
             return false;
         }
 
@@ -3532,7 +3555,8 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
 
         if (type_is_untyped(type)) {
             TYCHK_ERROR(state, expr->expr.span,
-                        "Cannot cast to untyped type '%pT'\n", type);
+                        "Cannot cast to untyped type '%pT'\n",
+                        type);
             expr->expr.type = type_get_invalid();
             return false;
         }
@@ -3595,7 +3619,8 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
     if (macro->tag == MACRO_SLICE) {
         if (expr->body || expr->args_count != 1) {
             TYCHK_ERROR(state, expr->expr.span,
-                        "Expected 1 argument: @slice(array)\n");
+                        "Expected 1 argument: @%pS(array)\n",
+                        name);
             return false;
         }
 
@@ -3632,7 +3657,7 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
         if (expr->body || expr->args_count > 1) {
             TYCHK_ERROR(state, expr->expr.span,
                         "Expected 0 or 1 argument: @%pS() or @%pS(type)\n",
-                        expr->name, expr->name);
+                        name, name);
             return false;
         }
 
@@ -3673,7 +3698,8 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
     if (macro->tag == MACRO_FILL) {
         if (expr->body || expr->args_count < 1 || expr->args_count > 2) {
             TYCHK_ERROR(state, expr->expr.span,
-                        "Expected 1 or 2 arguments: @fill(value) or @fill(value, count)\n");
+                        "Expected 1 or 2 arguments: @%pS(value) or @%pS(value, count)\n",
+                        name, name);
             return false;
         }
 
@@ -3701,8 +3727,8 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
 
             if (!TYPE_IS_ARRAY(target)) {
                 TYCHK_ERROR(state, expr->expr.span,
-                            "Expected array target type for @fill, but got '%pT'\n",
-                            target);
+                            "Expected array target type for @%pS, but got '%pT'\n",
+                            name, target);
                 expr->expr.type = type_get_invalid();
                 return false;
             }
@@ -3755,7 +3781,7 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
 
     TYCHK_ERROR(state, expr->expr.span,
                 "Unknown builtin macro '@%pS'\n",
-                expr->name);
+                name);
     return false;
 }
 

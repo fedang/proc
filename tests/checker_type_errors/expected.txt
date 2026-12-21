@@ -35,7 +35,7 @@ main.lang:13: error: Array types are '[type, count]', not 'type[count]'
 main.lang:14: error: Expected '[type]' or '[type, count]' for array/slice
    14 | type BadArray = [i32, 1, 2]
       |                 ^~~~~~~~~~~
-main.lang:15: error: Macro '@sizeof' cannot be used as a type
+main.lang:15: error: Unknown macro '@sizeof'
    15 | type BadMacro = @sizeof(i32)
       |                 ^~~~~~~~~~~~
 main.lang:16: error: Expected 1 argument and no block

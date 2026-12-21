@@ -746,13 +746,26 @@ static bool
 parser_expr_macro(struct parser *state, struct expr **expr)
 {
     struct scratch_frame scratch;
-    struct expr *body;
+    struct expr *callee, *body;
     struct symbol *sym;
     size_t args_count;
+    struct span start;
     int flags;
 
     if (!parser_check_sym(state, &sym, "Expected macro name after '@'"))
         return false;
+
+    start = parser_prev(state)->span;
+    callee = expr_make_ident(sym);
+    expr_set_span(callee, start);
+
+    while (parser_same_line(state) && parser_match(state, TOKEN_DOT)) {
+        if (!parser_check_sym(state, &sym, "Expected macro name after '.'"))
+            return false;
+
+        callee = expr_make_access(callee, sym);
+        expr_set_span(callee, span_merge(start, parser_prev(state)->span));
+    }
 
     args_count = 0;
     scratch_begin(&scratch);
@@ -776,7 +789,7 @@ parser_expr_macro(struct parser *state, struct expr **expr)
             goto fail;
     }
 
-    *expr = expr_make_macro(sym, body, args_count);
+    *expr = expr_make_macro(callee, body, args_count);
     if (args_count > 0) {
         memcpy(EXPR_AS_MACRO(*expr)->args, scratch_data(&scratch),
                args_count * sizeof(struct expr *));

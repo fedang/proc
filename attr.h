@@ -18,7 +18,6 @@ enum attr_tag {
 
 struct attr {
     enum attr_tag tag;
-    struct symbol *sym;
     struct decl_attr *decl;
 };
 
