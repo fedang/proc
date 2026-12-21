@@ -1,0 +1,25 @@
+attr A
+
+module M {
+    attr B
+    var align: i32 = 1
+}
+
+#(A)
+var a: i32 = 1
+
+#(M.B)
+var b: i32 = 2
+
+#(M.align)
+var c: i32 = 3
+
+#(M.missing)
+var d: i32 = 4
+
+#(1 + 2)
+var e: i32 = 5
+
+proc main(): i32 {
+    return 0
+}

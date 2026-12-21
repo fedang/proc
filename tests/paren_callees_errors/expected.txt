@@ -1,0 +1,20 @@
+=== COMPILE EXIT: 1 ===
+main.lang:6: error: Invalid attribute callee expression
+    6 | #(1 + 2)
+      | ^~~~~~~~
+main.lang:9: error: Symbol 'align' is not an attribute
+    9 | #(M.align)
+      | ^~~~~~~~~~
+main.lang:12: error: Module 'M' has no member named 'missing'
+   12 | #(M.missing)
+      |   ^~~~~~~~~
+main.lang:16: error: Symbol 'size_of' is not a macro
+   16 |     var x = @(M.size_of)(i32)
+      |             ^~~~~~~~~~~~~~~~~
+main.lang:17: error: Invalid macro callee expression
+   17 |     var y = @(1 + 2)()
+      |             ^~~~~~~~~~
+main.lang:18: error: Module 'M' has no member named 'missing'
+   18 |     var z = @(M.missing)()
+      |               ^~~~~~~~~
+info: Failed semantic analysis

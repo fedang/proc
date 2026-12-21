@@ -1,0 +1,17 @@
+=== COMPILE EXIT: 1 ===
+main.lang:8: error: Attribute '#A' is not allowed on variables
+    8 | #(A)
+      | ^~~~
+main.lang:11: error: Attribute '#B' is not allowed on variables
+   11 | #(M.B)
+      | ^~~~~~
+main.lang:14: error: Symbol 'align' is not an attribute
+   14 | #(M.align)
+      | ^~~~~~~~~~
+main.lang:17: error: Module 'M' has no member named 'missing'
+   17 | #(M.missing)
+      |   ^~~~~~~~~
+main.lang:20: error: Invalid attribute callee expression
+   20 | #(1 + 2)
+      | ^~~~~~~~
+info: Failed semantic analysis

@@ -265,6 +265,13 @@ checker_resolve_attr(struct checker *state, struct attr_list *attrs)
     if (attrs->attr)
         return attrs->attr;
 
+    if (!EXPR_IS_IDENT(attrs->callee) && !EXPR_IS_ACCESS(attrs->callee)) {
+        TYCHK_ERROR(state, attrs->span,
+                    "Invalid attribute expression\n");
+        attrs->attr = attr_get_invalid();
+        return attrs->attr;
+    }
+
     name = expr_path_leaf(attrs->callee);
     bind = checker_resolve_path(state, attrs->callee, true);
     if (!bind) {
@@ -805,7 +812,7 @@ checker_resolve_macro(struct checker *state, struct expr *callee,
 
     if (!EXPR_IS_IDENT(callee) && !EXPR_IS_ACCESS(callee)) {
         TYCHK_ERROR(state, span,
-                    "Invalid macro callee expression\n");
+                    "Invalid macro expression\n");
         return macro_get_invalid();
     }
 
@@ -3548,12 +3555,12 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
     size_t offset;
     int64_t count;
 
-    name = expr_path_leaf(expr->callee);
     if (!expr->macro) {
         expr->macro = checker_resolve_macro(state, expr->callee,
                                             expr->expr.span);
     }
 
+    name = expr_path_leaf(expr->callee);
     macro = expr->macro;
     if (macro_is_invalid(macro)) {
         expr->expr.type = type_get_invalid();

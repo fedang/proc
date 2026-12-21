@@ -1,0 +1,16 @@
+attr A
+
+module M {
+    attr B
+    var align: i32 = 1
+}
+
+proc main(): i32 {
+    var n: i32 = @(size_of)(i32)
+    var z: i32 = @(zero)()
+    var c: i32 = @(count_of)([i32, 3])
+    if n != 4 { return 1 }
+    if z != 0 { return 2 }
+    if c != 3 { return 3 }
+    return 0
+}

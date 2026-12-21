@@ -1,0 +1,5 @@
+proc main(): i32 {
+    var a = @(size_of(i32)
+    var b = #(align
+    return 0
+}

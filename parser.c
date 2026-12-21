@@ -287,27 +287,44 @@ parser_attrs(struct parser *state, struct attr_list **attrs)
             return false;
         }
 
-        if (!parser_check_sym(state, &name,
-                              "Expected attribute name after '#'"))
-            return false;
+        if (parser_match(state, TOKEN_LPAREN)) {
+            flags = parser_push_flags(state, PARSER_PARENS);
 
-        name_start = parser_prev(state)->span;
-        callee = expr_make_ident(name);
-        expr_set_span(callee, name_start);
-
-        while (parser_adjacent(state) && parser_peek(state, TOKEN_DOT)) {
-            parser_advance(state);
-            if (!parser_adjacent(state)) {
-                parser_error(state,
-                             "Expected attribute name immediately after '.'");
+            if (!parser_expr_prec(state, &callee, 0)) {
+                parser_pop_flags(state, flags);
                 return false;
             }
+
+            if (!parser_check(state, TOKEN_RPAREN,
+                              "Expected ')' after attribute callee")) {
+                parser_pop_flags(state, flags);
+                return false;
+            }
+
+            parser_pop_flags(state, flags);
+        } else {
             if (!parser_check_sym(state, &name,
-                                  "Expected attribute name after '.'"))
+                                  "Expected attribute name after '#'"))
                 return false;
 
-            callee = expr_make_access(callee, name);
-            expr_set_span(callee, span_merge(name_start, parser_prev(state)->span));
+            name_start = parser_prev(state)->span;
+            callee = expr_make_ident(name);
+            expr_set_span(callee, name_start);
+
+            while (parser_adjacent(state) && parser_peek(state, TOKEN_DOT)) {
+                parser_advance(state);
+                if (!parser_adjacent(state)) {
+                    parser_error(state,
+                                 "Expected attribute name immediately after '.'");
+                    return false;
+                }
+                if (!parser_check_sym(state, &name,
+                                      "Expected attribute name after '.'"))
+                    return false;
+
+                callee = expr_make_access(callee, name);
+                expr_set_span(callee, span_merge(name_start, parser_prev(state)->span));
+            }
         }
 
         args_count = 0;
@@ -746,19 +763,37 @@ parser_expr_macro(struct parser *state, struct expr **expr)
     struct span start;
     int flags;
 
-    if (!parser_check_sym(state, &sym, "Expected macro name after '@'"))
-        return false;
+    start = parser_curr(state)->span;
+    if (parser_match(state, TOKEN_LPAREN)) {
+        flags = parser_push_flags(state, PARSER_PARENS);
 
-    start = parser_prev(state)->span;
-    callee = expr_make_ident(sym);
-    expr_set_span(callee, start);
+        if (!parser_expr_prec(state, &callee, 0)) {
+            parser_pop_flags(state, flags);
+            return false;
+        }
 
-    while (parser_same_line(state) && parser_match(state, TOKEN_DOT)) {
-        if (!parser_check_sym(state, &sym, "Expected macro name after '.'"))
+        if (!parser_check(state, TOKEN_RPAREN,
+                          "Expected ')' after macro callee")) {
+            parser_pop_flags(state, flags);
+            return false;
+        }
+
+        parser_pop_flags(state, flags);
+    } else {
+        if (!parser_check_sym(state, &sym, "Expected macro name after '@'"))
             return false;
 
-        callee = expr_make_access(callee, sym);
-        expr_set_span(callee, span_merge(start, parser_prev(state)->span));
+        start = parser_prev(state)->span;
+        callee = expr_make_ident(sym);
+        expr_set_span(callee, start);
+
+        while (parser_same_line(state) && parser_match(state, TOKEN_DOT)) {
+            if (!parser_check_sym(state, &sym, "Expected macro name after '.'"))
+                return false;
+
+            callee = expr_make_access(callee, sym);
+            expr_set_span(callee, span_merge(start, parser_prev(state)->span));
+        }
     }
 
     args_count = 0;

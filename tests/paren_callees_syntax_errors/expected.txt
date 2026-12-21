@@ -1,0 +1,7 @@
+=== COMPILE EXIT: 1 ===
+main.lang:3: error: Expected ')' after macro callee
+    3 |     var b = #(align
+      |     ^~~
+main.lang:4: error: Expected ')' after attribute callee
+    4 |     return 0
+      |     ^~~~~~
