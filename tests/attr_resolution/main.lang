@@ -1,0 +1,32 @@
+#align
+var aligned: i32 = 1
+
+#packed
+struct P {
+    x: i32
+}
+
+#noinline
+proc f() {}
+
+module M {
+    var align: i32 = 2
+}
+
+#M.align
+var qualified_value: i32 = 3
+
+#M.missing
+var qualified_missing: i32 = 4
+
+#M
+var qualified_not_attr: i32 = 5
+
+var packed: i32 = 6
+
+#packed
+struct Shadowed {
+    x: i32
+}
+
+proc main(): i32 { return 0 }

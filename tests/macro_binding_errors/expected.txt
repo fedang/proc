@@ -1,0 +1,35 @@
+=== COMPILE EXIT: 1 ===
+main.lang:21: error: Unknown macro '@find'
+   21 |     var a = @find(1)
+      |             ^~~~~~~~
+main.lang:22: error: Symbol 'zero' is not a macro
+   22 |     var b = @zero()
+      |             ^~~~~~~
+main.lang:23: error: Symbol 'size_of' is not a macro
+   23 |     var c = @M.size_of(i32)
+      |             ^~~~~~~~~~~~~~~
+main.lang:24: error: Symbol 'fill' is not a macro
+   24 |     var d = @M.Inner.fill(1)
+      |             ^~~~~~~~~~~~~~~~
+main.lang:25: error: Module 'M' has no member named 'missing'
+   25 |     var e = @M.missing()
+      |              ^~~~~~~~~
+main.lang:26: error: Unknown symbol 'Missing'
+   26 |     var f = @Missing.size_of(i32)
+      |              ^~~~~~~
+main.lang:27: error: Symbol 'secret' is not exposed by signature 'Public' of module 'Hidden'
+   27 |     var g = @Hidden.secret()
+      |              ^~~~~~~~~~~~~
+main.lang:9: info: Module 'Hidden' is sealed by signature declared here
+    9 | sig Public {
+      | ^~~~~~~~~~~~~
+   10 |     var anything: i32
+   11 | }
+      |
+main.lang:15: info: Symbol 'secret' was declared in module 'Hidden' here
+   15 |     var secret: i32 = 4
+      |     ^~~~~~~~~~~~~~~~~~~
+main.lang:28: error: Symbol 'zero' is not a module
+   28 |     var h = @zero.nope(1)
+      |              ^~~~
+info: Failed semantic analysis

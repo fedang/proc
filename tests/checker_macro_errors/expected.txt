@@ -71,7 +71,7 @@ main.lang:36: error: Cannot index pointer to unsized type 'O'
 main.lang:37: error: Unknown macro '@find'
    37 |     var w = @find(1)
       |             ^~~~~~~~
-main.lang:38: error: '@type_of' produces a type and cannot be used as a value
+main.lang:38: error: Macro '@type_of' produces a type and cannot be used as a value
    38 |     var x = @type_of(i32)
       |             ^~~~~~~~~~~~~
 main.lang:39: error: Modulo by zero in constant expression

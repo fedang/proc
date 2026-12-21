@@ -1,74 +1,74 @@
 === COMPILE EXIT: 1 ===
-main.lang:1: error: Attribute '#sig_attr' is not allowed on signatures
+main.lang:1: error: Unknown attribute '#sig_attr'
     1 | #sig_attr
       | ^~~~~~~~~
-main.lang:5: error: Attribute '#sig_type' is not allowed on type declarations
+main.lang:5: error: Unknown attribute '#sig_type'
     5 |     #sig_type type T
       |     ^~~~~~~~~
-main.lang:8: error: Attribute '#file_mod' is not allowed on modules
+main.lang:8: error: Unknown attribute '#file_mod'
     8 | #file_mod
       | ^~~~~~~~~
-main.lang:11: error: Attribute '#mod_attr' is not allowed on modules
+main.lang:11: error: Unknown attribute '#mod_attr'
    11 | #mod_attr
       | ^~~~~~~~~
-main.lang:18: error: Attribute '#struct_attr' is not allowed on struct declarations
+main.lang:18: error: Unknown attribute '#struct_attr'
    18 | #struct_attr struct Box {
       | ^~~~~~~~~~~~
-main.lang:22: error: Attribute '#type_attr' is not allowed on type declarations
+main.lang:22: error: Unknown attribute '#type_attr'
    22 | #type_attr type Alias = i32
       | ^~~~~~~~~~
-main.lang:26: error: Attribute '#imp_decl' is not allowed on imports
+main.lang:26: error: Unknown attribute '#imp_decl'
    26 | #imp_decl import M.Sub
       | ^~~~~~~~~
-main.lang:27: error: Attribute '#imp_ext' is not allowed on imports
+main.lang:27: error: Unknown attribute '#imp_ext'
    27 | import #imp_ext M.Sub { a = #imp_val x }
       |        ^~~~~~~~
-main.lang:27: error: Attribute '#imp_val' is not allowed on imports
+main.lang:27: error: Unknown attribute '#imp_val'
    27 | import #imp_ext M.Sub { a = #imp_val x }
       |                             ^~~~~~~~
-main.lang:28: error: Attribute '#imp_path' is not allowed on imports
+main.lang:28: error: Unknown attribute '#imp_path'
    28 | import (#imp_path M).Sub { b = x }
       |         ^~~~~~~~~
-main.lang:3: error: Attribute '#sig_proc' is not allowed on procedures
+main.lang:3: error: Unknown attribute '#sig_proc'
     3 |     #sig_proc proc p()
       |     ^~~~~~~~~
-main.lang:4: error: Attribute '#sig_var' is not allowed on variables
+main.lang:4: error: Unknown attribute '#sig_var'
     4 |     #sig_var var v: i32
       |     ^~~~~~~~
-main.lang:23: error: Attribute '#ptr_attr' is not allowed on types
+main.lang:23: error: Unknown attribute '#ptr_attr'
    23 | type BadPtr = #ptr_attr *i32
       |               ^~~~~~~~~
-main.lang:24: error: Attribute '#arrow_lhs' is not allowed on types
+main.lang:24: error: Unknown attribute '#arrow_lhs'
    24 | type BadArrow = (#arrow_lhs proc(i32)) -> i32
       |                  ^~~~~~~~~~
-main.lang:30: error: Attribute '#var_attr' is not allowed on variables
+main.lang:30: error: Unknown attribute '#var_attr'
    30 | #var_attr var g: i32 = 1
       | ^~~~~~~~~
-main.lang:36: error: Attribute '#proc_attr' is not allowed on procedures
+main.lang:36: error: Unknown attribute '#proc_attr'
    36 | #proc_attr(42)
       | ^~~~~~~~~~~~~~
-main.lang:37: error: Attribute '#multi' is not allowed on procedures
+main.lang:37: error: Unknown attribute '#multi'
    37 | #multi(12, 33, "hi")
       | ^~~~~~~~~~~~~~~~~~~~
-main.lang:39: error: Attribute '#local_attr' is not allowed on local variables
+main.lang:39: error: Unknown attribute '#local_attr'
    39 |     #local_attr var loc: i32 = 1
       |     ^~~~~~~~~~~
-main.lang:41: error: Attribute '#expr_a' is not allowed on expressions
+main.lang:41: error: Unknown attribute '#expr_a'
    41 |     var e1: i32 = #expr_a 1
       |                   ^~~~~~~
-main.lang:42: error: Attribute '#expr_b' is not allowed on expressions
+main.lang:42: error: Unknown attribute '#expr_b'
    42 |     var e2: i32 = #expr_b (2)
       |                   ^~~~~~~
-main.lang:43: error: Attribute '#block_attr' is not allowed on expressions
+main.lang:43: error: Unknown attribute '#block_attr'
    43 |     #block_attr {
       |     ^~~~~~~~~~~
-main.lang:46: error: Attribute '#stmt_attr' is not allowed on expressions
+main.lang:46: error: Unknown attribute '#stmt_attr'
    46 |     #stmt_attr *ptr = 2
       |     ^~~~~~~~~~
-main.lang:47: error: Attribute '#disc_attr' is not allowed on expressions
+main.lang:47: error: Unknown attribute '#disc_attr'
    47 |     #disc_attr _ = 1
       |     ^~~~~~~~~~
-main.lang:48: error: Attribute '#off_attr' is not allowed on @offset_of field
+main.lang:48: error: Unknown attribute '#off_attr'
    48 |     var off: int = @offset_of(Box, #off_attr x)
       |                                    ^~~~~~~~~
 info: Failed semantic analysis

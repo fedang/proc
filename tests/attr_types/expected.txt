@@ -1,7 +1,4 @@
 === COMPILE EXIT: 1 ===
-main.lang:1: error: Attributes are not implemented yet
-    1 | attr A
-      | ^~~~~~
 main.lang:3: error: Attribute '#A' is not allowed on struct declarations
     3 | #A
       | ^~

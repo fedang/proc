@@ -1,0 +1,30 @@
+module M {
+    var size_of: i32 = 1
+
+    module Inner {
+        var fill: i32 = 2
+    }
+}
+
+sig Public {
+    var anything: i32
+}
+
+module Hidden : Public {
+    var anything: i32 = 3
+    var secret: i32 = 4
+}
+
+var zero: i32 = 5
+
+proc main(): i32 {
+    var a = @find(1)
+    var b = @zero()
+    var c = @M.size_of(i32)
+    var d = @M.Inner.fill(1)
+    var e = @M.missing()
+    var f = @Missing.size_of(i32)
+    var g = @Hidden.secret()
+    var h = @zero.nope(1)
+    return 0
+}

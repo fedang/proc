@@ -43,7 +43,7 @@ main.lang:54: error: Undefined variable 'does_not_exist'
 main.lang:55: error: Expected 1 argument and no block
    55 | type NoArgs = @type_of()
       |               ^~~~~~~~~~
-main.lang:58: error: '@type_of' produces a type and cannot be used as a value
+main.lang:58: error: Macro '@type_of' produces a type and cannot be used as a value
    58 |     _ = @type_of(Template)
       |         ^~~~~~~~~~~~~~~~~~
 info: Failed semantic analysis

@@ -1,16 +1,19 @@
 === COMPILE EXIT: 1 ===
-main.lang:1: error: Attributes are not implemented yet
-    1 | attr X(a, b, c)
-      | ^~~~~~~~~~~~~~~
 main.lang:4: error: Declaration of this kind is not allowed inside signature
     4 |     attr ABC
       |     ^~~~~~~~
-main.lang:8: error: Attributes are not implemented yet
+main.lang:7: error: Redefinition of symbol 'X'
+    7 | module X: Sig {
+      | ^~~~~~~~~~~~~~~~
     8 |     attr ABC
-      |     ^~~~~~~~
-main.lang:11: error: Attribute '#ABC' is not allowed on procedures
+    9 | }
+      |
+main.lang:1: info: Symbol 'X' was originally declared here
+    1 | attr X(a, b, c)
+      | ^~~~~~~~~~~~~~~
+main.lang:11: error: Symbol 'X' is not a module
    11 | #X.ABC
-      | ^~~~~~
+      |  ^
 main.lang:12: error: Attribute '#X' is not allowed on procedures
    12 | #X(1, 2, 3)
       | ^~~~~~~~~~~

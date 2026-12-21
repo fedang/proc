@@ -7,6 +7,7 @@
 #include "expr.h"
 #include "macro.h"
 #include "module.h"
+#include "attr.h"
 
 #define DECL_IS_T(x, t)    (((const struct decl *)(x))->tag == (t))
 #define DECL_AS_T(x, t)    ((struct t *)(x))
@@ -136,6 +137,7 @@ struct decl_expr {
 struct decl_attr {
     struct decl decl;
     struct symbol *sym;
+    struct attr attr;
     size_t args_count;
     struct expr *args[];
 };

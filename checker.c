@@ -28,6 +28,9 @@ static bool checker_resolve_binding_span(struct checker *state,
 
 static struct type *checker_resolve_raw(struct checker *state, struct expr *expr);
 
+static struct binding *checker_resolve_path(struct checker *state,
+                                            struct expr *expr, bool strict);
+
 static bool checker_expr(struct checker *state, struct expr *expr,
                          struct type *target);
 
@@ -182,18 +185,18 @@ checker_register_link(struct checker *state, struct binding *bind)
         if (prev->link_sym == sym) {
             /*
              * Same-scope redefinitions are already reported by register_binding
-    		 */
+             */
             if (prev->scope == bind->scope && prev->sym == bind->sym)
                 return true;
 
             /*
-    		 * Resolve collisions between extern (declare) and export (define):
-    		 *   export + export -> error, duplicate definition
-    		 *   extern + extern -> check type, suppress the new declare
-    		 *   export + extern -> check type, suppress the new declare
-    		 *   extern + export -> check type, suppress prev and promote export
-    		 */
-			if (!BIND_IS_EXTERN(prev) && !BIND_IS_EXTERN(bind)) {
+             * Resolve collisions between extern (declare) and export (define):
+             *   export + export -> error, duplicate definition
+             *   extern + extern -> check type, suppress the new declare
+             *   export + extern -> check type, suppress the new declare
+             *   extern + export -> check type, suppress prev and promote export
+             */
+            if (!BIND_IS_EXTERN(prev) && !BIND_IS_EXTERN(bind)) {
                 TYCHK_ERROR(state, bind->decl->span,
                             "Duplicate definition of exported symbol '%pS'\n",
                             sym);
@@ -206,7 +209,7 @@ checker_register_link(struct checker *state, struct binding *bind)
             if (prev->decl->tag != bind->decl->tag ||
                 !type_same(type, prev_type)) {
                 TYCHK_ERROR(state, bind->decl->span,
-    				        "Conflicting declaration for external symbol '%pS': got '%pT', expected '%pT'\n",
+                            "Conflicting declaration for external symbol '%pS': got '%pT', expected '%pT'\n",
                             sym, type, prev_type);
                 TYCHK_INFO(state, prev->decl->span,
                            "Previous declaration of '%pS' was here\n", sym);
@@ -228,7 +231,7 @@ checker_register_link(struct checker *state, struct binding *bind)
                 BIND_CLEAR_FLAG(prev, BIND_EMIT);
                 state->links[idx] = bind;
             }
-		    return true;
+            return true;
         }
         idx = (idx + 1) & (state->links_size - 1);
     }
@@ -253,18 +256,68 @@ checker_cmp(struct checker *state, struct type *t1, struct type *t2)
 /*
  * Compile time evaluation
  */
+static struct attr *
+checker_resolve_attr(struct checker *state, struct attr_list *attrs)
+{
+    struct binding *bind;
+    struct symbol *name;
+
+    if (attrs->attr)
+        return attrs->attr;
+
+    name = expr_path_leaf(attrs->callee);
+    bind = checker_resolve_path(state, attrs->callee, true);
+    if (!bind) {
+        if (EXPR_IS_IDENT(attrs->callee) &&
+            !EXPR_AS_IDENT(attrs->callee)->bind) {
+            TYCHK_ERROR(state, attrs->span,
+                        "Unknown attribute '#%pS'\n",
+                        name);
+        }
+        attrs->attr = attr_get_invalid();
+        return attrs->attr;
+    }
+
+    if (KIND_IS_INVALID(bind->kind)) {
+        attrs->attr = attr_get_invalid();
+        return attrs->attr;
+    }
+
+    if (!bind_is_attr(bind) || !bind->attr) {
+        TYCHK_ERROR(state, attrs->span,
+                    "Symbol '%pS' is not an attribute\n",
+                    name);
+        attrs->attr = attr_get_invalid();
+        return attrs->attr;
+    }
+
+    if (!checker_resolve_binding_span(state, bind, &attrs->span)) {
+        attrs->attr = attr_get_invalid();
+        return attrs->attr;
+    }
+
+    attrs->attr = bind->attr;
+    return attrs->attr;
+}
+
 static bool
 checker_reject_attrs(struct checker *state, struct attr_list *attrs,
                      const char *where)
 {
+    struct attr *attr;
+    struct attr_list *node;
+
     if (!attrs)
         return true;
 
-    while (attrs != NULL) {
-        TYCHK_ERROR(state, attrs->span,
+    for (node = attrs; node != NULL; node = node->next) {
+        attr = checker_resolve_attr(state, node);
+        if (attr_is_invalid(attr))
+            continue;
+
+        TYCHK_ERROR(state, node->span,
                     "Attribute '#%pS' is not allowed on %s\n",
-                    expr_path_leaf(attrs->callee), where);
-        attrs = attrs->next;
+                    expr_path_leaf(node->callee), where);
     }
     return false;
 }
@@ -635,67 +688,112 @@ checker_resolve_arrow(struct checker *state, struct expr *e_arg,
     return type;
 }
 
-/*
- * Resolve an identifier/member path rooted in a module. Returns:
- *   1  path resolved to a binding
- *   0  expression is not rooted in a module
- *  -1  an error was reported while resolving a module path/member
- */
-static int
-checker_resolve_path_binding(struct checker *state, struct expr *expr,
+static bool
+checker_resolve_member_local(struct checker *state, struct scope *scope,
+                             struct symbol *member, struct span span,
                              struct binding **out)
+{
+    struct binding *bind;
+
+    if (!checker_resolve_seal(state, span, state->curr_scope, scope))
+        return false;
+
+    bind = scope_lookup_local(scope, member);
+    if (!bind)
+        return false;
+
+    if (!checker_binding_visible(state, bind, span))
+        return false;
+
+    *out = bind;
+    return true;
+}
+
+static bool
+checker_resolve_member(struct checker *state, struct binding *bind,
+                       struct symbol *member, struct span span,
+                       struct binding **out)
+{
+    if (!bind_is_module(bind) || !bind->module)
+        return false;
+
+    return checker_resolve_member_local(state, bind->module->scope,
+                                        member, span, out);
+}
+
+/*
+ * Resolve an identifier/access expression through module bindings, caching
+ * each resolved binding on its expression node. When strict is true,
+ * failures report the first unresolved access step
+ */
+static struct binding *
+checker_resolve_path(struct checker *state, struct expr *expr, bool strict)
 {
     struct expr_access *access;
     struct expr_ident *ident;
-    struct binding *bind, *parent;
-    struct scope *scope;
-    int status;
+    struct binding *base, *bind;
+
+    bind = expr_get_binding(expr);
+    if (bind)
+        return bind;
 
     if (EXPR_IS_IDENT(expr)) {
         ident = EXPR_AS_IDENT(expr);
         bind = scope_lookup(state->curr_scope, ident->sym);
         if (!bind)
-            return 0;
+            return NULL;
 
-        if (!checker_resolve_binding_span(state, bind, &expr->span))
-            return -1;
+        ident->bind = bind;
+        if (bind_is_module(bind) &&
+            !checker_resolve_binding_span(state, bind, &expr->span)) {
+            return NULL;
+        }
 
-        *out = bind;
-        return 1;
+        return bind;
     }
 
     if (!EXPR_IS_ACCESS(expr))
-        return 0;
+        return NULL;
 
     access = EXPR_AS_ACCESS(expr);
-    status = checker_resolve_path_binding(state, access->op, &parent);
-    if (status <= 0)
-        return status;
-
-    if (!bind_is_module(parent))
-        return 0;
-
-    if (!parent->module)
-        return -1;
-
-    scope = parent->module->scope;
-    if (!checker_resolve_seal(state, expr->span, state->curr_scope, scope))
-        return -1;
-
-    bind = scope_lookup_local(scope, access->field);
-    if (!bind) {
-        TYCHK_ERROR(state, expr->span,
-                    "Module '%pS' has no member named '%pS'\n",
-                    scope->name, access->field);
-        return -1;
+    base = checker_resolve_path(state, access->op, strict);
+    if (!base) {
+        if (strict && EXPR_IS_IDENT(access->op) &&
+            !EXPR_AS_IDENT(access->op)->bind) {
+            TYCHK_ERROR(state, access->op->span,
+                        "Unknown symbol '%pS'\n",
+                        expr_path_leaf(access->op));
+        }
+        return NULL;
     }
 
-    if (!checker_binding_visible(state, bind, expr->span) ||
-        !checker_resolve_binding_span(state, bind, &expr->span))
-        return -1;
+    if (!bind_is_module(base) || !base->module) {
+        if (strict) {
+            TYCHK_ERROR(state, access->op->span,
+                        "Symbol '%pS' is not a module\n",
+                        expr_path_leaf(access->op));
+        }
+        return NULL;
+    }
 
-    *out = bind;
-    return 1;
+    if (!checker_resolve_member(state, base, access->field,
+                                expr->span, &bind)) {
+        if (strict && !scope_lookup_local(base->module->scope,
+                                          access->field)) {
+            TYCHK_ERROR(state, expr->span,
+                        "Module '%pS' has no member named '%pS'\n",
+                        base->module->scope->name, access->field);
+        }
+        return NULL;
+    }
+
+    access->bind = bind;
+    if (bind_is_module(bind) &&
+        !checker_resolve_binding_span(state, bind, &expr->span)) {
+        return NULL;
+    }
+
+    return bind;
 }
 
 static struct macro *
@@ -705,32 +803,34 @@ checker_resolve_macro(struct checker *state, struct expr *callee,
     struct binding *bind;
     struct symbol *name;
 
-    if (!EXPR_IS_IDENT(callee)) {
+    if (!EXPR_IS_IDENT(callee) && !EXPR_IS_ACCESS(callee)) {
         TYCHK_ERROR(state, span,
-                    "Qualified macros are not supported\n");
+                    "Invalid macro callee expression\n");
         return macro_get_invalid();
     }
 
-    name = EXPR_AS_IDENT(callee)->sym;
-    assert(name);
-
-    bind = scope_lookup(state->curr_scope, name);
+    name = expr_path_leaf(callee);
+    bind = checker_resolve_path(state, callee, true);
     if (!bind) {
+        if (EXPR_IS_IDENT(callee) &&
+            !EXPR_AS_IDENT(callee)->bind) {
+            TYCHK_ERROR(state, span,
+                        "Unknown macro '@%pS'\n", name);
+        }
+        return macro_get_invalid();
+    }
+
+    if (KIND_IS_INVALID(bind->kind))
+        return macro_get_invalid();
+
+    if (!bind_is_macro(bind) || !bind->macro) {
         TYCHK_ERROR(state, span,
-                    "Unknown macro '@%pS'\n",
-                    name);
+                    "Symbol '%pS' is not a macro\n", name);
         return macro_get_invalid();
     }
 
     if (!checker_resolve_binding_span(state, bind, &span))
         return macro_get_invalid();
-
-    if (!bind_is_macro(bind) || !bind->macro) {
-        TYCHK_ERROR(state, span,
-                    "'%pS' is not a macro\n",
-                    name);
-        return macro_get_invalid();
-    }
 
     return bind->macro;
 }
@@ -768,7 +868,9 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
                 return NULL;
             }
 
-            bind = scope_lookup(state->curr_scope, ident->sym);
+            bind = ident->bind
+                 ? ident->bind
+                 : scope_lookup(state->curr_scope, ident->sym);
             if (!bind) {
                 TYCHK_ERROR(state, expr->span,
                             "Unknown type '%pS'\n",
@@ -781,7 +883,9 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
                 return type;
 
             if (!bind_is_type(bind)) {
-                TYCHK_ERROR(state, expr->span, "'%pS' is not a type\n", ident->sym);
+                TYCHK_ERROR(state, expr->span,
+                            "Symbol '%pS' is not a type\n",
+                            ident->sym);
                 return NULL;
             }
 
@@ -828,25 +932,53 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
 
         case EXPR_ACCESS:
             access = EXPR_AS_ACCESS(expr);
-
-            // TODO: Clean this up eventually
-            switch (checker_resolve_path_binding(state, expr, &bind)) {
-                case -1:
+            bind = checker_resolve_path(state, expr, false);
+            if (bind) {
+                if (KIND_IS_INVALID(bind->kind))
                     return NULL;
 
-                case 1:
-                    if (!bind_is_type(bind)) {
-                        TYCHK_ERROR(state, expr->span,
-                                    "'%pS' is not a type\n", access->field);
-                        return NULL;
-                    }
-                    return checker_binding_type(state, bind, expr->span);
+                if (!bind_is_type(bind)) {
+                    TYCHK_ERROR(state, expr->span,
+                                "Symbol '%pS' is not a type\n",
+                                expr_path_leaf(expr));
+                    return NULL;
+                }
 
-                default:
-                    break;
+                return checker_binding_type(state, bind, expr->span);
             }
 
-            type = checker_resolve_raw(state, access->op);
+            bind = expr_get_binding(access->op);
+            if (bind) {
+                if (KIND_IS_INVALID(bind->kind))
+                    return NULL;
+
+                if (bind_is_module(bind)) {
+                    if (bind->module &&
+                        !scope_lookup_local(bind->module->scope,
+                                            access->field)) {
+                        TYCHK_ERROR(state, expr->span,
+                                    "Module '%pS' has no member named '%pS'\n",
+                                    bind->module->scope->name,
+                                    access->field);
+                    }
+                    return NULL;
+                }
+
+                if (!bind_is_type(bind)) {
+                    TYCHK_ERROR(state, access->op->span,
+                                "Symbol '%pS' is not a type\n",
+                                expr_path_leaf(access->op));
+                    return NULL;
+                }
+
+                type = checker_binding_type(state, bind, expr->span);
+            } else {
+                /*
+                 * When there is no binding, it goes through field resolution
+                 */
+                type = checker_resolve_raw(state, access->op);
+            }
+
             if (!type || type_is_invalid(type))
                 return type;
 
@@ -1022,7 +1154,7 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
 
             TYCHK_ERROR(state, expr->span,
                         "Macro '@%pS' cannot be used as a type\n",
-                        expr_get_binding(macro->callee)->sym);
+                        expr_path_leaf(macro->callee));
             return NULL;
 
         default:
@@ -1105,7 +1237,7 @@ checker_eval_import(struct checker *state, struct scope *curr_scope,
                     return NULL;
 
                 TYCHK_ERROR(state, path->span,
-                            "'%pS' is not a module\n",
+                            "Symbol '%pS' is not a module\n",
                             segment);
                 return NULL;
             }
@@ -1157,23 +1289,19 @@ checker_eval_import(struct checker *state, struct scope *curr_scope,
         if (!scope)
             return NULL;
 
-        if (!checker_resolve_seal(state, path->span, curr_scope, scope))
-            return NULL;
-
         /*
          * Subsequent segments strictly walk the resolved module's scope,
          * without the possibility to call the importer
          */
-        bind = scope_lookup_local(scope, access->field);
-        if (!bind) {
-            TYCHK_ERROR(state, path->span,
-                        "Module '%pS' has no member named '%pS'\n",
-                        scope->name, access->field);
+        if (!checker_resolve_member_local(state, scope, access->field,
+                                          path->span, &bind)) {
+            if (!scope_lookup_local(scope, access->field)) {
+                TYCHK_ERROR(state, path->span,
+                            "Module '%pS' has no member named '%pS'\n",
+                            scope->name, access->field);
+            }
             return NULL;
         }
-
-        if (!checker_binding_visible(state, bind, path->span))
-            return NULL;
 
         if (!checker_resolve_binding_span(state, bind, &path->span))
             return NULL;
@@ -1183,7 +1311,8 @@ checker_eval_import(struct checker *state, struct scope *curr_scope,
                 return NULL;
 
             TYCHK_ERROR(state, path->span,
-                        "'%pS' is not a module\n", access->field);
+                        "Symbol '%pS' is not a module\n",
+                        access->field);
             return NULL;
         }
 
@@ -1716,6 +1845,9 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
 
         case DECL_IMPORT:
             ok = checker_resolve_import(state, bind);
+            break;
+
+        case DECL_ATTR:
             break;
 
         case DECL_VAR:
@@ -2261,7 +2393,10 @@ checker_expr_ident(struct checker *state, struct expr_ident *expr)
         }
     }
 
-    bind = scope_lookup(state->curr_scope, expr->sym);
+    bind = expr->bind;
+    if (!bind)
+        bind = scope_lookup(state->curr_scope, expr->sym);
+
     if (!bind) {
         TYCHK_ERROR(state, expr->expr.span,
                     "Undefined variable '%pS'\n",
@@ -2907,7 +3042,6 @@ checker_expr_access(struct checker *state, struct expr_access *expr)
 {
     struct type *type, *field_type;
     struct binding *bind, *member;
-    struct module *module;
     unsigned index;
 
     if (!checker_expr(state, expr->op, NULL))
@@ -2926,27 +3060,14 @@ checker_expr_access(struct checker *state, struct expr_access *expr)
 
     bind = expr_get_binding(expr->op);
     if (bind && bind_is_module(bind)) {
-        module = bind->module;
-        if (!module) {
-            expr->expr.type = type_get_invalid();
-            return false;
-        }
-
-        if (!checker_resolve_seal(state, expr->expr.span,
-                                  state->curr_scope, module->scope)) {
-            expr->expr.type = type_get_invalid();
-            return false;
-        }
-
-        member = scope_lookup_local(module->scope, expr->field);
+        member = checker_resolve_path(state, &expr->expr, false);
         if (!member) {
-            TYCHK_ERROR(state, expr->expr.span,
-                        "Module '%pS' has no member named '%pS'\n",
-                        module->scope->name, expr->field);
-            return false;
-        }
-
-        if (!checker_binding_visible(state, member, expr->expr.span)) {
+            if (bind->module &&
+                !scope_lookup_local(bind->module->scope, expr->field)) {
+                TYCHK_ERROR(state, expr->expr.span,
+                            "Module '%pS' has no member named '%pS'\n",
+                            bind->module->scope->name, expr->field);
+            }
             expr->expr.type = type_get_invalid();
             return false;
         }
@@ -3427,6 +3548,7 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
     size_t offset;
     int64_t count;
 
+    name = expr_path_leaf(expr->callee);
     if (!expr->macro) {
         expr->macro = checker_resolve_macro(state, expr->callee,
                                             expr->expr.span);
@@ -3438,13 +3560,9 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
         return false;
     }
 
-    // TODO: Improve
-    name = EXPR_AS_IDENT(expr->callee)->sym;
-    assert(name);
-
     if (macro->tag == MACRO_TYPEOF) {
         TYCHK_ERROR(state, expr->expr.span,
-                    "'@%pS' produces a type and cannot be used as a value\n",
+                    "Macro '@%pS' produces a type and cannot be used as a value\n",
                     name);
         return false;
     }
@@ -4474,6 +4592,7 @@ checker_register_decl(struct checker *state, struct decl *decl)
     struct decl_module *mod;
     struct decl_sig *sig;
     struct decl_var *var;
+    struct decl_attr *attr;
     struct scope *saved, *scope;
     struct binding *bind;
     struct symbol *prefix;
@@ -4686,9 +4805,16 @@ checker_register_decl(struct checker *state, struct decl *decl)
             return false;
 
         case DECL_ATTR:
-            TYCHK_ERROR(state, decl->span,
-                        "Attributes are not implemented yet\n");
-            return false;
+            attr = DECL_AS_ATTR(decl);
+            if (!checker_register_binding(state, decl, attr->sym)) {
+                ok = false;
+            }
+
+            bind = scope_push(state->curr_scope, attr->sym,
+                              kind_get_attr(), decl, 0);
+            bind->attr = &attr->attr;
+            decl->bind = bind;
+            return ok;
 
         default:
             unreachable();
