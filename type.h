@@ -25,24 +25,6 @@
 #define TYPE_IS_OPAQUE(x)  TYPE_IS_T(x, TYPE_OPAQUE)
 #define TYPE_IS_SIG(x)     TYPE_IS_T(x, TYPE_SIG)
 
-#define TYPE_LIST(X) \
-    /* Primitives */ \
-    X(i8, type_get_int(NULL, 8)) \
-    X(i16, type_get_int(NULL, 16)) \
-    X(i32, type_get_int(NULL, 32)) \
-    X(i64, type_get_int(NULL, 64)) \
-    X(int, type_get_int(NULL, 0)) \
-    X(u8, type_get_uint(NULL, 8)) \
-    X(u16, type_get_uint(NULL, 16)) \
-    X(u32, type_get_uint(NULL, 32)) \
-    X(u64, type_get_uint(NULL, 64)) \
-    X(uint, type_get_uint(NULL, 0)) \
-    X(bool, type_get_bool(NULL)) \
-    X(void, type_get_void(NULL)) \
-    X(range, type_get_range(NULL)) \
-    X(never, type_get_never(NULL)) \
-    /* End */
-
 enum type_tag {
     TYPE_INVALID,
     TYPE_BOOL,
@@ -252,6 +234,8 @@ struct type *type_get_opaque(struct attr_list *attrs, struct binding *bind);
 struct type *type_get_sig(struct attr_list *attrs, struct scope *scope);
 
 void type_format(FILE *out, const struct type *type);
+
+void type_push_builtin(struct scope *scope);
 
 void type_init(void);
 

@@ -104,7 +104,6 @@ void
 checker_init(struct checker *state, struct modcache *cache)
 {
     struct scope *root;
-    struct binding *bind;
 
     state->cache = cache;
     state->ret_type = NULL;
@@ -122,14 +121,8 @@ checker_init(struct checker *state, struct modcache *cache)
     state->root_scope = root;
     state->curr_scope = root;
 
-#define X(name, init) \
-    do { \
-        bind = scope_push(state->root_scope, symbol_make(#name), kind_get_type(), \
-                          NULL, 0); \
-        bind->type = (init); \
-    } while (false);
-    TYPE_LIST(X)
-#undef X
+    type_push_builtin(root);
+    attr_push_builtin(root);
 
     eval_init(&state->eval);
 }

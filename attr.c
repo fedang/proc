@@ -3,6 +3,11 @@
 #include "attr.h"
 #include "arena.h"
 
+void
+attr_push_builtin(struct scope *scope)
+{
+}
+
 struct attr_list *
 attr_list_make(struct span span, struct symbol **path, size_t path_count,
           struct expr **args, size_t args_count)

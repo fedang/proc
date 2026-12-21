@@ -10,6 +10,8 @@ struct decl_attr;
 
 struct expr;
 
+struct scope;
+
 enum attr_tag {
     ATTR_INVALID,
 };
@@ -30,6 +32,8 @@ struct attr_list {
     size_t args_count;
     struct attr_list *next;
 };
+
+void attr_push_builtin(struct scope *scope);
 
 struct attr_list *attr_list_make(struct span span, struct symbol **path,
                                  size_t path_count, struct expr **args,

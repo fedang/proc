@@ -954,6 +954,36 @@ type_is_inhabited(const struct type *type)
 }
 
 void
+type_push_builtin(struct scope *scope)
+{
+    struct binding *bind;
+
+#define PUSH(name, init) \
+    do { \
+        bind = scope_push(scope, symbol_make(#name), \
+                          kind_get_type(), NULL, 0); \
+        bind->type = (init); \
+    } while (false)
+
+    PUSH(i8, type_get_int(NULL, 8));
+    PUSH(i16, type_get_int(NULL, 16));
+    PUSH(i32, type_get_int(NULL, 32));
+    PUSH(i64, type_get_int(NULL, 64));
+    PUSH(int, type_get_int(NULL, 0));
+    PUSH(u8, type_get_uint(NULL, 8));
+    PUSH(u16, type_get_uint(NULL, 16));
+    PUSH(u32, type_get_uint(NULL, 32));
+    PUSH(u64, type_get_uint(NULL, 64));
+    PUSH(uint, type_get_uint(NULL, 0));
+    PUSH(bool, type_get_bool(NULL));
+    PUSH(void, type_get_void(NULL));
+    PUSH(range, type_get_range(NULL));
+    PUSH(never, type_get_never(NULL));
+
+#undef PUSH
+}
+
+void
 type_init(void)
 {
     /*
