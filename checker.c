@@ -263,7 +263,7 @@ checker_reject_attrs(struct checker *state, struct attr_list *attrs,
     while (attrs != NULL) {
         TYCHK_ERROR(state, attrs->span,
                     "Attribute '#%pS' is not allowed on %s\n",
-                    attrs->name, where);
+                    expr_path_leaf(attrs->callee), where);
         attrs = attrs->next;
     }
     return false;

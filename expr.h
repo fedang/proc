@@ -298,6 +298,8 @@ struct expr *expr_make_continue(void);
 
 struct expr *expr_make_break(void);
 
+struct symbol *expr_path_leaf(const struct expr *expr);
+
 bool expr_is_lvalue(const struct expr *expr);
 
 bool expr_is_mem(const struct expr *expr);

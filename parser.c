@@ -269,10 +269,11 @@ static bool
 parser_attrs(struct parser *state, struct attr_list **attrs)
 {
     struct attr_list *head, *tail, *node;
-    struct scratch_frame path, args;
-    struct symbol *name, **slot;
-    size_t path_count, args_count;
-    struct span start;
+    struct scratch_frame args;
+    struct expr *callee;
+    struct symbol *name;
+    size_t args_count;
+    struct span start, name_start;
     int flags;
 
     head = NULL;
@@ -290,27 +291,23 @@ parser_attrs(struct parser *state, struct attr_list **attrs)
                               "Expected attribute name after '#'"))
             return false;
 
-        scratch_begin(&path);
-        slot = scratch_append(&path, sizeof(struct symbol *));
-        *slot = name;
-        path_count = 1;
+        name_start = parser_prev(state)->span;
+        callee = expr_make_ident(name);
+        expr_set_span(callee, name_start);
 
         while (parser_adjacent(state) && parser_peek(state, TOKEN_DOT)) {
             parser_advance(state);
             if (!parser_adjacent(state)) {
                 parser_error(state,
                              "Expected attribute name immediately after '.'");
-                scratch_end(&path);
                 return false;
             }
             if (!parser_check_sym(state, &name,
-                                  "Expected attribute name after '.'")) {
-                scratch_end(&path);
+                                  "Expected attribute name after '.'"))
                 return false;
-            }
-            slot = scratch_append(&path, sizeof(struct symbol *));
-            *slot = name;
-            path_count++;
+
+            callee = expr_make_access(callee, name);
+            expr_set_span(callee, span_merge(name_start, parser_prev(state)->span));
         }
 
         args_count = 0;
@@ -322,7 +319,6 @@ parser_attrs(struct parser *state, struct attr_list **attrs)
             if (!parser_arguments(state, &args, &args_count)) {
                 parser_pop_flags(state, flags);
                 scratch_end(&args);
-                scratch_end(&path);
                 return false;
             }
 
@@ -330,10 +326,8 @@ parser_attrs(struct parser *state, struct attr_list **attrs)
         }
 
         node = attr_list_make(span_merge(start, parser_prev(state)->span),
-                         scratch_data(&path), path_count,
-                         scratch_data(&args), args_count);
+                              callee, scratch_data(&args), args_count);
         scratch_end(&args);
-        scratch_end(&path);
 
         if (tail)
             tail->next = node;

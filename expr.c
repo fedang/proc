@@ -1,4 +1,5 @@
 #include <stdlib.h>
+#include <assert.h>
 
 #include "expr.h"
 #include "decl.h"
@@ -192,6 +193,16 @@ struct expr *
 expr_make_break(void)
 {
     return expr_make(sizeof(struct expr), EXPR_BREAK);
+}
+
+struct symbol *
+expr_path_leaf(const struct expr *expr)
+{
+    if (EXPR_IS_IDENT(expr))
+        return ((const struct expr_ident *)expr)->sym;
+
+    assert(EXPR_IS_ACCESS(expr));
+    return ((const struct expr_access *)expr)->field;
 }
 
 bool
