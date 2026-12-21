@@ -489,12 +489,12 @@ eval_expr_macro(struct eval *state, struct expr_macro *expr, struct value *out)
     enum eval_status status;
     struct value op;
 
-    switch (expr->macro.tag) {
+    switch (expr->macro->tag) {
         case MACRO_SIZEOF:
         case MACRO_ALIGNOF:
         case MACRO_COUNTOF:
         case MACRO_OFFSETOF:
-            *out = expr->macro.value;
+            *out = expr->expr.ctval;
             return EVAL_OK;
 
         case MACRO_ZERO:
@@ -545,10 +545,10 @@ eval_expr_macro(struct eval *state, struct expr_macro *expr, struct value *out)
                     return EVAL_NOT_CONST;
             }
 
-        case MACRO_EXPR:
-            if (!expr->macro.expr)
+        case MACRO_EXPAND:
+            if (!expr->expand)
                 return EVAL_NOT_CONST;
-            return eval_expr(state, expr->macro.expr, out);
+            return eval_expr(state, expr->expand, out);
 
         default:
             return EVAL_NOT_CONST;

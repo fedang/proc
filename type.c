@@ -9,26 +9,26 @@
 #include "options.h"
 #include "arena.h"
 
-#define TYPE_PRIM(sym, _tag, ...) \
+#define TYPE_MAKE(sym, _tag, ...) \
     static struct type type_ ## sym = { .tag = _tag, __VA_ARGS__ };
 
-TYPE_PRIM(invalid, TYPE_INVALID)
-TYPE_PRIM(any, TYPE_ANY)
-TYPE_PRIM(any_int, TYPE_ANY_INT)
-TYPE_PRIM(void, TYPE_VOID)
-TYPE_PRIM(never, TYPE_NEVER)
-TYPE_PRIM(bool, TYPE_BOOL)
-TYPE_PRIM(range, TYPE_RANGE)
-TYPE_PRIM(int, TYPE_INT, .bit_width = 0)
-TYPE_PRIM(i8, TYPE_INT, .bit_width = 8)
-TYPE_PRIM(i16, TYPE_INT, .bit_width = 16)
-TYPE_PRIM(i32, TYPE_INT, .bit_width = 32)
-TYPE_PRIM(i64, TYPE_INT, .bit_width = 64)
-TYPE_PRIM(uint, TYPE_UINT, .bit_width = 0)
-TYPE_PRIM(u8, TYPE_UINT, .bit_width = 8)
-TYPE_PRIM(u16, TYPE_UINT, .bit_width = 16)
-TYPE_PRIM(u32, TYPE_UINT, .bit_width = 32)
-TYPE_PRIM(u64, TYPE_UINT, .bit_width = 64)
+TYPE_MAKE(invalid, TYPE_INVALID)
+TYPE_MAKE(any, TYPE_ANY)
+TYPE_MAKE(any_int, TYPE_ANY_INT)
+TYPE_MAKE(void, TYPE_VOID)
+TYPE_MAKE(never, TYPE_NEVER)
+TYPE_MAKE(bool, TYPE_BOOL)
+TYPE_MAKE(range, TYPE_RANGE)
+TYPE_MAKE(int, TYPE_INT, .bit_width = 0)
+TYPE_MAKE(i8, TYPE_INT, .bit_width = 8)
+TYPE_MAKE(i16, TYPE_INT, .bit_width = 16)
+TYPE_MAKE(i32, TYPE_INT, .bit_width = 32)
+TYPE_MAKE(i64, TYPE_INT, .bit_width = 64)
+TYPE_MAKE(uint, TYPE_UINT, .bit_width = 0)
+TYPE_MAKE(u8, TYPE_UINT, .bit_width = 8)
+TYPE_MAKE(u16, TYPE_UINT, .bit_width = 16)
+TYPE_MAKE(u32, TYPE_UINT, .bit_width = 32)
+TYPE_MAKE(u64, TYPE_UINT, .bit_width = 64)
 
 static struct type **type_table;
 static size_t type_count;

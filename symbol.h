@@ -29,17 +29,6 @@
     X(start, start) \
     X(end, end) \
     X(underscore, _) \
-    /* Builtins */ \
-    X(sizeof, size_of) \
-    X(alignof, align_of) \
-    X(countof, count_of) \
-    X(offsetof, offset_of) \
-    X(typeof, type_of) \
-    X(cast, cast) \
-    X(slice, slice) \
-    X(zero, zero) \
-    X(undef, undef) \
-    X(fill, fill) \
     /* End */
 
 struct symbol {

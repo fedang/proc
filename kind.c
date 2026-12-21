@@ -1,16 +1,16 @@
 #include "kind.h"
 #include "report.h"
 
-#define KIND_PRIM(sym, _tag, ...) \
+#define KIND_MAKE(sym, _tag, ...) \
     static struct kind kind_ ## sym = { .tag = _tag, __VA_ARGS__ };
 
-KIND_PRIM(invalid, KIND_INVALID)
-KIND_PRIM(value, KIND_VALUE)
-KIND_PRIM(type, KIND_TYPE)
-KIND_PRIM(sig, KIND_SIG)
-KIND_PRIM(module, KIND_MODULE)
-KIND_PRIM(attr, KIND_ATTR)
-KIND_PRIM(macro, KIND_MACRO)
+KIND_MAKE(invalid, KIND_INVALID)
+KIND_MAKE(value, KIND_VALUE)
+KIND_MAKE(type, KIND_TYPE)
+KIND_MAKE(sig, KIND_SIG)
+KIND_MAKE(module, KIND_MODULE)
+KIND_MAKE(attr, KIND_ATTR)
+KIND_MAKE(macro, KIND_MACRO)
 
 struct kind *
 kind_get_invalid(void)

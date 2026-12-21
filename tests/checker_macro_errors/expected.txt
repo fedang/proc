@@ -68,7 +68,7 @@ main.lang:35: error: Undefined variable 'does_not_exist'
 main.lang:36: error: Cannot index pointer to unsized type 'O'
    36 |     var v = @fill(p[0])
       |                   ^~~~
-main.lang:37: error: Unknown builtin macro '@find'
+main.lang:37: error: Unknown macro '@find'
    37 |     var w = @find(1)
       |             ^~~~~~~~
 main.lang:38: error: '@type_of' produces a type and cannot be used as a value

@@ -226,8 +226,8 @@ expr_is_lvalue(const struct expr *expr)
 
         case EXPR_MACRO:
             macro = (const struct expr_macro *)expr;
-            if (macro->macro.tag == MACRO_EXPR)
-                return expr_is_lvalue(macro->macro.expr);
+            if (macro->expand)
+                return expr_is_lvalue(macro->expand);
             /* fall through */
 
         default:
@@ -269,8 +269,8 @@ expr_is_mem(const struct expr *expr)
 
         case EXPR_MACRO:
             macro = (const struct expr_macro *)expr;
-            if (macro->macro.tag == MACRO_EXPR)
-                return expr_is_mem(macro->macro.expr);
+            if (macro->expand)
+                return expr_is_mem(macro->expand);
             /* fall through */
 
         default:
@@ -295,10 +295,10 @@ expr_is_mutable(const struct expr *expr)
 
         case EXPR_MACRO:
             macro = (const struct expr_macro *)expr;
-            if (macro->macro.tag == MACRO_SLICE)
+            if (macro->expand)
+                return expr_is_mutable(macro->expand);
+            if (macro->macro->tag == MACRO_SLICE)
                 return expr_is_mutable(macro->args[0]);
-            if (macro->macro.tag == MACRO_EXPR)
-                return expr_is_mutable(macro->macro.expr);
             return true;
 
         default:
@@ -393,12 +393,12 @@ expr_returns(const struct expr *expr)
 
         case EXPR_MACRO:
             macro = EXPR_AS_MACRO(expr);
-            if (macro->macro.tag == MACRO_EXPR)
-                return expr_returns(macro->macro.expr);
-            if (macro->macro.tag == MACRO_CAST)
+            if (macro->expand)
+                return expr_returns(macro->expand);
+            if (macro->macro->tag == MACRO_CAST)
                 return expr_returns(macro->args[1]);
-            if (macro->macro.tag == MACRO_SLICE ||
-                macro->macro.tag == MACRO_FILL)
+            if (macro->macro->tag == MACRO_SLICE ||
+                macro->macro->tag == MACRO_FILL)
                 return expr_returns(macro->args[0]);
             return false;
 

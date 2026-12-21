@@ -6,6 +6,7 @@
 #include <stdbool.h>
 
 #include "symbol.h"
+#include "macro.h"
 #include "type.h"
 #include "attr.h"
 #include "span.h"
@@ -125,29 +126,6 @@ struct struct_init {
     bool colon;
 };
 
-enum macro_tag {
-    MACRO_INVALID,
-    MACRO_EXPR,
-    // Builtins
-    MACRO_SIZEOF,
-    MACRO_ALIGNOF,
-    MACRO_COUNTOF,
-    MACRO_OFFSETOF,
-    MACRO_CAST,
-    MACRO_SLICE,
-    MACRO_ZERO,
-    MACRO_UNDEF,
-    MACRO_FILL,
-};
-
-struct macro {
-    enum macro_tag tag;
-    union {
-        struct expr *expr;
-        struct value value;
-    };
-};
-
 struct expr {
     struct span span;
     struct type *type;
@@ -223,7 +201,8 @@ struct expr_macro {
     struct expr expr;
     struct symbol *name;
     struct expr *body;
-    struct macro macro;
+    struct macro *macro;
+    struct expr *expand;
     unsigned slot;
     unsigned idx_slot;
     size_t args_count;

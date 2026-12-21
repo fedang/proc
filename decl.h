@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 #include "expr.h"
+#include "macro.h"
 #include "module.h"
 
 #define DECL_IS_T(x, t)    (((const struct decl *)(x))->tag == (t))
@@ -13,6 +14,8 @@
 #define DECL_AS_INVALID(x) DECL_AS_T(x, decl)
 #define DECL_IS_PROC(x)    DECL_IS_T(x, DECL_PROC)
 #define DECL_AS_PROC(x)    DECL_AS_T(x, decl_proc)
+#define DECL_IS_MACRO(x)   DECL_IS_T(x, DECL_MACRO)
+#define DECL_AS_MACRO(x)   DECL_AS_T(x, decl_macro)
 #define DECL_IS_STRUCT(x)  DECL_IS_T(x, DECL_STRUCT)
 #define DECL_AS_STRUCT(x)  DECL_AS_T(x, decl_struct)
 #define DECL_IS_TYPE(x)    DECL_IS_T(x, DECL_TYPE)
@@ -45,6 +48,7 @@ struct proc_arg {
 enum decl_tag {
     DECL_INVALID,
     DECL_PROC,
+    DECL_MACRO,
     DECL_STRUCT,
     DECL_TYPE,
     DECL_MODULE,
@@ -70,6 +74,12 @@ struct decl_proc {
     struct expr *body;
     size_t args_count;
     struct proc_arg args[];
+};
+
+struct decl_macro {
+    struct decl decl;
+    struct symbol *sym;
+    struct macro macro;
 };
 
 struct decl_struct {

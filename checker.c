@@ -123,6 +123,7 @@ checker_init(struct checker *state, struct modcache *cache)
 
     type_push_builtin(root);
     attr_push_builtin(root);
+    macro_push_builtin(root);
 
     eval_init(&state->eval);
 }
@@ -697,6 +698,29 @@ checker_resolve_path_binding(struct checker *state, struct expr *expr,
     return 1;
 }
 
+static struct macro *
+checker_resolve_macro(struct checker *state, struct symbol *name,
+                      struct span span)
+{
+    struct binding *bind;
+
+    bind = scope_lookup(state->curr_scope, name);
+    if (!bind) {
+        TYCHK_ERROR(state, span, "Unknown macro '@%pS'\n", name);
+        return macro_get_invalid();
+    }
+
+    if (!checker_resolve_binding_span(state, bind, &span))
+        return macro_get_invalid();
+
+    if (!bind_is_macro(bind) || !bind->macro) {
+        TYCHK_ERROR(state, span, "'%pS' is not a macro\n", name);
+        return macro_get_invalid();
+    }
+
+    return bind->macro;
+}
+
 static struct type *
 checker_resolve_raw(struct checker *state, struct expr *expr)
 {
@@ -962,7 +986,13 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
 
         case EXPR_MACRO:
             macro = EXPR_AS_MACRO(expr);
-            if (macro->name == symbol_typeof) {
+            if (!macro->macro)
+                macro->macro = checker_resolve_macro(state, macro->name, expr->span);
+
+            if (macro_is_invalid(macro->macro))
+                return NULL;
+
+            if (macro->macro->tag == MACRO_TYPEOF) {
                 if (macro->body || macro->args_count != 1) {
                     TYCHK_ERROR(state, expr->span,
                                 "Expected 1 argument and no block\n");
@@ -2006,7 +2036,31 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
         case EXPR_MACRO:
             macro = EXPR_AS_MACRO(expr);
 
-            if (macro->macro.tag == MACRO_SLICE) {
+            if (macro->expand) {
+                COERCE_PROPAGATE(macro->expand, target);
+                expr->type = macro->expand->type;
+                break;
+            }
+
+            if (macro->expr.ctval.tag != VALUE_INVALID) {
+                type = target ? target : type_get_int(NULL, 0);
+                if (!value_fits_type(macro->expr.ctval, type)) {
+                    TYCHK_ERROR(state, expr->span,
+                                "Constant value '%pV' out of range for '%pT'\n",
+                                &macro->expr.ctval, type);
+                    expr->type = type_get_invalid();
+                    return false;
+                }
+                expr->type = type;
+                break;
+            }
+
+            if (macro_is_invalid(macro->macro)) {
+                expr->type = type_get_invalid();
+                return false;
+            }
+
+            if (macro->macro->tag == MACRO_SLICE) {
                 inner = macro->args[0]->type;
                 if (TYPE_IS_PTR(inner)) {
                     inner = inner->pointer;
@@ -2038,8 +2092,8 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
                 expr->type = target
                            ? target
                            : type_get_slice(NULL, inner->array.item);
-            } else if (macro->macro.tag == MACRO_ZERO ||
-                       macro->macro.tag == MACRO_UNDEF) {
+            } else if (macro->macro->tag == MACRO_ZERO ||
+                       macro->macro->tag == MACRO_UNDEF) {
                 if (!TYPE_IS_ANY(expr->type))
                     break;
 
@@ -2061,7 +2115,7 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
 
                 expr->type = target;
                 return true;
-            } else if (macro->macro.tag == MACRO_FILL) {
+            } else if (macro->macro->tag == MACRO_FILL) {
                 if (TYPE_IS_ANY(expr->type)) {
                     if (!target || !TYPE_IS_ARRAY(target))
                         return false;
@@ -2101,18 +2155,8 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
                 }
                 expr->type = type;
                 return true;
-            } else if (macro->macro.tag == MACRO_EXPR) {
-                COERCE_PROPAGATE(macro->macro.expr, target);
-                expr->type = macro->macro.expr->type;
             } else if (TYPE_IS_ANY_INT(expr->type)) {
                 type = target ? target : type_get_int(NULL, 0);
-                if (!value_fits_type(macro->macro.value, type)) {
-                    TYCHK_ERROR(state, expr->span,
-                                "Constant value '%pV' out of range for '%pT'\n",
-                                &macro->macro.value, type);
-                    expr->type = type_get_invalid();
-                    return false;
-                }
                 expr->type = type;
             }
             break;
@@ -3363,21 +3407,28 @@ static bool
 checker_expr_macro(struct checker *state, struct expr_macro *expr,
                    struct type *target)
 {
+    struct macro *macro;
     struct type *arg, *op_target, *type;
     size_t offset;
     int64_t count;
 
-    if (expr->macro.tag != MACRO_INVALID)
-        return true;
+    if (!expr->macro)
+        expr->macro = checker_resolve_macro(state, expr->name,
+                                            expr->expr.span);
+    macro = expr->macro;
+    if (macro_is_invalid(macro)) {
+        expr->expr.type = type_get_invalid();
+        return false;
+    }
 
-    if (expr->name == symbol_typeof) {
+    if (macro->tag == MACRO_TYPEOF) {
         TYCHK_ERROR(state, expr->expr.span,
                     "'@%pS' produces a type and cannot be used as a value\n",
                     expr->name);
         return false;
     }
 
-    if (expr->name == symbol_sizeof || expr->name == symbol_alignof) {
+    if (macro->tag == MACRO_SIZEOF || macro->tag == MACRO_ALIGNOF) {
         if (expr->body || expr->args_count != 1) {
             TYCHK_ERROR(state, expr->expr.span,
                         "Expected 1 argument and no block\n");
@@ -3398,19 +3449,14 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
             return false;
         }
 
-        if (expr->name == symbol_sizeof) {
-            expr->macro.tag = MACRO_SIZEOF;
-            expr->macro.value = value_from_u64(type_sizeof(type));
-        } else {
-            expr->macro.tag = MACRO_ALIGNOF;
-            expr->macro.value = value_from_u64(type_alignof(type));
-        }
-
+        expr->expr.ctval = value_from_u64(macro->tag == MACRO_SIZEOF
+                                          ? type_sizeof(type)
+                                          : type_alignof(type));
         expr->expr.type = type_get_any_int();
         return true;
     }
 
-    if (expr->name == symbol_countof) {
+    if (macro->tag == MACRO_COUNTOF) {
         if (expr->body || expr->args_count != 1) {
             TYCHK_ERROR(state, expr->expr.span,
                         "Expected 1 argument and no block\n");
@@ -3435,13 +3481,12 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
             return false;
         }
 
-        expr->macro.tag = MACRO_COUNTOF;
-        expr->macro.value = value_from_u64(type->array.count);
+        expr->expr.ctval = value_from_u64(type->array.count);
         expr->expr.type = type_get_any_int();
         return true;
     }
 
-    if (expr->name == symbol_offsetof) {
+    if (macro->tag == MACRO_OFFSETOF) {
         if (expr->body || expr->args_count != 2) {
             TYCHK_ERROR(state, expr->expr.span,
                         "Expected 2 arguments: @offset_of(type, field)\n");
@@ -3461,13 +3506,12 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
         if (!checker_offset_path(state, type, expr->args[1], &offset))
             return false;
 
-        expr->macro.tag = MACRO_OFFSETOF;
-        expr->macro.value = value_from_u64(offset);
+        expr->expr.ctval = value_from_u64(offset);
         expr->expr.type = type_get_any_int();
         return true;
     }
 
-    if (expr->name == symbol_cast) {
+    if (macro->tag == MACRO_CAST) {
         if (expr->body || expr->args_count != 2) {
             TYCHK_ERROR(state, expr->expr.span,
                         "Expected 2 arguments: @cast(type, expr)\n");
@@ -3500,7 +3544,6 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
                             expr->args[1]->type, type);
                 return false;
             }
-            expr->macro.tag = MACRO_CAST;
             expr->expr.type = type_get_never(NULL);
             return true;
         }
@@ -3518,7 +3561,6 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
             return false;
         }
 
-        expr->macro.tag = MACRO_CAST;
         expr->expr.type = type;
 
         switch (eval_try_ctval(&state->eval, &expr->expr)) {
@@ -3550,7 +3592,7 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
         return true;
     }
 
-    if (expr->name == symbol_slice) {
+    if (macro->tag == MACRO_SLICE) {
         if (expr->body || expr->args_count != 1) {
             TYCHK_ERROR(state, expr->expr.span,
                         "Expected 1 argument: @slice(array)\n");
@@ -3582,12 +3624,11 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
             return false;
         }
 
-        expr->macro.tag = MACRO_SLICE;
         expr->expr.type = type_get_slice(NULL, type);
         return true;
     }
 
-    if (expr->name == symbol_zero || expr->name == symbol_undef) {
+    if (macro->tag == MACRO_ZERO || macro->tag == MACRO_UNDEF) {
         if (expr->body || expr->args_count > 1) {
             TYCHK_ERROR(state, expr->expr.span,
                         "Expected 0 or 1 argument: @%pS() or @%pS(type)\n",
@@ -3625,14 +3666,11 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
             }
         }
 
-        expr->macro.tag = expr->name == symbol_zero
-                        ? MACRO_ZERO
-                        : MACRO_UNDEF;
         expr->expr.type = type;
         return true;
     }
 
-    if (expr->name == symbol_fill) {
+    if (macro->tag == MACRO_FILL) {
         if (expr->body || expr->args_count < 1 || expr->args_count > 2) {
             TYCHK_ERROR(state, expr->expr.span,
                         "Expected 1 or 2 arguments: @fill(value) or @fill(value, count)\n");
@@ -3657,7 +3695,6 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
                     return false;
                 }
 
-                expr->macro.tag = MACRO_FILL;
                 expr->expr.type = type_get_any();
                 return true;
             }
@@ -3680,7 +3717,6 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
                 return false;
             }
 
-            expr->macro.tag = MACRO_FILL;
             expr->expr.type = target;
             return true;
         }
@@ -3713,7 +3749,6 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
             return false;
         }
 
-        expr->macro.tag = MACRO_FILL;
         expr->expr.type = type;
         return true;
     }
@@ -4681,15 +4716,15 @@ checker_validate_var_init(struct checker *state, struct decl_var *var,
      */
     if (EXPR_IS_MACRO(init)) {
         macro = EXPR_AS_MACRO(init);
-        if (macro->macro.tag == MACRO_ZERO ||
-            macro->macro.tag == MACRO_UNDEF)
+        if (macro->expand)
+            return checker_validate_var_init(state, var, macro->expand);
+
+        if (macro->macro->tag == MACRO_ZERO ||
+            macro->macro->tag == MACRO_UNDEF)
             return true;
 
-        if (macro->macro.tag == MACRO_FILL)
+        if (macro->macro->tag == MACRO_FILL)
             return checker_validate_var_init(state, var, macro->args[0]);
-
-        if (macro->macro.tag == MACRO_EXPR)
-            return checker_validate_var_init(state, var, macro->macro.expr);
     }
 
     if (EXPR_IS_ARRAY(init)) {
