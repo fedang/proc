@@ -1,0 +1,14 @@
+module M {
+    var x: i32 = 1
+
+    proc bump(): i32 {
+        @scope(0).x = 2
+        M.x = 3
+        return x
+    }
+}
+
+proc main(): i32 {
+    if M.bump() != 3 { return 1 }
+    return 0
+}

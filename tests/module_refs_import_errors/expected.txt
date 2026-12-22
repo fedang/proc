@@ -1,0 +1,14 @@
+=== COMPILE EXIT: 1 ===
+main.lang:9: error: Import path must name a module member
+    9 |         import @scope(1)
+      |                ^~~~~~~~~
+main.lang:10: error: Import path must name a module member
+   10 |         import (@scope(1)) { f }
+      |                 ^~~~~~~~~
+main.lang:7: error: Invalid expression in import path
+    7 |         import @type_of(i32).A
+      |                ^~~~~~~~~~~~~
+main.lang:8: error: Module 'Parent' has no member named 'missing'
+    8 |         import @scope(1).missing
+      |                ^~~~~~~~~~~~~~~~~
+info: Failed semantic analysis

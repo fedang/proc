@@ -1,0 +1,14 @@
+module Parent {
+    module A {
+        proc f(): i32 { return 1 }
+    }
+
+    module Child {
+        import @type_of(i32).A
+        import @scope(1).missing
+        import @scope(1)
+        import (@scope(1)) { f }
+    }
+}
+
+proc main(): i32 { return 0 }

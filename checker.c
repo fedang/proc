@@ -717,22 +717,22 @@ checker_macro_scope(struct checker *state, struct expr_macro *expr,
         report_error(&expr->expr.span,
                      "Expected 1 argument and no block for '@%pS(N)'\n",
                      name);
-        return NULL;
+        goto fail;
     }
 
     arg = expr->args[0];
     if (!checker_expr(state, arg, NULL) || type_is_invalid(arg->type))
-        return NULL;
+        goto fail;
 
     if (!type_is_integer(arg->type)) {
         report_error(&arg->span,
                      "Expected integer constant expression, but got '%pT'\n",
                      arg->type);
-        return NULL;
+        goto fail;
     }
 
     if (!checker_eval_const(state, arg, &index))
-        return false;
+        goto fail;
 
     bind = NULL;
     for (curr = scope; curr != NULL; curr = curr->parent) {
@@ -756,14 +756,18 @@ checker_macro_scope(struct checker *state, struct expr_macro *expr,
         report_error(&expr->expr.span,
                      "Macro '@%pS(%pV)' found no enclosing module at that depth\n",
                      name, &arg->ctval);
-        return NULL;
+        goto fail;
     }
 
     if (!checker_resolve_binding_span(state, bind, &expr->expr.span))
-        return NULL;
+        goto fail;
 
     expr->bind = bind;
     return bind;
+
+fail:
+    expr->macro = macro_get_invalid();
+    return NULL;
 }
 
 static bool
@@ -1301,7 +1305,15 @@ checker_eval_import(struct checker *state, struct scope *curr_scope,
     if (EXPR_IS_MACRO(path)) {
         macro = EXPR_AS_MACRO(path);
         bind = checker_macro_scope(state, macro, curr_scope);
-        return bind ? bind->module->scope : NULL;
+        if (!bind) {
+            if (macro->macro && !macro_is_invalid(macro->macro) &&
+                macro->macro->tag != MACRO_SCOPE) {
+                report_error(&path->span,
+                             "Invalid expression in import path\n");
+            }
+            return NULL;
+        }
+        return bind->module ? bind->module->scope : NULL;
     }
 
     if (EXPR_IS_IDENT(path)) {
@@ -4411,7 +4423,6 @@ static struct symbol *
 checker_import_target(struct checker *state, struct expr *path)
 {
     struct expr_access *access;
-    struct expr_macro *macro;
 
     if (!checker_reject_attrs(state, path->attrs, "imports"))
         return NULL;
@@ -4420,34 +4431,15 @@ checker_import_target(struct checker *state, struct expr *path)
         return EXPR_AS_IDENT(path)->sym;
     }
 
-    if (EXPR_IS_MACRO(path)) {
-        macro  = EXPR_AS_MACRO(path);
-
-        if (!macro->macro) {
-            macro->macro = checker_resolve_macro(state, macro->callee,
-                                                 path->span);
-        }
-
-        if (macro_is_invalid(macro->macro))
-            return NULL;
-
-        // TODO: Allow macro expand here
-        if (macro->macro->tag != MACRO_SCOPE) {
-            report_error(&path->span,
-                         "Invalid expression in import path\n");
-            return NULL;
-        }
-
-        return expr_path_leaf(macro->callee);
-    }
-
     if (EXPR_IS_ACCESS(path)) {
         access = EXPR_AS_ACCESS(path);
 
         /*
-         * Validate the rest of the subtree before returning
+         * Macro callees are module-reference prefixes validated on
+         * resolution; they are not valid import targets on their own.
          */
-        if (!checker_import_target(state, access->op))
+        if (!EXPR_IS_MACRO(access->op) &&
+            !checker_import_target(state, access->op))
             return NULL;
 
         return access->field;
@@ -4486,7 +4478,7 @@ checker_decl_import(struct checker *state, struct decl_import *decl)
         return false;
     }
 
-    if (!extract && EXPR_IS_MACRO(path)) {
+    if (EXPR_IS_MACRO(path)) {
         report_error(&path->span,
                      "Import path must name a module member\n");
         return false;

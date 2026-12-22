@@ -240,6 +240,8 @@ expr_is_lvalue(const struct expr *expr)
 
         case EXPR_ACCESS:
             access = EXPR_AS_ACCESS(expr);
+            if (access->bind)
+                return bind_is_value(access->bind);
             if (access->op->type && TYPE_IS_PTR(access->op->type))
                 return true;
             return expr_is_lvalue(access->op);
@@ -306,6 +308,7 @@ expr_is_mem(const struct expr *expr)
 bool
 expr_is_mutable(const struct expr *expr)
 {
+    const struct expr_access *access;
     const struct expr_macro *macro;
 
     switch (expr->tag) {
@@ -313,7 +316,10 @@ expr_is_mutable(const struct expr *expr)
             return EXPR_AS_IDENT(expr)->mutable;
 
         case EXPR_ACCESS:
-            return expr_is_mutable(EXPR_AS_ACCESS(expr)->op);
+            access = EXPR_AS_ACCESS(expr);
+            if (access->bind)
+                return BIND_IS_MUTABLE(access->bind);
+            return expr_is_mutable(access->op);
 
         case EXPR_INDEX:
             return expr_is_mutable(EXPR_AS_INDEX(expr)->op);

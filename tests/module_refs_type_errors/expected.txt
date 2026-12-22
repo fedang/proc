@@ -1,0 +1,5 @@
+=== COMPILE EXIT: 1 ===
+main.lang:1: error: Macro '@scope(99)' found no enclosing module at that depth
+    1 | type X = @scope(99).T
+      |          ^~~~~~~~~~
+info: Failed semantic analysis

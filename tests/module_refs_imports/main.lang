@@ -1,29 +1,20 @@
-proc top(): i32 {
-    return 3
-}
-
 module Parent {
-    proc helper(): i32 {
-        return 5
-    }
-
     module Sibling {
         proc f(): i32 {
-            return 7
+            return 12
         }
     }
 
     module Child {
         import @scope(1).Sibling
-        import (@scope(1)) { helper }
-        import (@scope(-1)) { top }
+        import @scope(1).Sibling { f }
 
         proc run(): i32 {
-            return Sibling.f() + helper() + top()
+            return Sibling.f() + f()
         }
     }
 }
 
 proc main(): i32 {
-    return Parent.Child.run() - 15
+    return Parent.Child.run() - 24
 }

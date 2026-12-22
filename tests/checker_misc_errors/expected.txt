@@ -14,9 +14,6 @@ main.lang:14: error: Address-of module is not implemented yet
 main.lang:17: error: Module 'M' has no member named 'nope'
    17 |     var s = M.nope
       |             ^~~~~~
-main.lang:18: error: Assignments require a mutable left operand
-   18 |     M.x = 2
-      |     ^~~~~~~
 main.lang:19: error: Cannot infer type of variable 't'
    19 |     var t = @zero()
       |             ^~~~~~~
