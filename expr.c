@@ -200,10 +200,10 @@ struct symbol *
 expr_path_leaf(const struct expr *expr)
 {
     if (EXPR_IS_IDENT(expr))
-        return ((const struct expr_ident *)expr)->sym;
+        return EXPR_AS_IDENT(expr)->sym;
 
     assert(EXPR_IS_ACCESS(expr));
-    return ((const struct expr_access *)expr)->field;
+    return EXPR_AS_ACCESS(expr)->field;
 }
 
 bool
@@ -218,7 +218,7 @@ expr_is_lvalue(const struct expr *expr)
             return true;
 
         case EXPR_INDEX:
-            index = (const struct expr_index *)expr;
+            index = EXPR_AS_INDEX(expr);
             if (index->index->type && TYPE_IS_RANGE(index->index->type))
                 return false;
             if (index->op->type &&
@@ -228,16 +228,16 @@ expr_is_lvalue(const struct expr *expr)
             return expr_is_lvalue(index->op);
 
         case EXPR_ACCESS:
-            access = (const struct expr_access *)expr;
+            access = EXPR_AS_ACCESS(expr);
             if (access->op->type && TYPE_IS_PTR(access->op->type))
                 return true;
             return expr_is_lvalue(access->op);
 
         case EXPR_UNOP:
-            return ((const struct expr_unop *)expr)->unop == UNOP_DEREF;
+            return EXPR_AS_UNOP(expr)->unop == UNOP_DEREF;
 
         case EXPR_MACRO:
-            macro = (const struct expr_macro *)expr;
+            macro = EXPR_AS_MACRO(expr);
             if (macro->expand)
                 return expr_is_lvalue(macro->expand);
             /* fall through */
@@ -261,10 +261,10 @@ expr_is_mem(const struct expr *expr)
             return true;
 
         case EXPR_UNOP:
-            return ((const struct expr_unop *)expr)->unop == UNOP_DEREF;
+            return EXPR_AS_UNOP(expr)->unop == UNOP_DEREF;
 
         case EXPR_INDEX:
-            index = (const struct expr_index *)expr;
+            index = EXPR_AS_INDEX(expr);
             if (index->index->type && TYPE_IS_RANGE(index->index->type))
                 return false;
             if (index->op->type &&
@@ -274,7 +274,7 @@ expr_is_mem(const struct expr *expr)
             return expr_is_mem(index->op);
 
         case EXPR_ACCESS:
-            access = (const struct expr_access *)expr;
+            access = EXPR_AS_ACCESS(expr);
             if (access->bind)
                 return BIND_IS_LINKED(access->bind);
             if (access->op->type && TYPE_IS_PTR(access->op->type))
@@ -282,7 +282,7 @@ expr_is_mem(const struct expr *expr)
             return expr_is_mem(access->op);
 
         case EXPR_MACRO:
-            macro = (const struct expr_macro *)expr;
+            macro = EXPR_AS_MACRO(expr);
             if (macro->expand)
                 return expr_is_mem(macro->expand);
             /* fall through */
@@ -308,7 +308,7 @@ expr_is_mutable(const struct expr *expr)
             return expr_is_mutable(EXPR_AS_INDEX(expr)->op);
 
         case EXPR_MACRO:
-            macro = (const struct expr_macro *)expr;
+            macro = EXPR_AS_MACRO(expr);
             if (macro->expand)
                 return expr_is_mutable(macro->expand);
             if (macro->macro->tag == MACRO_SLICE)

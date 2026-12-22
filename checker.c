@@ -8,15 +8,6 @@
 #include "scratch.h"
 #include "sig.h"
 
-#define TYCHK_ERROR(state, span, ...) \
-    report_error(&(span), __VA_ARGS__)
-
-#define TYCHK_WARN(state, span, ...) \
-    report_warning(&(span), __VA_ARGS__)
-
-#define TYCHK_INFO(state, span, ...) \
-    report_info(&(span), __VA_ARGS__)
-
 static bool checker_resolve_type(struct checker *state, struct expr *expr,
                                  struct type **type);
 
@@ -201,31 +192,31 @@ checker_register_link(struct checker *state, struct binding *bind)
              *   extern + export -> check type, suppress prev and promote export
              */
             if (!BIND_IS_EXTERN(prev) && !BIND_IS_EXTERN(bind)) {
-                TYCHK_ERROR(state, bind->decl->span,
-                            "Duplicate definition of exported symbol '%pS'\n",
-                            sym);
-                TYCHK_INFO(state, prev->decl->span,
-                           "Previous definition of '%pS' was here\n", sym);
+                report_error(&bind->decl->span,
+                             "Duplicate definition of exported symbol '%pS'\n",
+                             sym);
+                report_info(&prev->decl->span,
+                            "Previous definition of '%pS' was here\n", sym);
                 return false;
             }
 
             prev_type = bind_get_type(prev);
             if (prev->decl->tag != bind->decl->tag ||
                 !type_same(type, prev_type)) {
-                TYCHK_ERROR(state, bind->decl->span,
-                            "Conflicting declaration for external symbol '%pS': got '%pT', expected '%pT'\n",
-                            sym, type, prev_type);
-                TYCHK_INFO(state, prev->decl->span,
-                           "Previous declaration of '%pS' was here\n", sym);
+                report_error(&bind->decl->span,
+                             "Conflicting declaration for external symbol '%pS': got '%pT', expected '%pT'\n",
+                             sym, type, prev_type);
+                report_info(&prev->decl->span,
+                            "Previous declaration of '%pS' was here\n", sym);
                 return false;
             }
 
             if (BIND_IS_MUTABLE(prev) != BIND_IS_MUTABLE(bind)) {
-                TYCHK_ERROR(state, bind->decl->span,
-                            "Conflicting mutability for external symbol '%pS'\n",
-                            sym);
-                TYCHK_INFO(state, prev->decl->span,
-                           "Previous declaration of '%pS' was here\n", sym);
+                report_error(&bind->decl->span,
+                             "Conflicting mutability for external symbol '%pS'\n",
+                             sym);
+                report_info(&prev->decl->span,
+                            "Previous declaration of '%pS' was here\n", sym);
                 return false;
             }
 
@@ -270,8 +261,8 @@ checker_resolve_attr(struct checker *state, struct attr_list *attrs)
         return attrs->attr;
 
     if (!EXPR_IS_IDENT(attrs->callee) && !EXPR_IS_ACCESS(attrs->callee)) {
-        TYCHK_ERROR(state, attrs->span,
-                    "Invalid attribute expression\n");
+        report_error(&attrs->span,
+                     "Invalid attribute expression\n");
         attrs->attr = attr_get_invalid();
         return attrs->attr;
     }
@@ -281,9 +272,9 @@ checker_resolve_attr(struct checker *state, struct attr_list *attrs)
     if (!bind) {
         if (EXPR_IS_IDENT(attrs->callee) &&
             !EXPR_AS_IDENT(attrs->callee)->bind) {
-            TYCHK_ERROR(state, attrs->span,
-                        "Unknown attribute '#%pS'\n",
-                        name);
+            report_error(&attrs->span,
+                         "Unknown attribute '#%pS'\n",
+                         name);
         }
         attrs->attr = attr_get_invalid();
         return attrs->attr;
@@ -295,9 +286,9 @@ checker_resolve_attr(struct checker *state, struct attr_list *attrs)
     }
 
     if (!bind_is_attr(bind) || !bind->attr) {
-        TYCHK_ERROR(state, attrs->span,
-                    "Symbol '%pS' is not an attribute\n",
-                    name);
+        report_error(&attrs->span,
+                     "Symbol '%pS' is not an attribute\n",
+                     name);
         attrs->attr = attr_get_invalid();
         return attrs->attr;
     }
@@ -326,9 +317,9 @@ checker_reject_attrs(struct checker *state, struct attr_list *attrs,
         if (attr_is_invalid(attr))
             continue;
 
-        TYCHK_ERROR(state, node->span,
-                    "Attribute '#%pS' is not allowed on %s\n",
-                    expr_path_leaf(node->callee), where);
+        report_error(&node->span,
+                     "Attribute '#%pS' is not allowed on %s\n",
+                     expr_path_leaf(node->callee), where);
     }
     return false;
 }
@@ -337,9 +328,9 @@ static bool
 checker_eval_const(struct checker *state, struct expr *expr, int64_t *out)
 {
     if (!type_is_integer(expr->type)) {
-        TYCHK_ERROR(state, expr->span,
-                    "Expected integer constant expression, but got '%pT'\n",
-                    expr->type);
+        report_error(&expr->span,
+                     "Expected integer constant expression, but got '%pT'\n",
+                     expr->type);
         return false;
     }
 
@@ -347,9 +338,9 @@ checker_eval_const(struct checker *state, struct expr *expr, int64_t *out)
         case EVAL_OK:
             assert(expr->ctval.tag == VALUE_INTEGER);
             if (!value_fits_type(expr->ctval, type_get_int(NULL, 64))) {
-                TYCHK_ERROR(state, expr->span,
-                            "Constant value '%pV' out of range\n",
-                            &expr->ctval);
+                report_error(&expr->span,
+                             "Constant value '%pV' out of range\n",
+                             &expr->ctval);
                 return false;
             }
             // FIXME: Don't use int64 in the checker
@@ -357,16 +348,16 @@ checker_eval_const(struct checker *state, struct expr *expr, int64_t *out)
             return true;
 
         case EVAL_NOT_CONST:
-            TYCHK_ERROR(state, expr->span,
-                        "Expression is not a compile-time constant\n");
+            report_error(&expr->span,
+                         "Expression is not a compile-time constant\n");
             return false;
 
         case EVAL_ERROR:
             return false;
 
         default:
-            TYCHK_ERROR(state, expr->span,
-                        "Unexpected control flow in constant expression\n");
+            report_error(&expr->span,
+                         "Unexpected control flow in constant expression\n");
             return false;
     }
 }
@@ -386,9 +377,9 @@ checker_resolve_seal(struct checker *state, struct span span,
 
     mod = DECL_AS_MODULE(target_scope->decl);
     if (!mod->module.sig && mod->module.sig_expr) {
-        TYCHK_ERROR(state, span,
-                    "Cyclic dependency on module '%pS' before its signature is resolved\n",
-                    target_scope->name);
+        report_error(&span,
+                     "Cyclic dependency on module '%pS' before its signature is resolved\n",
+                     target_scope->name);
         return false;
     }
 
@@ -415,9 +406,9 @@ checker_binding_type(struct checker *state, struct binding *bind,
             return NULL;
 
         if (!bind->module->sig && bind->module->sig_expr) {
-            TYCHK_ERROR(state, span,
-                        "Cyclic dependency on module '%pS' before its signature is resolved\n",
-                        bind->sym);
+            report_error(&span,
+                         "Cyclic dependency on module '%pS' before its signature is resolved\n",
+                         bind->sym);
             return NULL;
         }
 
@@ -488,9 +479,9 @@ checker_resolve_layout(struct checker *state, struct type *type)
 
             if (bind->resolve == RESOLVE_PENDING) {
                 assert(bind->scope && bind->scope->file && "root type cycle?");
-                TYCHK_ERROR(state, bind->decl->span,
-                            "Struct '%pS' has infinitely recursive layout\n",
-                            bind->sym);
+                report_error(&bind->decl->span,
+                             "Struct '%pS' has infinitely recursive layout\n",
+                             bind->sym);
 
                 bind->type = type_get_invalid();
                 return false;
@@ -512,9 +503,9 @@ checker_resolve_sized(struct checker *state, struct span span,
                       struct type *type)
 {
     if (!type_is_sized(type)) {
-        TYCHK_ERROR(state, span,
-                    "Expected a sized type, but got '%pT'\n",
-                    type);
+        report_error(&span,
+                     "Expected a sized type, but got '%pT'\n",
+                     type);
         return false;
     }
 
@@ -526,9 +517,9 @@ checker_check_pointer(struct checker *state, struct span span,
                       struct type *pointee, const char *what)
 {
     if (!type_is_sized(pointee) && !type_is_untyped(pointee)) {
-        TYCHK_ERROR(state, span,
-                    "Cannot %s pointer to unsized type '%pT'\n",
-                    what, pointee);
+        report_error(&span,
+                     "Cannot %s pointer to unsized type '%pT'\n",
+                     what, pointee);
         return false;
     }
 
@@ -537,9 +528,9 @@ checker_check_pointer(struct checker *state, struct span span,
             return false;
 
         if (!type_is_inhabited(pointee)) {
-            TYCHK_ERROR(state, span,
-                        "Cannot %s pointer to uninhabited type '%pT'\n",
-                        what, pointee);
+            report_error(&span,
+                         "Cannot %s pointer to uninhabited type '%pT'\n",
+                         what, pointee);
             return false;
         }
     }
@@ -564,15 +555,15 @@ checker_resolve_array(struct checker *state, struct span span,
          * Note that this reports the whole array instead of the count
          * expression, but for now it should be fine
          */
-        TYCHK_ERROR(state, span,
-                    "Array size cannot be negative\n");
+        report_error(&span,
+                     "Array size cannot be negative\n");
         return NULL;
     }
 
     if (!type_is_untyped(item) && count > 0 &&
         type_sizeof(item) > (size_t)INT64_MAX / count) {
-        TYCHK_ERROR(state, span,
-                    "Array type is too large\n");
+        report_error(&span,
+                     "Array type is too large\n");
         return NULL;
     }
 
@@ -605,17 +596,17 @@ checker_resolve_field(struct checker *state, struct span span,
 
     if (!type_field_lookup(type, name, &field_type, &index)) {
         if (TYPE_IS_SLICE(type)) {
-            TYCHK_ERROR(state, span,
-                        "Slices have no field named '%pS'\n",
-                        name);
+            report_error(&span,
+                         "Slices have no field named '%pS'\n",
+                         name);
         } else if (TYPE_IS_RANGE(type)) {
-            TYCHK_ERROR(state, span,
-                        "Ranges have no field named '%pS'\n",
-                        name);
+            report_error(&span,
+                         "Ranges have no field named '%pS'\n",
+                         name);
         } else {
-            TYCHK_ERROR(state, span,
-                        "Struct '%pT' has no field named '%pS'\n",
-                        type, name);
+            report_error(&span,
+                         "Struct '%pT' has no field named '%pS'\n",
+                         type, name);
         }
         return false;
     }
@@ -624,9 +615,9 @@ checker_resolve_field(struct checker *state, struct span span,
     if (TYPE_IS_STRUCT(type) && !field_type &&
         index < type->strukt.fields_count &&
         type->strukt.fields[index].type_expr) {
-        TYCHK_ERROR(state, span,
-                    "Cyclic definition involving field '%pS' of struct '%pT'\n",
-                    name, type);
+        report_error(&span,
+                     "Cyclic definition involving field '%pS' of struct '%pT'\n",
+                     name, type);
         return false;
     }
 
@@ -668,9 +659,9 @@ checker_resolve_arrow(struct checker *state, struct expr *e_arg,
         return out;
 
     if (!type_is_sized(out)) {
-        TYCHK_ERROR(state, e_out->span,
-                    "Procedure type has unsized return type '%pT'\n",
-                    out);
+        report_error(&e_out->span,
+                     "Procedure type has unsized return type '%pT'\n",
+                     out);
         return NULL;
     }
 
@@ -683,9 +674,9 @@ checker_resolve_arrow(struct checker *state, struct expr *e_arg,
         }
 
         if (!type_is_sized(type)) {
-            TYCHK_ERROR(state, args[i]->span,
-                        "Procedure parameter has unsized type '%pT', consider using a pointer instead\n",
-                        type);
+            report_error(&args[i]->span,
+                         "Procedure parameter has unsized type '%pT', consider using a pointer instead\n",
+                         type);
             scratch_end(&scratch);
             return NULL;
         }
@@ -722,9 +713,9 @@ checker_macro_scope(struct checker *state, struct expr_macro *expr,
 
     name = expr_path_leaf(expr->callee);
     if (expr->body || expr->args_count != 1) {
-        TYCHK_ERROR(state, expr->expr.span,
-                    "Expected 1 argument and no block for '@%pS(N)'\n",
-                    name);
+        report_error(&expr->expr.span,
+                     "Expected 1 argument and no block for '@%pS(N)'\n",
+                     name);
         return NULL;
     }
 
@@ -733,9 +724,9 @@ checker_macro_scope(struct checker *state, struct expr_macro *expr,
         return NULL;
 
     if (!type_is_integer(arg->type)) {
-        TYCHK_ERROR(state, arg->span,
-                    "Expected integer constant expression, but got '%pT'\n",
-                    arg->type);
+        report_error(&arg->span,
+                     "Expected integer constant expression, but got '%pT'\n",
+                     arg->type);
         return NULL;
     }
 
@@ -761,9 +752,9 @@ checker_macro_scope(struct checker *state, struct expr_macro *expr,
     }
 
     if (!bind) {
-        TYCHK_ERROR(state, expr->expr.span,
-                    "Macro '@%pS(%pV)' found no enclosing module at that depth\n",
-                    name, &arg->ctval);
+        report_error(&expr->expr.span,
+                     "Macro '@%pS(%pV)' found no enclosing module at that depth\n",
+                     name, &arg->ctval);
         return NULL;
     }
 
@@ -851,18 +842,18 @@ checker_resolve_path(struct checker *state, struct expr *expr, bool strict)
     if (!base) {
         if (strict && EXPR_IS_IDENT(access->op) &&
             !EXPR_AS_IDENT(access->op)->bind) {
-            TYCHK_ERROR(state, access->op->span,
-                        "Unknown symbol '%pS'\n",
-                        expr_path_leaf(access->op));
+            report_error(&access->op->span,
+                         "Unknown symbol '%pS'\n",
+                         expr_path_leaf(access->op));
         }
         return NULL;
     }
 
     if (!bind_is_module(base) || !base->module) {
         if (strict) {
-            TYCHK_ERROR(state, access->op->span,
-                        "Symbol '%pS' is not a module\n",
-                        expr_path_leaf(access->op));
+            report_error(&access->op->span,
+                         "Symbol '%pS' is not a module\n",
+                         expr_path_leaf(access->op));
         }
         return NULL;
     }
@@ -871,9 +862,9 @@ checker_resolve_path(struct checker *state, struct expr *expr, bool strict)
                                 expr->span, &bind)) {
         if (strict && !scope_lookup_local(base->module->scope,
                                           access->field)) {
-            TYCHK_ERROR(state, expr->span,
-                        "Module '%pS' has no member named '%pS'\n",
-                        base->module->scope->name, access->field);
+            report_error(&expr->span,
+                         "Module '%pS' has no member named '%pS'\n",
+                         base->module->scope->name, access->field);
         }
         return NULL;
     }
@@ -895,8 +886,8 @@ checker_resolve_macro(struct checker *state, struct expr *callee,
     struct symbol *name;
 
     if (!EXPR_IS_IDENT(callee) && !EXPR_IS_ACCESS(callee)) {
-        TYCHK_ERROR(state, span,
-                    "Invalid macro expression\n");
+        report_error(&span,
+                     "Invalid macro expression\n");
         return macro_get_invalid();
     }
 
@@ -905,8 +896,8 @@ checker_resolve_macro(struct checker *state, struct expr *callee,
     if (!bind) {
         if (EXPR_IS_IDENT(callee) &&
             !EXPR_AS_IDENT(callee)->bind) {
-            TYCHK_ERROR(state, span,
-                        "Unknown macro '@%pS'\n", name);
+            report_error(&span,
+                         "Unknown macro '@%pS'\n", name);
         }
         return macro_get_invalid();
     }
@@ -915,8 +906,8 @@ checker_resolve_macro(struct checker *state, struct expr *callee,
         return macro_get_invalid();
 
     if (!bind_is_macro(bind) || !bind->macro) {
-        TYCHK_ERROR(state, span,
-                    "Symbol '%pS' is not a macro\n", name);
+        report_error(&span,
+                     "Symbol '%pS' is not a macro\n", name);
         return macro_get_invalid();
     }
 
@@ -954,8 +945,8 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
         case EXPR_IDENT:
             ident = EXPR_AS_IDENT(expr);
             if (ident->sym == symbol_underscore) {
-                TYCHK_ERROR(state, expr->span,
-                            "Identifier '_' cannot be used as a type\n");
+                report_error(&expr->span,
+                             "Identifier '_' cannot be used as a type\n");
                 return NULL;
             }
 
@@ -963,9 +954,9 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
                  ? ident->bind
                  : scope_lookup(state->curr_scope, ident->sym);
             if (!bind) {
-                TYCHK_ERROR(state, expr->span,
-                            "Unknown type '%pS'\n",
-                            ident->sym);
+                report_error(&expr->span,
+                             "Unknown type '%pS'\n",
+                             ident->sym);
                 return NULL;
             }
 
@@ -974,9 +965,9 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
                 return type;
 
             if (!bind_is_type(bind)) {
-                TYCHK_ERROR(state, expr->span,
-                            "Symbol '%pS' is not a type\n",
-                            ident->sym);
+                report_error(&expr->span,
+                             "Symbol '%pS' is not a type\n",
+                             ident->sym);
                 return NULL;
             }
 
@@ -985,8 +976,8 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
         case EXPR_UNOP:
             unop = EXPR_AS_UNOP(expr);
             if (unop->unop != UNOP_DEREF) {
-                TYCHK_ERROR(state, expr->span,
-                            "Invalid unary operator in type\n");
+                report_error(&expr->span,
+                             "Invalid unary operator in type\n");
                 return NULL;
             }
 
@@ -995,9 +986,9 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
                 return type;
 
             if (TYPE_IS_SIG(type)) {
-                TYCHK_ERROR(state, expr->span,
-                            "Cannot make a pointer type from '%pT'\n",
-                            type);
+                report_error(&expr->span,
+                             "Cannot make a pointer type from '%pT'\n",
+                             type);
                 return NULL;
             }
 
@@ -1006,8 +997,8 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
         case EXPR_BINOP:
             binop = EXPR_AS_BINOP(expr);
             if (binop->binop != BINOP_ARROW) {
-                TYCHK_ERROR(state, expr->span,
-                            "Invalid binary operator in type\n");
+                report_error(&expr->span,
+                             "Invalid binary operator in type\n");
                 return NULL;
             }
 
@@ -1017,8 +1008,8 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
             /*
              * Offer a tip to confused users
              */
-            TYCHK_ERROR(state, expr->span,
-                        "Array types are '[type, count]', not 'type[count]'\n");
+            report_error(&expr->span,
+                         "Array types are '[type, count]', not 'type[count]'\n");
             return NULL;
 
         case EXPR_ACCESS:
@@ -1029,9 +1020,9 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
                     return NULL;
 
                 if (!bind_is_type(bind)) {
-                    TYCHK_ERROR(state, expr->span,
-                                "Symbol '%pS' is not a type\n",
-                                expr_path_leaf(expr));
+                    report_error(&expr->span,
+                                 "Symbol '%pS' is not a type\n",
+                                 expr_path_leaf(expr));
                     return NULL;
                 }
 
@@ -1047,18 +1038,18 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
                     if (bind->module &&
                         !scope_lookup_local(bind->module->scope,
                                             access->field)) {
-                        TYCHK_ERROR(state, expr->span,
-                                    "Module '%pS' has no member named '%pS'\n",
-                                    bind->module->scope->name,
-                                    access->field);
+                        report_error(&expr->span,
+                                     "Module '%pS' has no member named '%pS'\n",
+                                     bind->module->scope->name,
+                                     access->field);
                     }
                     return NULL;
                 }
 
                 if (!bind_is_type(bind)) {
-                    TYCHK_ERROR(state, access->op->span,
-                                "Symbol '%pS' is not a type\n",
-                                expr_path_leaf(access->op));
+                    report_error(&access->op->span,
+                                 "Symbol '%pS' is not a type\n",
+                                 expr_path_leaf(access->op));
                     return NULL;
                 }
 
@@ -1081,16 +1072,16 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
                 return field_type ? field_type : type_get_invalid();
             }
 
-            TYCHK_ERROR(state, expr->span,
-                        "Expected a module or struct for member access, but got '%pT'\n",
-                        type);
+            report_error(&expr->span,
+                         "Expected a module or struct for member access, but got '%pT'\n",
+                         type);
             return NULL;
 
         case EXPR_ARRAY:
             array = EXPR_AS_ARRAY(expr);
             if (array->args_count != 1 && array->args_count != 2) {
-                TYCHK_ERROR(state, expr->span,
-                            "Expected '[type]' or '[type, count]' for array/slice\n");
+                report_error(&expr->span,
+                             "Expected '[type]' or '[type, count]' for array/slice\n");
                 return NULL;
             }
 
@@ -1100,9 +1091,9 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
 
             if (array->args_count == 1) {
                 if (!type_is_sized(type)) {
-                    TYCHK_ERROR(state, array->args[0]->span,
-                                "Array element type '%pT' is unsized\n",
-                                type);
+                    report_error(&array->args[0]->span,
+                                 "Array element type '%pT' is unsized\n",
+                                 type);
                     return NULL;
                 }
                 return type_get_slice(NULL, type);
@@ -1126,22 +1117,22 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
         case EXPR_STRUCT:
             strukt = EXPR_AS_STRUCT(expr);
             if (strukt->op != NULL) {
-                TYCHK_ERROR(state, expr->span,
-                            "Named struct literal is not a type\n");
+                report_error(&expr->span,
+                             "Named struct literal is not a type\n");
                 return NULL;
             }
 
             for (i = 0; i < strukt->fields_count; i++) {
                 if (!strukt->fields[i].value) {
-                    TYCHK_ERROR(state, strukt->fields[i].field->expr.span,
-                                "Field '%pS' of anonymous struct type has no type\n",
-                                strukt->fields[i].field->sym);
+                    report_error(&strukt->fields[i].field->expr.span,
+                                 "Field '%pS' of anonymous struct type has no type\n",
+                                 strukt->fields[i].field->sym);
                     return NULL;
                 }
 
                 if (!strukt->fields[i].colon) {
-                    TYCHK_ERROR(state, expr->span,
-                                "Struct type must use ':' instead of '='\n");
+                    report_error(&expr->span,
+                                 "Struct type must use ':' instead of '='\n");
                     return NULL;
                 }
 
@@ -1150,9 +1141,9 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
                  */
                 for (j = 0; j < i; j++) {
                     if (strukt->fields[j].field->sym == strukt->fields[i].field->sym) {
-                        TYCHK_ERROR(state, strukt->fields[i].field->expr.span,
-                                    "Field '%pS' declared more than once\n",
-                                    strukt->fields[i].field->sym);
+                        report_error(&strukt->fields[i].field->expr.span,
+                                     "Field '%pS' declared more than once\n",
+                                     strukt->fields[i].field->sym);
                         return NULL;
                     }
                 }
@@ -1167,9 +1158,9 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
                 }
 
                 if (!type_is_sized(type)) {
-                    TYCHK_ERROR(state, strukt->fields[i].value->span,
-                                "Anonymous struct field '%pS' has unsized type '%pT'\n",
-                                strukt->fields[i].field->sym, type);
+                    report_error(&strukt->fields[i].value->span,
+                                 "Anonymous struct field '%pS' has unsized type '%pT'\n",
+                                 strukt->fields[i].field->sym, type);
                     scratch_end(&scratch);
                     return NULL;
                 }
@@ -1191,8 +1182,8 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
             scratch_end(&scratch);
 
             if (!type_try_sizeof(type, NULL)) {
-                TYCHK_ERROR(state, expr->span,
-                            "Struct type is too large\n");
+                report_error(&expr->span,
+                             "Struct type is too large\n");
                 return NULL;
             }
             return type;
@@ -1241,8 +1232,8 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
 
             if (macro->macro->tag == MACRO_TYPEOF) {
                 if (macro->body || macro->args_count != 1) {
-                    TYCHK_ERROR(state, expr->span,
-                                "Expected 1 argument and no block\n");
+                    report_error(&expr->span,
+                                 "Expected 1 argument and no block\n");
                     return NULL;
                 }
 
@@ -1253,14 +1244,14 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
                 return macro->args[0]->type;
             }
 
-            TYCHK_ERROR(state, expr->span,
-                        "Macro '@%pS' cannot be used as a type\n",
-                        expr_path_leaf(macro->callee));
+            report_error(&expr->span,
+                         "Macro '@%pS' cannot be used as a type\n",
+                         expr_path_leaf(macro->callee));
             return NULL;
 
         default:
-            TYCHK_ERROR(state, expr->span,
-                        "Invalid type expression\n");
+            report_error(&expr->span,
+                         "Invalid type expression\n");
             return NULL;
     }
 }
@@ -1344,9 +1335,9 @@ checker_eval_import(struct checker *state, struct scope *curr_scope,
                 if (!bind_is_valid(bind))
                     return NULL;
 
-                TYCHK_ERROR(state, path->span,
-                            "Symbol '%pS' is not a module\n",
-                            segment);
+                report_error(&path->span,
+                             "Symbol '%pS' is not a module\n",
+                             segment);
                 return NULL;
             }
 
@@ -1365,9 +1356,9 @@ checker_eval_import(struct checker *state, struct scope *curr_scope,
         status = modcache_import(state->cache, segment, workdir, &file);
 
         if (status == IMPORT_NOT_FOUND) {
-            TYCHK_ERROR(state, path->span,
-                        "Cannot find module '%pS' to import\n",
-                        segment);
+            report_error(&path->span,
+                         "Cannot find module '%pS' to import\n",
+                         segment);
             return NULL;
         }
 
@@ -1404,9 +1395,9 @@ checker_eval_import(struct checker *state, struct scope *curr_scope,
         if (!checker_resolve_member_local(state, scope, access->field,
                                           path->span, &bind)) {
             if (!scope_lookup_local(scope, access->field)) {
-                TYCHK_ERROR(state, path->span,
-                            "Module '%pS' has no member named '%pS'\n",
-                            scope->name, access->field);
+                report_error(&path->span,
+                             "Module '%pS' has no member named '%pS'\n",
+                             scope->name, access->field);
             }
             return NULL;
         }
@@ -1418,17 +1409,17 @@ checker_eval_import(struct checker *state, struct scope *curr_scope,
             if (!bind_is_valid(bind))
                 return NULL;
 
-            TYCHK_ERROR(state, path->span,
-                        "Symbol '%pS' is not a module\n",
-                        access->field);
+            report_error(&path->span,
+                         "Symbol '%pS' is not a module\n",
+                         access->field);
             return NULL;
         }
 
         return bind->module->scope;
     }
 
-    TYCHK_ERROR(state, path->span,
-                "Invalid expression in import path\n");
+    report_error(&path->span,
+                 "Invalid expression in import path\n");
     return NULL;
 }
 
@@ -1480,9 +1471,9 @@ checker_resolve_import(struct checker *state, struct binding *bind)
 
     orig_bind = scope_lookup_local(import->target_scope, bind->import_sym);
     if (!orig_bind) {
-        TYCHK_ERROR(state, bind->decl->span,
-                    "Module '%pS' has no member named '%pS'\n",
-                    import->target_scope->name, bind->import_sym);
+        report_error(&bind->decl->span,
+                     "Module '%pS' has no member named '%pS'\n",
+                     import->target_scope->name, bind->import_sym);
         bind->kind = kind_get_invalid();
         return false;
     }
@@ -1564,19 +1555,19 @@ checker_seal_module(struct checker *state, struct decl_module *mod)
 
         if (!bind) {
             if (sig_scope->name) {
-                TYCHK_ERROR(state, mod->decl.span,
-                            "Module '%pS' is missing '%pS' required by signature '%pS'\n",
-                            mod->sym, sig_bind->sym, sig_scope->name);
+                report_error(&mod->decl.span,
+                             "Module '%pS' is missing '%pS' required by signature '%pS'\n",
+                             mod->sym, sig_bind->sym, sig_scope->name);
             } else {
-                TYCHK_ERROR(state, mod->decl.span,
-                            "Module '%pS' is missing '%pS' required by anonymous signature\n",
-                            mod->sym, sig_bind->sym);
+                report_error(&mod->decl.span,
+                             "Module '%pS' is missing '%pS' required by anonymous signature\n",
+                             mod->sym, sig_bind->sym);
             }
 
             if (sig_bind->decl) {
-                TYCHK_INFO(state, sig_bind->decl->span,
-                           "Symbol '%pS' is required by signature here\n",
-                           sig_bind->sym);
+                report_info(&sig_bind->decl->span,
+                            "Symbol '%pS' is required by signature here\n",
+                            sig_bind->sym);
             }
             ok = false;
             continue;
@@ -1588,29 +1579,29 @@ checker_seal_module(struct checker *state, struct decl_module *mod)
         }
 
         if (!kind_same(bind->kind, sig_bind->kind)) {
-            TYCHK_ERROR(state, bind->decl->span,
-                        "Symbol '%pS' in module '%pS' is a %pK, but signature expects a %pK\n",
-                        sig_bind->sym, mod->sym, bind->kind, sig_bind->kind);
+            report_error(&bind->decl->span,
+                         "Symbol '%pS' in module '%pS' is a %pK, but signature expects a %pK\n",
+                         sig_bind->sym, mod->sym, bind->kind, sig_bind->kind);
 
             if (sig_bind->decl) {
-                TYCHK_INFO(state, sig_bind->decl->span,
-                           "Symbol '%pS' was declared in signature here\n",
-                           sig_bind->sym);
+                report_info(&sig_bind->decl->span,
+                            "Symbol '%pS' was declared in signature here\n",
+                            sig_bind->sym);
             }
             ok = false;
             continue;
         }
 
         if (BIND_IS_MUTABLE(sig_bind) != BIND_IS_MUTABLE(bind)) {
-            TYCHK_ERROR(state, bind->decl->span,
-                        "Mutability mismatch for '%pS' in module '%pS', signature expects %s\n",
-                        sig_bind->sym, mod->sym,
-                        BIND_IS_MUTABLE(sig_bind) ? "mutable" : "immutable");
+            report_error(&bind->decl->span,
+                         "Mutability mismatch for '%pS' in module '%pS', signature expects %s\n",
+                         sig_bind->sym, mod->sym,
+                         BIND_IS_MUTABLE(sig_bind) ? "mutable" : "immutable");
 
             if (sig_bind->decl) {
-                TYCHK_INFO(state, sig_bind->decl->span,
-                           "Symbol '%pS' was declared in signature here\n",
-                           sig_bind->sym);
+                report_info(&sig_bind->decl->span,
+                            "Symbol '%pS' was declared in signature here\n",
+                            sig_bind->sym);
             }
             ok = false;
         }
@@ -1638,14 +1629,14 @@ checker_seal_module(struct checker *state, struct decl_module *mod)
         }
 
         if (!checker_cmp(state, type, sig_type)) {
-            TYCHK_ERROR(state, bind->decl->span,
-                        "Type mismatch for '%pS' in module '%pS': got '%pT', but signature expects '%pT'\n",
-                        sig_bind->sym, mod->sym, type, sig_type);
+            report_error(&bind->decl->span,
+                         "Type mismatch for '%pS' in module '%pS': got '%pT', but signature expects '%pT'\n",
+                         sig_bind->sym, mod->sym, type, sig_type);
 
             if (sig_bind->decl) {
-                TYCHK_INFO(state, sig_bind->decl->span,
-                           "Expected %pK declared in signature here\n",
-                           bind->kind);
+                report_info(&sig_bind->decl->span,
+                            "Expected %pK declared in signature here\n",
+                            bind->kind);
             }
             ok = false;
             continue;
@@ -1686,9 +1677,9 @@ checker_resolve_module(struct checker *state, struct decl_module *mod)
                                   &mod->module.sig)) {
             ok = false;
         } else if (!TYPE_IS_SIG(mod->module.sig)) {
-            TYCHK_ERROR(state, mod->decl.span,
-                        "Expected signature type to seal module '%pS', but got '%pT'\n",
-                        mod->sym, mod->module.sig);
+            report_error(&mod->decl.span,
+                         "Expected signature type to seal module '%pS', but got '%pT'\n",
+                         mod->sym, mod->module.sig);
             mod->module.sig = type_get_invalid();
             ok = false;
         }
@@ -1766,13 +1757,13 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
             return true;
 
         assert(bind->decl && "primitives should not be pending");
-        TYCHK_ERROR(state, *(span ? span : &bind->decl->span),
-                    "Cyclic definition involving symbol '%pS'\n",
-                    bind->sym);
+        report_error(span ? span : &bind->decl->span,
+                     "Cyclic definition involving symbol '%pS'\n",
+                     bind->sym);
 
-        TYCHK_INFO(state, bind->decl->span,
-                   "Symbol '%pS' was originally declared here\n",
-                   bind->sym);
+        report_info(&bind->decl->span,
+                    "Symbol '%pS' was originally declared here\n",
+                    bind->sym);
 
         bind->kind = kind_get_invalid();
         bind->resolve = RESOLVE_DONE;
@@ -1819,9 +1810,9 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
             if (!checker_resolve_type(state, d_type->type_expr, &d_type->type)) {
                 ok = false;
             } else if (TYPE_IS_SIG(d_type->type)) {
-                TYCHK_ERROR(state, bind->decl->span,
-                            "Cannot alias type '%pS' to '%pT'\n",
-                            bind->sym, d_type->type);
+                report_error(&bind->decl->span,
+                             "Cannot alias type '%pS' to '%pT'\n",
+                             bind->sym, d_type->type);
                 ok = false;
                 d_type->type = type_get_invalid();
             }
@@ -1835,9 +1826,9 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
             for (i = 0; i < type->strukt.fields_count; i++) {
                 for (j = 0; j < i; j++) {
                     if (type->strukt.fields[j].name == type->strukt.fields[i].name) {
-                        TYCHK_ERROR(state, bind->decl->span,
-                                    "Field '%pS' declared more than once in struct '%pS'\n",
-                                    type->strukt.fields[i].name, bind->sym);
+                        report_error(&bind->decl->span,
+                                     "Field '%pS' declared more than once in struct '%pS'\n",
+                                     type->strukt.fields[i].name, bind->sym);
                         ok = false;
                         break;
                     }
@@ -1847,10 +1838,10 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                                           &type->strukt.fields[i].type)) {
                     ok = false;
                 } else if (!type_is_sized(type->strukt.fields[i].type)) {
-                    TYCHK_ERROR(state, bind->decl->span,
-                                "Struct field '%pS' has unsized type '%pT'\n",
-                                type->strukt.fields[i].name,
-                                type->strukt.fields[i].type);
+                    report_error(&bind->decl->span,
+                                 "Struct field '%pS' has unsized type '%pT'\n",
+                                 type->strukt.fields[i].name,
+                                 type->strukt.fields[i].type);
                     ok = false;
                     type->strukt.fields[i].type = type_get_invalid();
                 }
@@ -1867,8 +1858,8 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
             }
 
             if (ok && !type_try_sizeof(type, NULL)) {
-                TYCHK_ERROR(state, bind->decl->span,
-                            "Struct type is too large\n");
+                report_error(&bind->decl->span,
+                             "Struct type is too large\n");
                 ok = false;
             }
 
@@ -1886,9 +1877,9 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
             if (!checker_resolve_type(state, proc->out_expr, &proc->out)) {
                 ok = false;
             } else if (!type_is_sized(proc->out)) {
-                TYCHK_ERROR(state, proc->decl.span,
-                            "Procedure '%pS' has unsized return type '%pT'\n",
-                            proc->sym, proc->out);
+                report_error(&proc->decl.span,
+                             "Procedure '%pS' has unsized return type '%pT'\n",
+                             proc->sym, proc->out);
                 ok = false;
                 proc->out = type_get_invalid();
             }
@@ -1900,9 +1891,9 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                     for (j = 0; j < i; j++) {
                         prev = &proc->args[j];
                         if (prev->sym == ptr->sym) {
-                            TYCHK_ERROR(state, proc->decl.span,
-                                        "Procedure '%pS' has duplicate parameter '%pS'\n",
-                                        proc->sym, ptr->sym);
+                            report_error(&proc->decl.span,
+                                         "Procedure '%pS' has duplicate parameter '%pS'\n",
+                                         proc->sym, ptr->sym);
                             ok = false;
                             break;
                         }
@@ -1912,9 +1903,9 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                 if (!checker_resolve_type(state, ptr->type_expr, &ptr->type)) {
                     ok = false;
                 } else if (!type_is_sized(ptr->type)) {
-                    TYCHK_ERROR(state, proc->decl.span,
-                                "Parameter '%pS' has unsized type '%pT', consider using a pointer instead\n",
-                                ptr->sym, ptr->type);
+                    report_error(&proc->decl.span,
+                                 "Parameter '%pS' has unsized type '%pT', consider using a pointer instead\n",
+                                 ptr->sym, ptr->type);
                     ok = false;
                     ptr->type = type_get_invalid();
                 }
@@ -1965,9 +1956,9 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
             }
 
             if (!var->type && !var->type_expr) {
-                TYCHK_ERROR(state, var->decl.span,
-                            "Global variable '%pS' requires explicit type annotation\n",
-                            var->sym);
+                report_error(&var->decl.span,
+                             "Global variable '%pS' requires explicit type annotation\n",
+                             var->sym);
                 var->type = type_get_invalid();
                 ok = false;
             } else {
@@ -1978,9 +1969,9 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                 if (!checker_resolve_type(state, var->type_expr, &var->type)) {
                     ok = false;
                 } else if (!type_is_sized(var->type)) {
-                    TYCHK_ERROR(state, var->decl.span,
-                                "Global variable '%pS' has unsized type '%pT'\n",
-                                var->sym, var->type);
+                    report_error(&var->decl.span,
+                                 "Global variable '%pS' has unsized type '%pT'\n",
+                                 var->sym, var->type);
                     ok = false;
                     var->type = type_get_invalid();
                 }
@@ -2066,9 +2057,9 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
             assert(expr->ctval.tag == VALUE_INTEGER);
 
             if (!value_fits_type(expr->ctval, type)) {
-                TYCHK_ERROR(state, expr->span,
-                            "Integer literal '%pV' out of range for '%pT'\n",
-                            &expr->ctval, type);
+                report_error(&expr->span,
+                             "Integer literal '%pV' out of range for '%pT'\n",
+                             &expr->ctval, type);
                 expr->type = type_get_invalid();
                 return false;
             }
@@ -2084,9 +2075,9 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
                 val = value_negate(unop->op->ctval);
 
                 if (!value_fits_type(val, type)) {
-                    TYCHK_ERROR(state, expr->span,
-                                "Integer literal '%pV' out of range for '%pT'\n",
-                                &val, type);
+                    report_error(&expr->span,
+                                 "Integer literal '%pV' out of range for '%pT'\n",
+                                 &val, type);
                     expr->type = type_get_invalid();
                     return false;
                 }
@@ -2279,8 +2270,8 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
             }
 
             if (!type_try_sizeof(type, NULL)) {
-                TYCHK_ERROR(state, expr->span,
-                            "Struct type is too large\n");
+                report_error(&expr->span,
+                             "Struct type is too large\n");
                 expr->type = type_get_invalid();
                 return false;
             }
@@ -2299,9 +2290,9 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
             if (macro->expr.ctval.tag != VALUE_INVALID) {
                 type = target ? target : type_get_int(NULL, 0);
                 if (!value_fits_type(macro->expr.ctval, type)) {
-                    TYCHK_ERROR(state, expr->span,
-                                "Constant value '%pV' out of range for '%pT'\n",
-                                &macro->expr.ctval, type);
+                    report_error(&expr->span,
+                                 "Constant value '%pV' out of range for '%pT'\n",
+                                 &macro->expr.ctval, type);
                     expr->type = type_get_invalid();
                     return false;
                 }
@@ -2360,9 +2351,9 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
                 }
 
                 if (!type_is_inhabited(target)) {
-                    TYCHK_ERROR(state, expr->span,
-                                "Cannot initialize uninhabited type '%pT'\n",
-                                target);
+                    report_error(&expr->span,
+                                 "Cannot initialize uninhabited type '%pT'\n",
+                                 target);
                     expr->type = type_get_invalid();
                     return false;
                 }
@@ -2434,9 +2425,9 @@ checker_expr_infer(struct checker *state, struct expr *expr,
         return true;
 
     if (what && !type_is_invalid(expr->type)) {
-        TYCHK_ERROR(state, expr->span,
-                    "Cannot infer type of %s\n",
-                    what);
+        report_error(&expr->span,
+                     "Cannot infer type of %s\n",
+                     what);
         expr->type = type_get_invalid();
     }
     return false;
@@ -2486,8 +2477,8 @@ checker_expr_ident(struct checker *state, struct expr_ident *expr)
     size_t i;
 
     if (expr->sym == symbol_underscore) {
-        TYCHK_ERROR(state, expr->expr.span,
-                    "Identifier '_' cannot be used as a value\n");
+        report_error(&expr->expr.span,
+                     "Identifier '_' cannot be used as a value\n");
         expr->expr.type = type_get_invalid();
         return false;
     }
@@ -2506,9 +2497,9 @@ checker_expr_ident(struct checker *state, struct expr_ident *expr)
         bind = scope_lookup(state->curr_scope, expr->sym);
 
     if (!bind) {
-        TYCHK_ERROR(state, expr->expr.span,
-                    "Undefined variable '%pS'\n",
-                    expr->sym);
+        report_error(&expr->expr.span,
+                     "Undefined variable '%pS'\n",
+                     expr->sym);
         expr->expr.type = type_get_invalid();
         return false;
     }
@@ -2525,9 +2516,9 @@ checker_expr_ident(struct checker *state, struct expr_ident *expr)
     }
 
     if (bind_is_type(bind)) {
-        TYCHK_ERROR(state, expr->expr.span,
-                    "Type '%pS' cannot be used as a value\n",
-                    expr->sym);
+        report_error(&expr->expr.span,
+                     "Type '%pS' cannot be used as a value\n",
+                     expr->sym);
         expr->expr.type = type_get_invalid();
         return false;
     }
@@ -2547,8 +2538,8 @@ checker_expr_discard(struct checker *state, struct expr_binop *expr)
     }
 
     if (expr->binop != BINOP_SET) {
-        TYCHK_ERROR(state, expr->expr.span,
-                    "Only simple assignment is allowed on '_'\n");
+        report_error(&expr->expr.span,
+                     "Only simple assignment is allowed on '_'\n");
         expr->expr.type = type_get_invalid();
         return false;
     }
@@ -2561,9 +2552,9 @@ checker_expr_discard(struct checker *state, struct expr_binop *expr)
 
     if (!type_is_invalid(expr->op_rhs->type) &&
         !type_is_sized(expr->op_rhs->type)) {
-        TYCHK_ERROR(state, expr->op_rhs->span,
-                    "Cannot discard unsized type '%pT'\n",
-                    expr->op_rhs->type);
+        report_error(&expr->op_rhs->span,
+                     "Cannot discard unsized type '%pT'\n",
+                     expr->op_rhs->type);
         expr->expr.type = type_get_invalid();
         return false;
     }
@@ -2599,9 +2590,9 @@ checker_expr_assign(struct checker *state, struct expr_binop *expr)
         if (!type_is_untyped(expr->op_lhs->type) ||
             !checker_expr_coerce(state, expr->op_lhs, expr->op_rhs->type)) {
             if (!type_is_invalid(expr->op_lhs->type)) {
-                TYCHK_ERROR(state, expr->expr.span,
-                            "Cannot apply binary operator to '%pT' and '%pT'\n",
-                            expr->op_lhs->type, expr->op_rhs->type);
+                report_error(&expr->expr.span,
+                             "Cannot apply binary operator to '%pT' and '%pT'\n",
+                             expr->op_lhs->type, expr->op_rhs->type);
             }
             expr->expr.type = type_get_invalid();
             return false;
@@ -2609,32 +2600,32 @@ checker_expr_assign(struct checker *state, struct expr_binop *expr)
     }
 
     if (!expr_is_lvalue(expr->op_lhs)) {
-        TYCHK_ERROR(state, expr->expr.span,
-                    "Assignments require a lvalue left operand\n");
+        report_error(&expr->expr.span,
+                     "Assignments require a lvalue left operand\n");
         expr->expr.type = type_get_invalid();
         return false;
     }
 
     if (!expr_is_mutable(expr->op_lhs)) {
-        TYCHK_ERROR(state, expr->expr.span,
-                    "Assignments require a mutable left operand\n");
+        report_error(&expr->expr.span,
+                     "Assignments require a mutable left operand\n");
         expr->expr.type = type_get_invalid();
         return false;
     }
 
     if (!type_is_untyped(expr->op_lhs->type) &&
         !type_is_sized(expr->op_lhs->type)) {
-        TYCHK_ERROR(state, expr->expr.span,
-                    "Assignments disallowed on unsized type '%pT'\n",
-                    expr->op_lhs->type);
+        report_error(&expr->expr.span,
+                     "Assignments disallowed on unsized type '%pT'\n",
+                     expr->op_lhs->type);
         expr->expr.type = type_get_invalid();
         return false;
     }
 
     if (expr->binop != BINOP_SET && !type_is_integer(expr->op_lhs->type)) {
-        TYCHK_ERROR(state, expr->expr.span,
-                    "Operator requires integer type, but got '%pT'\n",
-                    expr->op_lhs->type);
+        report_error(&expr->expr.span,
+                     "Operator requires integer type, but got '%pT'\n",
+                     expr->op_lhs->type);
         expr->expr.type = type_get_invalid();
         return false;
     }
@@ -2658,8 +2649,8 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr,
     struct type *lhs_target, *rhs_target, *op_type;
 
     if (expr->binop == BINOP_ARROW) {
-        TYCHK_ERROR(state, expr->expr.span,
-                    "Operator '->' can only be used in procedure types\n");
+        report_error(&expr->expr.span,
+                     "Operator '->' can only be used in procedure types\n");
         expr->expr.type = type_get_invalid();
         return false;
     }
@@ -2707,9 +2698,9 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr,
             }
             if (!checker_expr_coerce(state, expr->op_lhs, expr->op_rhs->type)) {
                 if (!type_is_invalid(expr->op_lhs->type)) {
-                    TYCHK_ERROR(state, expr->expr.span,
-                                "Cannot apply binary operator to '%pT' and '%pT'\n",
-                                expr->op_lhs->type, expr->op_rhs->type);
+                    report_error(&expr->expr.span,
+                                 "Cannot apply binary operator to '%pT' and '%pT'\n",
+                                 expr->op_lhs->type, expr->op_rhs->type);
                 }
                 expr->expr.type = type_get_invalid();
                 return false;
@@ -2730,9 +2721,9 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr,
         case BINOP_RANGE:
             if (!TYPE_IS_ANY_INT(op_type) &&
                 !checker_cmp(state, op_type, type_get_int(NULL, 0))) {
-                TYCHK_ERROR(state, expr->expr.span,
-                            "Range start and end require 'int' values, but got '%pT'\n",
-                            op_type);
+                report_error(&expr->expr.span,
+                             "Range start and end require 'int' values, but got '%pT'\n",
+                             op_type);
                 expr->expr.type = type_get_invalid();
                 return false;
             }
@@ -2742,9 +2733,9 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr,
         case BINOP_BOOL_OR:
         case BINOP_BOOL_AND:
             if (!TYPE_IS_BOOL(op_type)) {
-                TYCHK_ERROR(state, expr->expr.span,
-                            "Logical operators require 'bool' operands, but got '%pT'\n",
-                            op_type);
+                report_error(&expr->expr.span,
+                             "Logical operators require 'bool' operands, but got '%pT'\n",
+                             op_type);
                 expr->expr.type = type_get_invalid();
                 return false;
             }
@@ -2754,9 +2745,9 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr,
         case BINOP_EQ:
         case BINOP_NOTEQ:
             if (!type_is_scalar(op_type)) {
-                TYCHK_ERROR(state, expr->expr.span,
-                            "Equality operator requires scalar type, but got '%pT'\n",
-                            op_type);
+                report_error(&expr->expr.span,
+                             "Equality operator requires scalar type, but got '%pT'\n",
+                             op_type);
                 expr->expr.type = type_get_invalid();
                 return false;
             }
@@ -2768,9 +2759,9 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr,
         case BINOP_LT:
         case BINOP_LTEQ:
             if (!type_is_ordered(op_type)) {
-                TYCHK_ERROR(state, expr->expr.span,
-                            "Comparison operator requires ordered type, but got '%pT'\n",
-                            op_type);
+                report_error(&expr->expr.span,
+                             "Comparison operator requires ordered type, but got '%pT'\n",
+                             op_type);
                 expr->expr.type = type_get_invalid();
                 return false;
             }
@@ -2779,9 +2770,9 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr,
 
         default:
             if (!type_is_integer(op_type)) {
-                TYCHK_ERROR(state, expr->expr.span,
-                            "Operator requires integer type, but got '%pT'\n",
-                            op_type);
+                report_error(&expr->expr.span,
+                             "Operator requires integer type, but got '%pT'\n",
+                             op_type);
                 expr->expr.type = type_get_invalid();
                 return false;
             }
@@ -2874,14 +2865,14 @@ checker_expr_unop(struct checker *state, struct expr_unop *expr,
 
     if (expr->unop == UNOP_ADDROF) {
         if (!expr_is_mem(expr->op)) {
-            TYCHK_ERROR(state, expr->expr.span,
-                        "Address-of operator requires a memory location\n");
+            report_error(&expr->expr.span,
+                         "Address-of operator requires a memory location\n");
             return false;
         }
 
         if (TYPE_IS_SIG(expr->op->type)) {
-            TYCHK_ERROR(state, expr->expr.span,
-                        "Address-of module is not implemented yet\n");
+            report_error(&expr->expr.span,
+                         "Address-of module is not implemented yet\n");
             return false;
         }
     }
@@ -2899,9 +2890,9 @@ checker_expr_unop(struct checker *state, struct expr_unop *expr,
     switch (expr->unop) {
         case UNOP_DEREF:
             if (!TYPE_IS_PTR(expr->op->type)) {
-                TYCHK_ERROR(state, expr->expr.span,
-                            "Cannot dereference non-pointer type '%pT'\n",
-                            expr->op->type);
+                report_error(&expr->expr.span,
+                             "Cannot dereference non-pointer type '%pT'\n",
+                             expr->op->type);
                 return false;
             }
 
@@ -2923,9 +2914,9 @@ checker_expr_unop(struct checker *state, struct expr_unop *expr,
         case UNOP_NOT:
             if (!TYPE_IS_BOOL(expr->op->type) &&
                 !type_is_integer(expr->op->type)) {
-                TYCHK_ERROR(state, expr->expr.span,
-                            "Expected 'bool' or integer type, but got '%pT'\n",
-                            expr->op->type);
+                report_error(&expr->expr.span,
+                             "Expected 'bool' or integer type, but got '%pT'\n",
+                             expr->op->type);
                 return false;
             }
 
@@ -2934,9 +2925,9 @@ checker_expr_unop(struct checker *state, struct expr_unop *expr,
 
         case UNOP_NEG:
             if (!type_is_integer(expr->op->type)) {
-                TYCHK_ERROR(state, expr->expr.span,
-                            "Expected integer type, but got '%pT'\n",
-                            expr->op->type);
+                report_error(&expr->expr.span,
+                             "Expected integer type, but got '%pT'\n",
+                             expr->op->type);
                 return false;
             }
 
@@ -2986,22 +2977,22 @@ checker_expr_call(struct checker *state, struct expr_call *expr)
     }
 
     if (!TYPE_IS_PROC(proc)) {
-        TYCHK_ERROR(state, expr->expr.span,
-                    "Expected procedure type, but got '%pT'\n",
-                    proc);
+        report_error(&expr->expr.span,
+                     "Expected procedure type, but got '%pT'\n",
+                     proc);
         return false;
     }
 
     if (proc->proc.args_count != expr->args_count) {
-        TYCHK_ERROR(state, expr->expr.span,
-                    "Procedure expects %zu arguments, but %zu were provided\n",
-                    proc->proc.args_count, expr->args_count);
+        report_error(&expr->expr.span,
+                     "Procedure expects %zu arguments, but %zu were provided\n",
+                     proc->proc.args_count, expr->args_count);
 
         bind = expr_get_binding(expr->op);
         if (bind && bind->decl) {
-            TYCHK_INFO(state, bind->decl->span,
-                       "Procedure '%pS' was declared here\n",
-                       bind->sym);
+            report_info(&bind->decl->span,
+                        "Procedure '%pS' was declared here\n",
+                        bind->sym);
         }
         return false;
     }
@@ -3010,9 +3001,9 @@ checker_expr_call(struct checker *state, struct expr_call *expr)
     for (i = 0; i < expr->args_count; i++) {
         if (!checker_expr_typed(state, expr->args[i], proc->proc.args[i], NULL)) {
             if (!type_is_invalid(expr->args[i]->type)) {
-                TYCHK_ERROR(state, expr->expr.span,
-                            "Argument has type '%pT', expected '%pT'\n",
-                            expr->args[i]->type, proc->proc.args[i]);
+                report_error(&expr->expr.span,
+                             "Argument has type '%pT', expected '%pT'\n",
+                             expr->args[i]->type, proc->proc.args[i]);
                 expr->args[i]->type = type_get_invalid();
             }
             return false;
@@ -3051,8 +3042,8 @@ checker_expr_index(struct checker *state, struct expr_index *expr)
     if (TYPE_IS_RANGE(expr->index->type)) {
         if (TYPE_IS_ARRAY(expr->op->type)) {
             if (!expr_is_mem(expr->op)) {
-                TYCHK_ERROR(state, expr->op->span,
-                            "Cannot slice non-memory array value\n");
+                report_error(&expr->op->span,
+                             "Cannot slice non-memory array value\n");
                 return false;
             }
             expr->expr.type = type_get_slice(NULL, expr->op->type->array.item);
@@ -3075,16 +3066,16 @@ checker_expr_index(struct checker *state, struct expr_index *expr)
             return true;
         }
 
-        TYCHK_ERROR(state, expr->expr.span,
-                    "Cannot slice type '%pT'\n",
-                    expr->op->type);
+        report_error(&expr->expr.span,
+                     "Cannot slice type '%pT'\n",
+                     expr->op->type);
         return false;
     }
 
     if (!type_is_integer(expr->index->type)) {
-        TYCHK_ERROR(state, expr->expr.span,
-                    "Expected index of integer or range type, but got '%pT'\n",
-                    expr->index->type);
+        report_error(&expr->expr.span,
+                     "Expected index of integer or range type, but got '%pT'\n",
+                     expr->index->type);
         return false;
     }
 
@@ -3101,9 +3092,9 @@ checker_expr_index(struct checker *state, struct expr_index *expr)
                 return false;
             }
             if (!type_is_inhabited(expr->op->type->array.item)) {
-                TYCHK_ERROR(state, expr->expr.span,
-                            "Cannot index zero-length array of uninhabited type '%pT'\n",
-                            expr->op->type->array.item);
+                report_error(&expr->expr.span,
+                             "Cannot index zero-length array of uninhabited type '%pT'\n",
+                             expr->op->type->array.item);
                 return false;
             }
         }
@@ -3118,9 +3109,9 @@ checker_expr_index(struct checker *state, struct expr_index *expr)
                 return false;
             }
             if (!type_is_inhabited(expr->op->type->slice.item)) {
-                TYCHK_ERROR(state, expr->expr.span,
-                            "Cannot index slice of uninhabited type '%pT'\n",
-                            expr->op->type->slice.item);
+                report_error(&expr->expr.span,
+                             "Cannot index slice of uninhabited type '%pT'\n",
+                             expr->op->type->slice.item);
                 return false;
             }
         }
@@ -3139,9 +3130,9 @@ checker_expr_index(struct checker *state, struct expr_index *expr)
         return true;
     }
 
-    TYCHK_ERROR(state, expr->expr.span,
-                "Cannot index into type '%pT'\n",
-                expr->op->type);
+    report_error(&expr->expr.span,
+                 "Cannot index into type '%pT'\n",
+                 expr->op->type);
     return false;
 }
 
@@ -3172,9 +3163,9 @@ checker_expr_access(struct checker *state, struct expr_access *expr)
         if (!member) {
             if (bind->module &&
                 !scope_lookup_local(bind->module->scope, expr->field)) {
-                TYCHK_ERROR(state, expr->expr.span,
-                            "Module '%pS' has no member named '%pS'\n",
-                            bind->module->scope->name, expr->field);
+                report_error(&expr->expr.span,
+                             "Module '%pS' has no member named '%pS'\n",
+                             bind->module->scope->name, expr->field);
             }
             expr->expr.type = type_get_invalid();
             return false;
@@ -3192,9 +3183,9 @@ checker_expr_access(struct checker *state, struct expr_access *expr)
         }
 
         if (bind_is_type(member)) {
-            TYCHK_ERROR(state, expr->expr.span,
-                        "Type '%pS' cannot be used as a value\n",
-                        expr->field);
+            report_error(&expr->expr.span,
+                         "Type '%pS' cannot be used as a value\n",
+                         expr->field);
             return false;
         }
 
@@ -3211,9 +3202,9 @@ checker_expr_access(struct checker *state, struct expr_access *expr)
     }
 
     if (!TYPE_IS_STRUCT(type) && !TYPE_IS_SLICE(type) && !TYPE_IS_RANGE(type)) {
-        TYCHK_ERROR(state, expr->expr.span,
-                    "Cannot access field '%pS' on non-struct type '%pT'\n",
-                    expr->field, type);
+        report_error(&expr->expr.span,
+                     "Cannot access field '%pS' on non-struct type '%pT'\n",
+                     expr->field, type);
         return false;
     }
 
@@ -3234,9 +3225,9 @@ checker_expr_access(struct checker *state, struct expr_access *expr)
             return false;
         }
         if (!type_is_inhabited(field_type)) {
-            TYCHK_ERROR(state, expr->expr.span,
-                        "Cannot access uninhabited field '%pS' of type '%pT' through pointer\n",
-                        expr->field, field_type);
+            report_error(&expr->expr.span,
+                         "Cannot access uninhabited field '%pS' of type '%pT' through pointer\n",
+                         expr->field, field_type);
             return false;
         }
     }
@@ -3276,8 +3267,8 @@ checker_expr_array(struct checker *state, struct expr_array *expr,
 
     // XXX: Allow [] in the future?
     if (expr->args_count == 0) {
-        TYCHK_ERROR(state, expr->expr.span,
-                    "Empty array literal is not allowed\n");
+        report_error(&expr->expr.span,
+                     "Empty array literal is not allowed\n");
         expr->expr.type = type_get_invalid();
         return false;
     }
@@ -3300,9 +3291,9 @@ checker_expr_array(struct checker *state, struct expr_array *expr,
     }
 
     if (!type_is_untyped(type) && !type_is_sized(type)) {
-        TYCHK_ERROR(state, expr->args[0]->span,
-                    "Array element has unsized type '%pT'\n",
-                    type);
+        report_error(&expr->args[0]->span,
+                     "Array element has unsized type '%pT'\n",
+                     type);
         expr->expr.type = type_get_invalid();
         return false;
     }
@@ -3357,9 +3348,9 @@ checker_expr_array(struct checker *state, struct expr_array *expr,
         for (j = 0; j < i; j++) {
             if (!checker_expr_coerce(state, expr->args[j], expr->args[i]->type)) {
                 if (!type_is_invalid(expr->args[j]->type)) {
-                    TYCHK_ERROR(state, expr->args[j]->span,
-                                "Elements have mismatched types '%pT' and '%pT'\n",
-                                expr->args[j]->type, expr->args[i]->type);
+                    report_error(&expr->args[j]->span,
+                                 "Elements have mismatched types '%pT' and '%pT'\n",
+                                 expr->args[j]->type, expr->args[i]->type);
                 }
                 expr->expr.type = type_get_invalid();
                 return false;
@@ -3412,8 +3403,8 @@ checker_expr_struct(struct checker *state, struct expr_struct *expr,
 
         for (i = 0; i < expr->fields_count; i++) {
             if (expr->fields[i].colon && expr->fields[i].value) {
-                TYCHK_ERROR(state, expr->expr.span,
-                            "Struct literals use '=', not ':'\n");
+                report_error(&expr->expr.span,
+                             "Struct literals use '=', not ':'\n");
                 ok = false;
                 continue;
             }
@@ -3423,9 +3414,9 @@ checker_expr_struct(struct checker *state, struct expr_struct *expr,
              */
             for (j = 0; j < i; j++) {
                 if (expr->fields[j].field->sym == expr->fields[i].field->sym) {
-                    TYCHK_ERROR(state, expr->fields[i].field->expr.span,
-                                "Field '%pS' initialized more than once\n",
-                                expr->fields[i].field->sym);
+                    report_error(&expr->fields[i].field->expr.span,
+                                 "Field '%pS' initialized more than once\n",
+                                 expr->fields[i].field->sym);
                     ok = false;
                     break;
                 }
@@ -3450,10 +3441,10 @@ checker_expr_struct(struct checker *state, struct expr_struct *expr,
             } else if (!type_is_untyped(expr->fields[i].value->type) &&
                        !type_is_invalid(expr->fields[i].value->type) &&
                        !type_is_sized(expr->fields[i].value->type)) {
-                TYCHK_ERROR(state, expr->fields[i].value->span,
-                            "Anonymous struct field '%pS' has unsized type '%pT'\n",
-                            expr->fields[i].field->sym,
-                            expr->fields[i].value->type);
+                report_error(&expr->fields[i].value->span,
+                             "Anonymous struct field '%pS' has unsized type '%pT'\n",
+                             expr->fields[i].field->sym,
+                             expr->fields[i].value->type);
                 expr->fields[i].value->type = type_get_invalid();
                 ok = false;
             }
@@ -3473,8 +3464,8 @@ checker_expr_struct(struct checker *state, struct expr_struct *expr,
             scratch_end(&scratch);
 
             if (!type_is_untyped(type) && !type_try_sizeof(type, NULL)) {
-                TYCHK_ERROR(state, expr->expr.span,
-                            "Struct type is too large\n");
+                report_error(&expr->expr.span,
+                             "Struct type is too large\n");
                 type = type_get_invalid();
                 ok = false;
             }
@@ -3500,9 +3491,9 @@ checker_expr_struct(struct checker *state, struct expr_struct *expr,
     }
 
     if (!TYPE_IS_STRUCT(type)) {
-        TYCHK_ERROR(state, expr->op->span,
-                    "Expected struct type for literal, but got '%pT'\n",
-                    type);
+        report_error(&expr->op->span,
+                     "Expected struct type for literal, but got '%pT'\n",
+                     type);
         expr->expr.type = type_get_invalid();
         return false;
     }
@@ -3516,17 +3507,17 @@ checker_expr_struct(struct checker *state, struct expr_struct *expr,
         field = NULL;
 
         if (expr->fields[i].colon && expr->fields[i].value) {
-            TYCHK_ERROR(state, expr->expr.span,
-                        "Struct literals use '=', not ':'\n");
+            report_error(&expr->expr.span,
+                         "Struct literals use '=', not ':'\n");
             ok = false;
             continue;
         }
 
         for (j = 0; j < i; j++) {
             if (expr->fields[j].field->sym == expr->fields[i].field->sym) {
-                TYCHK_ERROR(state, expr->fields[i].field->expr.span,
-                            "Field '%pS' initialized more than once\n",
-                            expr->fields[i].field->sym);
+                report_error(&expr->fields[i].field->expr.span,
+                             "Field '%pS' initialized more than once\n",
+                             expr->fields[i].field->sym);
                 ok = false;
                 break;
             }
@@ -3540,14 +3531,14 @@ checker_expr_struct(struct checker *state, struct expr_struct *expr,
         }
 
         if (!field) {
-            TYCHK_ERROR(state, expr->fields[i].field->expr.span,
-                        "Struct '%pT' has no field named '%pS'\n",
-                        type, expr->fields[i].field->sym);
+            report_error(&expr->fields[i].field->expr.span,
+                         "Struct '%pT' has no field named '%pS'\n",
+                         type, expr->fields[i].field->sym);
 
             if (type->strukt.decl) {
-                TYCHK_INFO(state, type->strukt.decl->decl.span,
-                           "Struct '%pT' was declared here\n",
-                           type);
+                report_info(&type->strukt.decl->decl.span,
+                            "Struct '%pT' was declared here\n",
+                            type);
             }
             ok = false;
             continue;
@@ -3563,11 +3554,11 @@ checker_expr_struct(struct checker *state, struct expr_struct *expr,
 
         if (!checker_expr_typed(state, expr->fields[i].value, field->type, NULL)) {
             if (!type_is_invalid(expr->fields[i].value->type)) {
-                TYCHK_ERROR(state, expr->fields[i].value->span,
-                            "Field '%pS' type mismatch, got '%pT' instead of '%pT'\n",
-                            expr->fields[i].field->sym,
-                            expr->fields[i].value->type,
-                            field->type);
+                report_error(&expr->fields[i].value->span,
+                             "Field '%pS' type mismatch, got '%pT' instead of '%pT'\n",
+                             expr->fields[i].field->sym,
+                             expr->fields[i].value->type,
+                             field->type);
                 expr->fields[i].value->type = type_get_invalid();
             }
             ok = false;
@@ -3588,10 +3579,10 @@ checker_expr_struct(struct checker *state, struct expr_struct *expr,
                 }
             }
             if (!field) {
-                TYCHK_ERROR(state, expr->expr.span,
-                            "Cannot omit uninhabited field '%pS' of type '%pT'\n",
-                            type->strukt.fields[j].name,
-                            type->strukt.fields[j].type);
+                report_error(&expr->expr.span,
+                             "Cannot omit uninhabited field '%pS' of type '%pT'\n",
+                             type->strukt.fields[j].name,
+                             type->strukt.fields[j].type);
                 ok = false;
             }
         }
@@ -3623,15 +3614,15 @@ checker_offset_path(struct checker *state, struct type *type,
 
         field = access->field;
     } else {
-        TYCHK_ERROR(state, path->span,
-                    "Expected a field name in @offset_of\n");
+        report_error(&path->span,
+                     "Expected a field name in @offset_of\n");
         return NULL;
     }
 
     if (!TYPE_IS_STRUCT(type) && !TYPE_IS_SLICE(type) && !TYPE_IS_RANGE(type)) {
-        TYCHK_ERROR(state, path->span,
-                    "Cannot take field offset of non-struct type '%pT'\n",
-                    type);
+        report_error(&path->span,
+                     "Cannot take field offset of non-struct type '%pT'\n",
+                     type);
         return NULL;
     }
 
@@ -3676,16 +3667,16 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
     }
 
     if (macro->tag == MACRO_TYPEOF) {
-        TYCHK_ERROR(state, expr->expr.span,
-                    "Macro '@%pS' produces a type and cannot be used as a value\n",
-                    name);
+        report_error(&expr->expr.span,
+                     "Macro '@%pS' produces a type and cannot be used as a value\n",
+                     name);
         return false;
     }
 
     if (macro->tag == MACRO_SIZEOF || macro->tag == MACRO_ALIGNOF) {
         if (expr->body || expr->args_count != 1) {
-            TYCHK_ERROR(state, expr->expr.span,
-                        "Expected 1 argument and no block\n");
+            report_error(&expr->expr.span,
+                         "Expected 1 argument and no block\n");
             return false;
         }
 
@@ -3712,8 +3703,8 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
 
     if (macro->tag == MACRO_COUNTOF) {
         if (expr->body || expr->args_count != 1) {
-            TYCHK_ERROR(state, expr->expr.span,
-                        "Expected 1 argument and no block\n");
+            report_error(&expr->expr.span,
+                         "Expected 1 argument and no block\n");
             return false;
         }
 
@@ -3729,9 +3720,9 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
         if (TYPE_IS_PTR(type) && TYPE_IS_ARRAY(type->pointer)) {
             type = type->pointer;
         } else if (!TYPE_IS_ARRAY(type)) {
-            TYCHK_ERROR(state, expr->expr.span,
-                        "Expected an array type, but got '%pT'\n",
-                        type);
+            report_error(&expr->expr.span,
+                         "Expected an array type, but got '%pT'\n",
+                         type);
             return false;
         }
 
@@ -3742,9 +3733,9 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
 
     if (macro->tag == MACRO_OFFSETOF) {
         if (expr->body || expr->args_count != 2) {
-            TYCHK_ERROR(state, expr->expr.span,
-                        "Expected 2 arguments: @%pS(type, field)\n",
-                        name);
+            report_error(&expr->expr.span,
+                         "Expected 2 arguments: @%pS(type, field)\n",
+                         name);
             return false;
         }
 
@@ -3768,9 +3759,9 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
 
     if (macro->tag == MACRO_CAST) {
         if (expr->body || expr->args_count != 2) {
-            TYCHK_ERROR(state, expr->expr.span,
-                        "Expected 2 arguments: @%pS(type, expr)\n",
-                        name);
+            report_error(&expr->expr.span,
+                         "Expected 2 arguments: @%pS(type, expr)\n",
+                         name);
             return false;
         }
 
@@ -3787,18 +3778,18 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
         }
 
         if (type_is_untyped(type)) {
-            TYCHK_ERROR(state, expr->expr.span,
-                        "Cannot cast to untyped type '%pT'\n",
-                        type);
+            report_error(&expr->expr.span,
+                         "Cannot cast to untyped type '%pT'\n",
+                         type);
             expr->expr.type = type_get_invalid();
             return false;
         }
 
         if (TYPE_IS_NEVER(expr->args[1]->type)) {
             if (!type_is_scalar(type)) {
-                TYCHK_ERROR(state, expr->expr.span,
-                            "Unsupported non-scalar cast from type '%pT' to '%pT'\n",
-                            expr->args[1]->type, type);
+                report_error(&expr->expr.span,
+                             "Unsupported non-scalar cast from type '%pT' to '%pT'\n",
+                             expr->args[1]->type, type);
                 return false;
             }
             expr->expr.type = type_get_never(NULL);
@@ -3812,9 +3803,9 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
         }
 
         if (!type_is_scalar(expr->args[1]->type) || !type_is_scalar(type)) {
-            TYCHK_ERROR(state, expr->expr.span,
-                        "Unsupported non-scalar cast from type '%pT' to '%pT'\n",
-                        expr->args[1]->type, type);
+            report_error(&expr->expr.span,
+                         "Unsupported non-scalar cast from type '%pT' to '%pT'\n",
+                         expr->args[1]->type, type);
             return false;
         }
 
@@ -3851,9 +3842,9 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
 
     if (macro->tag == MACRO_SLICE) {
         if (expr->body || expr->args_count != 1) {
-            TYCHK_ERROR(state, expr->expr.span,
-                        "Expected 1 argument: @%pS(array)\n",
-                        name);
+            report_error(&expr->expr.span,
+                         "Expected 1 argument: @%pS(array)\n",
+                         name);
             return false;
         }
 
@@ -3868,17 +3859,17 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
 
         if (TYPE_IS_ARRAY(arg)) {
             if (!expr_is_mem(expr->args[0])) {
-                TYCHK_ERROR(state, expr->args[0]->span,
-                            "Cannot slice non-memory array value\n");
+                report_error(&expr->args[0]->span,
+                             "Cannot slice non-memory array value\n");
                 return false;
             }
             type = arg->array.item;
         } else if (TYPE_IS_PTR(arg) && TYPE_IS_ARRAY(arg->pointer)) {
             type = arg->pointer->array.item;
         } else {
-            TYCHK_ERROR(state, expr->expr.span,
-                        "Expected an array or pointer to array, but got '%pT'\n",
-                        arg);
+            report_error(&expr->expr.span,
+                         "Expected an array or pointer to array, but got '%pT'\n",
+                         arg);
             return false;
         }
 
@@ -3888,9 +3879,9 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
 
     if (macro->tag == MACRO_ZERO || macro->tag == MACRO_UNDEF) {
         if (expr->body || expr->args_count > 1) {
-            TYCHK_ERROR(state, expr->expr.span,
-                        "Expected 0 or 1 argument: @%pS() or @%pS(type)\n",
-                        name, name);
+            report_error(&expr->expr.span,
+                         "Expected 0 or 1 argument: @%pS() or @%pS(type)\n",
+                         name, name);
             return false;
         }
 
@@ -3916,9 +3907,9 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
                 return false;
             }
             if (!type_is_inhabited(type)) {
-                TYCHK_ERROR(state, expr->expr.span,
-                            "Cannot initialize uninhabited type '%pT'\n",
-                            type);
+                report_error(&expr->expr.span,
+                             "Cannot initialize uninhabited type '%pT'\n",
+                             type);
                 expr->expr.type = type_get_invalid();
                 return false;
             }
@@ -3930,9 +3921,9 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
 
     if (macro->tag == MACRO_FILL) {
         if (expr->body || expr->args_count < 1 || expr->args_count > 2) {
-            TYCHK_ERROR(state, expr->expr.span,
-                        "Expected 1 or 2 arguments: @%pS(value) or @%pS(value, count)\n",
-                        name, name);
+            report_error(&expr->expr.span,
+                         "Expected 1 or 2 arguments: @%pS(value) or @%pS(value, count)\n",
+                         name, name);
             return false;
         }
 
@@ -3948,9 +3939,9 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
                 }
 
                 if (!type_is_untyped(type) && !type_is_sized(type)) {
-                    TYCHK_ERROR(state, expr->args[0]->span,
-                                "Array element has unsized type '%pT'\n",
-                                type);
+                    report_error(&expr->args[0]->span,
+                                 "Array element has unsized type '%pT'\n",
+                                 type);
                     return false;
                 }
 
@@ -3959,18 +3950,18 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
             }
 
             if (!TYPE_IS_ARRAY(target)) {
-                TYCHK_ERROR(state, expr->expr.span,
-                            "Expected array target type for @%pS, but got '%pT'\n",
-                            name, target);
+                report_error(&expr->expr.span,
+                             "Expected array target type for @%pS, but got '%pT'\n",
+                             name, target);
                 expr->expr.type = type_get_invalid();
                 return false;
             }
 
             if (!checker_expr_typed(state, expr->args[0], target->array.item, NULL)) {
                 if (!type_is_invalid(expr->args[0]->type)) {
-                    TYCHK_ERROR(state, expr->args[0]->span,
-                                "Cannot fill array element of type '%pT' with type '%pT'\n",
-                                target->array.item, expr->args[0]->type);
+                    report_error(&expr->args[0]->span,
+                                 "Cannot fill array element of type '%pT' with type '%pT'\n",
+                                 target->array.item, expr->args[0]->type);
                 }
                 expr->expr.type = type_get_invalid();
                 return false;
@@ -4012,9 +4003,9 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
         return true;
     }
 
-    TYCHK_ERROR(state, expr->expr.span,
-                "Unknown builtin macro '@%pS'\n",
-                name);
+    report_error(&expr->expr.span,
+                 "Unknown builtin macro '@%pS'\n",
+                 name);
     return false;
 }
 
@@ -4039,17 +4030,17 @@ checker_block_item(struct checker *state, struct decl *decl)
                 return true;
 
             if (!type_is_sized(expr->type)) {
-                TYCHK_ERROR(state, expr->span,
-                            "Expression statement has unsized type '%pT'\n",
-                            expr->type);
+                report_error(&expr->span,
+                             "Expression statement has unsized type '%pT'\n",
+                             expr->type);
                 expr->type = type_get_invalid();
                 return false;
             }
             return true;
 
         default:
-            TYCHK_ERROR(state, decl->span,
-                        "Declaration of this kind is not allowed inside blocks\n");
+            report_error(&decl->span,
+                         "Declaration of this kind is not allowed inside blocks\n");
             return false;
     }
 }
@@ -4103,9 +4094,9 @@ checker_expr_if(struct checker *state, struct expr_if *expr)
 
     if (!checker_expr_typed(state, expr->cond, type_get_bool(NULL), NULL)) {
         if (!type_is_invalid(expr->cond->type)) {
-            TYCHK_ERROR(state, expr->expr.span,
-                        "Condition must be 'bool', but got '%pT'\n",
-                        expr->cond->type);
+            report_error(&expr->expr.span,
+                         "Condition must be 'bool', but got '%pT'\n",
+                         expr->cond->type);
         }
         ok = false;
     }
@@ -4134,26 +4125,26 @@ static bool
 checker_expr_return(struct checker *state, struct expr_return *expr)
 {
     if (!state->ret_type) {
-        TYCHK_ERROR(state, expr->expr.span,
-                    "Cannot use 'return' outside of a procedure\n");
+        report_error(&expr->expr.span,
+                     "Cannot use 'return' outside of a procedure\n");
         expr->expr.type = type_get_invalid();
         return false;
     }
 
     if (!expr->value) {
         if (!checker_cmp(state, state->ret_type, type_get_void(NULL))) {
-            TYCHK_ERROR(state, expr->expr.span,
-                        "Expected return value of type '%pT'\n",
-                        state->ret_type);
+            report_error(&expr->expr.span,
+                         "Expected return value of type '%pT'\n",
+                         state->ret_type);
             expr->expr.type = type_get_invalid();
             return false;
         }
     } else if (!checker_expr_typed(state, expr->value, state->ret_type, NULL)) {
         if (!type_is_invalid(state->ret_type) &&
             !type_is_invalid(expr->value->type)) {
-            TYCHK_ERROR(state, expr->expr.span,
-                        "Cannot return type '%pT' from procedure expecting '%pT'\n",
-                        expr->value->type, state->ret_type);
+            report_error(&expr->expr.span,
+                         "Cannot return type '%pT' from procedure expecting '%pT'\n",
+                         expr->value->type, state->ret_type);
         }
         expr->expr.type = type_get_invalid();
         return false;
@@ -4170,9 +4161,9 @@ checker_expr_while(struct checker *state, struct expr_while *expr)
 
     if (!checker_expr_typed(state, expr->cond, type_get_bool(NULL), NULL)) {
         if (!type_is_invalid(expr->cond->type)) {
-            TYCHK_ERROR(state, expr->expr.span,
-                        "Condition must be 'bool', but got '%pT'\n",
-                        expr->cond->type);
+            report_error(&expr->expr.span,
+                         "Condition must be 'bool', but got '%pT'\n",
+                         expr->cond->type);
             expr->cond->type = type_get_invalid();
         }
         ok = false;
@@ -4201,8 +4192,8 @@ checker_expr_break(struct checker *state, struct expr *expr)
     bool ok = true;
 
     if (state->loop_depth == 0) {
-        TYCHK_ERROR(state, expr->span,
-                    "Cannot break outside of a loop\n");
+        report_error(&expr->span,
+                     "Cannot break outside of a loop\n");
         ok = false;
     }
 
@@ -4216,8 +4207,8 @@ checker_expr_continue(struct checker *state, struct expr *expr)
     bool ok = true;
 
     if (state->loop_depth == 0) {
-        TYCHK_ERROR(state, expr->span,
-                    "Cannot continue outside of a loop\n");
+        report_error(&expr->span,
+                     "Cannot continue outside of a loop\n");
         ok = false;
     }
 
@@ -4273,8 +4264,8 @@ checker_expr(struct checker *state, struct expr *expr,
             return checker_expr_struct(state, EXPR_AS_STRUCT(expr), target);
 
         case EXPR_SIG:
-            TYCHK_ERROR(state, expr->span,
-                        "Anonymous signature cannot be used as a value\n");
+            report_error(&expr->span,
+                         "Anonymous signature cannot be used as a value\n");
             expr->type = type_get_invalid();
             return false;
 
@@ -4323,8 +4314,8 @@ checker_register_binding(struct checker *state, struct decl *decl,
     struct binding *bind;
 
     if (sym == symbol_underscore) {
-        TYCHK_ERROR(state, decl->span,
-                    "Identifier '_' cannot be used as a declaration name\n");
+        report_error(&decl->span,
+                     "Identifier '_' cannot be used as a declaration name\n");
         return false;
     }
 
@@ -4337,13 +4328,13 @@ checker_register_binding(struct checker *state, struct decl *decl,
     if (!bind)
         return true;
 
-    TYCHK_ERROR(state, decl->span,
-                "Redefinition of symbol '%pS'\n", sym);
+    report_error(&decl->span,
+                 "Redefinition of symbol '%pS'\n", sym);
 
     if (bind->decl) {
-        TYCHK_INFO(state, bind->decl->span,
-                   "Symbol '%pS' was originally declared here\n",
-                   bind->sym);
+        report_info(&bind->decl->span,
+                    "Symbol '%pS' was originally declared here\n",
+                    bind->sym);
     }
     return false;
 }
@@ -4373,8 +4364,8 @@ checker_import_target(struct checker *state, struct expr *path)
 
         // TODO: Allow macro expand here
         if (macro->macro->tag != MACRO_SCOPE) {
-            TYCHK_ERROR(state, path->span,
-                        "Invalid expression in import path\n");
+            report_error(&path->span,
+                         "Invalid expression in import path\n");
             return NULL;
         }
 
@@ -4393,8 +4384,8 @@ checker_import_target(struct checker *state, struct expr *path)
         return access->field;
     }
 
-    TYCHK_ERROR(state, path->span,
-                "Invalid expression in import path\n");
+    report_error(&path->span,
+                 "Invalid expression in import path\n");
     return NULL;
 }
 
@@ -4421,14 +4412,14 @@ checker_decl_import(struct checker *state, struct decl_import *decl)
 
     path = extract ? extract->op : decl->expr;
     if (!path) {
-        TYCHK_ERROR(state, decl->decl.span,
-                    "Expected module path in import\n");
+        report_error(&decl->decl.span,
+                     "Expected module path in import\n");
         return false;
     }
 
     if (!extract && EXPR_IS_MACRO(path)) {
-        TYCHK_ERROR(state, path->span,
-                    "Import path must name a module member\n");
+        report_error(&path->span,
+                     "Import path must name a module member\n");
         return false;
     }
 
@@ -4461,16 +4452,16 @@ checker_decl_import(struct checker *state, struct decl_import *decl)
         orig = local;
 
         if (extract->fields[i].colon) {
-            TYCHK_ERROR(state, extract->expr.span,
-                        "Import extraction uses '=', not ':'\n");
+            report_error(&extract->expr.span,
+                         "Import extraction uses '=', not ':'\n");
             ok = false;
             continue;
         }
 
         if (value) {
             if (!EXPR_IS_IDENT(value)) {
-                TYCHK_ERROR(state, value->span,
-                            "Extraction alias must be a simple identifier\n");
+                report_error(&value->span,
+                             "Extraction alias must be a simple identifier\n");
                 ok = false;
                 continue;
             }
@@ -4508,9 +4499,9 @@ checker_decl_var(struct checker *state, struct decl_var *decl)
         ok = false;
     } else if (decl->type && !type_is_invalid(decl->type) &&
                !type_is_sized(decl->type)) {
-        TYCHK_ERROR(state, decl->decl.span,
-                    "Variable '%pS' has unsized type '%pT', consider using a pointer instead\n",
-                    decl->sym, decl->type);
+        report_error(&decl->decl.span,
+                     "Variable '%pS' has unsized type '%pT', consider using a pointer instead\n",
+                     decl->sym, decl->type);
         ok = false;
         decl->type = type_get_invalid();
     }
@@ -4519,9 +4510,9 @@ checker_decl_var(struct checker *state, struct decl_var *decl)
         if (!decl->type) {
             if (!checker_expr_typed(state, decl->value, NULL, NULL)) {
                 if (!type_is_invalid(decl->value->type)) {
-                    TYCHK_ERROR(state, decl->value->span,
-                                "Cannot infer type of variable '%pS'\n",
-                                decl->sym);
+                    report_error(&decl->value->span,
+                                 "Cannot infer type of variable '%pS'\n",
+                                 decl->sym);
                 }
                 ok = false;
                 decl->type = type_get_invalid();
@@ -4535,9 +4526,9 @@ checker_decl_var(struct checker *state, struct decl_var *decl)
             if (!checker_expr_typed(state, decl->value, decl->type, NULL)) {
                 if (!type_is_invalid(decl->type) &&
                     !type_is_invalid(decl->value->type)) {
-                    TYCHK_ERROR(state, decl->decl.span,
-                                "Cannot initialize variable of type '%pT' with type '%pT'\n",
-                                decl->type, decl->value->type);
+                    report_error(&decl->decl.span,
+                                 "Cannot initialize variable of type '%pT' with type '%pT'\n",
+                                 decl->type, decl->value->type);
                 }
                 ok = false;
             } else if (type_is_invalid(decl->value->type)) {
@@ -4545,9 +4536,9 @@ checker_decl_var(struct checker *state, struct decl_var *decl)
             }
         }
     } else {
-        TYCHK_ERROR(state, decl->decl.span,
-                    "Variable '%pS' requires an initializer\n",
-                    decl->sym);
+        report_error(&decl->decl.span,
+                     "Variable '%pS' requires an initializer\n",
+                     decl->sym);
         ok = false;
 
         if (!decl->type) {
@@ -4556,9 +4547,9 @@ checker_decl_var(struct checker *state, struct decl_var *decl)
     }
 
     if (!type_is_invalid(decl->type) && !type_is_sized(decl->type)) {
-        TYCHK_ERROR(state, decl->decl.span,
-                    "Variable '%pS' has unsized type '%pT', consider using a pointer instead\n",
-                    decl->sym, decl->type);
+        report_error(&decl->decl.span,
+                     "Variable '%pS' has unsized type '%pT', consider using a pointer instead\n",
+                     decl->sym, decl->type);
         ok = false;
         decl->type = type_get_invalid();
     }
@@ -4579,9 +4570,9 @@ checker_register_module(struct checker *state, struct decl_module *decl)
     bool ok = true;
 
     if (!decl->block || !EXPR_IS_BLOCK(decl->block)) {
-        TYCHK_ERROR(state, decl->decl.span,
-                    "Module '%pS' has a malformed body\n",
-                    decl->sym);
+        report_error(&decl->decl.span,
+                     "Module '%pS' has a malformed body\n",
+                     decl->sym);
         return false;
     }
 
@@ -4606,9 +4597,9 @@ checker_register_sig(struct checker *state, struct decl_sig *decl)
     bool ok = true;
 
     if (!decl->block || !EXPR_IS_BLOCK(decl->block)) {
-        TYCHK_ERROR(state, decl->decl.span,
-                    "Signature '%pS' has a malformed body\n",
-                    decl->sym);
+        report_error(&decl->decl.span,
+                     "Signature '%pS' has a malformed body\n",
+                     decl->sym);
         return false;
     }
 
@@ -4620,9 +4611,9 @@ checker_register_sig(struct checker *state, struct decl_sig *decl)
             case DECL_PROC:
                 proc = DECL_AS_PROC(item);
                 if (proc->body) {
-                    TYCHK_ERROR(state, item->span,
-                                "Procedure '%pS' in signature cannot have a body\n",
-                                proc->sym);
+                    report_error(&item->span,
+                                 "Procedure '%pS' in signature cannot have a body\n",
+                                 proc->sym);
                     ok = false;
                 }
                 break;
@@ -4630,17 +4621,17 @@ checker_register_sig(struct checker *state, struct decl_sig *decl)
             case DECL_VAR:
                 var = DECL_AS_VAR(item);
                 if (!var->type && !var->type_expr) {
-                    TYCHK_ERROR(state, item->span,
-                                "Variable '%pS' in signature must have a type\n",
-                                var->sym);
+                    report_error(&item->span,
+                                 "Variable '%pS' in signature must have a type\n",
+                                 var->sym);
                     ok = false;
                     var->type = type_get_invalid();
                 }
 
                 if (var->value) {
-                    TYCHK_ERROR(state, item->span,
-                                "Variable '%pS' in signature cannot have an initializer\n",
-                                var->sym);
+                    report_error(&item->span,
+                                 "Variable '%pS' in signature cannot have an initializer\n",
+                                 var->sym);
                     ok = false;
                     var->type = type_get_invalid();
                 }
@@ -4650,20 +4641,20 @@ checker_register_sig(struct checker *state, struct decl_sig *decl)
                 break;
 
             case DECL_STRUCT:
-                TYCHK_ERROR(state, item->span,
-                            "Struct declarations are not allowed inside signature, use 'type' instead\n");
+                report_error(&item->span,
+                             "Struct declarations are not allowed inside signature, use 'type' instead\n");
                 ok = false;
                 continue;
 
             case DECL_IMPORT:
-                TYCHK_ERROR(state, item->span,
-                            "Imports are not allowed inside signature\n");
+                report_error(&item->span,
+                             "Imports are not allowed inside signature\n");
                 ok = false;
                 continue;
 
             default:
-                TYCHK_ERROR(state, item->span,
-                            "Declaration of this kind is not allowed inside signature\n");
+                report_error(&item->span,
+                             "Declaration of this kind is not allowed inside signature\n");
                 ok = false;
                 continue;
         }
@@ -4687,35 +4678,35 @@ checker_seal_file(struct checker *state, struct decl_module *mod)
     if (!SCOPE_IS_FILE(state->curr_scope) ||
         !state->curr_scope->decl ||
         !DECL_IS_MODULE(state->curr_scope->decl)) {
-        TYCHK_ERROR(state, mod->decl.span,
-                    "Nested module '%pS' must have a body\n",
-                    mod->sym);
+        report_error(&mod->decl.span,
+                     "Nested module '%pS' must have a body\n",
+                     mod->sym);
         return false;
     }
 
     file_mod = DECL_AS_MODULE(state->curr_scope->decl);
     if (mod->sym != file_mod->sym) {
-        TYCHK_ERROR(state, mod->decl.span,
-                    "Module header '%pS' does not match file module name '%pS'\n",
-                    mod->sym, file_mod->sym);
+        report_error(&mod->decl.span,
+                     "Module header '%pS' does not match file module name '%pS'\n",
+                     mod->sym, file_mod->sym);
         return false;
     }
 
     if (!mod->module.sig && !mod->module.sig_expr) {
-        TYCHK_ERROR(state, mod->decl.span,
-                    "Module header '%pS' must specify a signature\n",
-                    mod->sym);
+        report_error(&mod->decl.span,
+                     "Module header '%pS' must specify a signature\n",
+                     mod->sym);
         return false;
     }
 
     if (file_mod->module.sig || file_mod->module.sig_expr) {
-        TYCHK_ERROR(state, mod->decl.span,
-                    "Duplicate signature specification for module '%pS'\n",
-                    mod->sym);
+        report_error(&mod->decl.span,
+                     "Duplicate signature specification for module '%pS'\n",
+                     mod->sym);
 
-        TYCHK_INFO(state, file_mod->decl.span,
-                   "Signature for module '%pS' was previously specified here\n",
-                   mod->sym);
+        report_info(&file_mod->decl.span,
+                    "Signature for module '%pS' was previously specified here\n",
+                    mod->sym);
         return false;
     }
 
@@ -4942,8 +4933,8 @@ checker_register_decl(struct checker *state, struct decl *decl)
 
         case DECL_EXPR:
             // TODO: Allow macro calls here
-            TYCHK_ERROR(state, decl->span,
-                        "Expressions are not allowed at module scope\n");
+            report_error(&decl->span,
+                         "Expressions are not allowed at module scope\n");
             return false;
 
         case DECL_ATTR:
@@ -5054,15 +5045,15 @@ checker_validate_var_init(struct checker *state, struct decl_var *var,
                 init->ctval.tag == VALUE_STRING)
                 return true;
 
-            TYCHK_ERROR(state, init->span,
-                        "Global variable '%pS' has unsupported constant type '%pT'\n",
-                        var->sym, init->type);
+            report_error(&init->span,
+                         "Global variable '%pS' has unsupported constant type '%pT'\n",
+                         var->sym, init->type);
             break;
 
         case EVAL_NOT_CONST:
-            TYCHK_ERROR(state, init->span,
-                        "Global variable '%pS' does not have a constant initializer\n",
-                        var->sym);
+            report_error(&init->span,
+                         "Global variable '%pS' does not have a constant initializer\n",
+                         var->sym);
             break;
 
         case EVAL_ERROR:
@@ -5098,9 +5089,9 @@ checker_validate_decl(struct checker *state, struct decl *decl)
 
             assert(mod->module.scope && "impossible for nested modules");
             if (!mod->module.scope) {
-                TYCHK_ERROR(state, decl->span,
-                            "Module '%pS' was not registered\n",
-                            mod->sym);
+                report_error(&decl->span,
+                             "Module '%pS' was not registered\n",
+                             mod->sym);
                 return false;
             }
 
@@ -5113,35 +5104,35 @@ checker_validate_decl(struct checker *state, struct decl *decl)
 
             if (BIND_IS_EXTERN(var->decl.bind)) {
                 if (var->value) {
-                    TYCHK_ERROR(state, var->value->span,
-                                "External variable '%pS' cannot have an initializer\n",
-                                var->sym);
+                    report_error(&var->value->span,
+                                 "External variable '%pS' cannot have an initializer\n",
+                                 var->sym);
                     return false;
                 }
                 if (!checker_resolve_layout(state, var->type))
                     return false;
                 if (!type_is_inhabited(var->type)) {
-                    TYCHK_ERROR(state, var->decl.span,
-                                "External variable '%pS' has uninhabited type '%pT'\n",
-                                var->sym, var->type);
+                    report_error(&var->decl.span,
+                                 "External variable '%pS' has uninhabited type '%pT'\n",
+                                 var->sym, var->type);
                     return false;
                 }
                 return true;
             }
 
             if (!var->value) {
-                TYCHK_ERROR(state, var->decl.span,
-                            "Global variable '%pS' requires an initializer\n",
-                            var->sym);
+                report_error(&var->decl.span,
+                             "Global variable '%pS' requires an initializer\n",
+                             var->sym);
                 return false;
             }
 
             checker_local_begin(state, &frame, NULL);
             if (!checker_expr_typed(state, var->value, var->type, NULL)) {
                 if (!type_is_invalid(var->value->type)) {
-                    TYCHK_ERROR(state, var->value->span,
-                                "Cannot initialize variable of type '%pT' with type '%pT'\n",
-                                var->type, var->value->type);
+                    report_error(&var->value->span,
+                                 "Cannot initialize variable of type '%pT' with type '%pT'\n",
+                                 var->type, var->value->type);
                 }
                 checker_local_end(state, &frame);
                 return false;
@@ -5172,9 +5163,9 @@ checker_validate_decl(struct checker *state, struct decl *decl)
 
             if (ok && !type_is_invalid(proc->out) && !TYPE_IS_VOID(proc->out)
                    && !expr_returns(proc->body)) {
-                TYCHK_ERROR(state, decl->span,
-                            "Procedure '%pS' does not return a value on all branches\n",
-                            proc->sym);
+                report_error(&decl->span,
+                             "Procedure '%pS' does not return a value on all branches\n",
+                             proc->sym);
                 ok = false;
             }
             return ok;
@@ -5235,13 +5226,13 @@ checker_validate_binding_span(struct checker *state, struct binding *bind,
         if (DECL_IS_MODULE(bind->decl) || DECL_IS_PROC(bind->decl))
             return true;
 
-        TYCHK_ERROR(state, *(span ? span : &bind->decl->span),
-                    "Cyclic definition involving symbol '%pS'\n",
-                    bind->sym);
+        report_error(span ? span : &bind->decl->span,
+                     "Cyclic definition involving symbol '%pS'\n",
+                     bind->sym);
 
-        TYCHK_INFO(state, bind->decl->span,
-                   "Symbol '%pS' was originally declared here\n",
-                   bind->sym);
+        report_info(&bind->decl->span,
+                    "Symbol '%pS' was originally declared here\n",
+                    bind->sym);
 
         bind->validate = VALIDATE_INVALID;
         return false;
@@ -5307,7 +5298,7 @@ checker_resolve_file(struct checker *state, struct modfile *file)
 
     mod = DECL_AS_MODULE(file->decl);
     if (!mod->module.scope) {
-        TYCHK_ERROR(state, mod->decl.span,
+        report_error(&mod->decl.span,
                      "Module '%s' was not registered before resolution\n",
                      file->abs_path);
         return false;
