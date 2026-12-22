@@ -1,0 +1,44 @@
+sig MissingSig {
+    attr A
+    attr B(x: int)
+}
+
+module Missing: MissingSig {
+    attr A
+}
+
+sig KindSig {
+    attr A
+}
+
+module KindMismatch: KindSig {
+    var A: i32 = 1
+}
+
+sig PublicSig {
+    var x: i32
+}
+
+module Public: PublicSig {
+    var x: i32 = 1
+    attr Hidden
+}
+
+import Public { Hidden }
+#Public.Hidden
+proc hidden_used() {}
+
+sig ExportedSig {
+    attr Exposed
+}
+
+module Exported: ExportedSig {
+    attr Exposed
+}
+
+import Exported { Local = Exposed }
+var bad: i32 = Local
+
+proc main(): i32 {
+    return 0
+}

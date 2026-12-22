@@ -30,7 +30,7 @@ struct macro {
 };
 
 static inline bool
-macro_is_invalid(struct macro *macro)
+macro_is_invalid(const struct macro *macro)
 {
     return macro->tag == MACRO_INVALID;
 }

@@ -1541,7 +1541,12 @@ checker_resolve_import(struct checker *state, struct binding *bind)
         BIND_CLEAR_FLAG(bind, BIND_EMIT);
     }
 
-    return bind_is_valid(bind);
+    if (!bind_is_valid(bind)) {
+        bind->kind = kind_get_invalid();
+        return false;
+    }
+
+    return true;
 }
 
 static bool
@@ -1593,7 +1598,7 @@ checker_seal_module(struct checker *state, struct decl_module *mod)
 
         if (!kind_same(bind->kind, sig_bind->kind)) {
             report_error(&bind->decl->span,
-                         "Symbol '%pS' in module '%pS' is a %pK, but signature expects a %pK\n",
+                         "Symbol '%pS' in module '%pS' has kind %pK, but signature expects %pK\n",
                          sig_bind->sym, mod->sym, bind->kind, sig_bind->kind);
 
             if (sig_bind->decl) {
@@ -1619,13 +1624,18 @@ checker_seal_module(struct checker *state, struct decl_module *mod)
             ok = false;
         }
 
-        if (bind_is_attr(bind) || bind_is_macro(bind)) {
+        if (!bind_is_valid(sig_bind) || !bind_is_valid(bind)) {
+            ok = false;
+            continue;
+        }
+
+        if (bind_is_attr(bind)) {
             BIND_CLEAR_FLAG(bind, BIND_SEALED);
             continue;
         }
 
-        if (!bind_is_valid(sig_bind) || !bind_is_valid(bind)) {
-            ok = false;
+        if (bind_is_macro(bind)) {
+            BIND_CLEAR_FLAG(bind, BIND_SEALED);
             continue;
         }
 
@@ -2020,6 +2030,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
             break;
 
         case DECL_ATTR:
+        case DECL_MACRO:
             break;
 
         case DECL_VAR:
@@ -2579,6 +2590,12 @@ checker_expr_ident(struct checker *state, struct expr_ident *expr)
 
     type = checker_binding_type(state, bind, expr->expr.span);
     if (!type) {
+        if (!bind_is_value(bind) && !bind_is_module(bind)
+                && !KIND_IS_INVALID(bind->kind)) {
+            report_error(&expr->expr.span,
+                         "Symbol '%pS' has kind %pK, which cannot be used as a value\n",
+                         expr->sym, bind->kind);
+        }
         expr->expr.type = type_get_invalid();
         return false;
     }
@@ -3253,6 +3270,12 @@ checker_expr_access(struct checker *state, struct expr_access *expr)
 
         type = checker_binding_type(state, member, expr->expr.span);
         if (!type) {
+            if (!bind_is_value(bind) && !bind_is_module(bind)
+                    && !KIND_IS_INVALID(bind->kind)) {
+                report_error(&expr->expr.span,
+                             "Symbol '%pS' has kind %pK, which cannot be used as a value\n",
+                             expr->field, bind->kind);
+            }
             expr->expr.type = type_get_invalid();
             return false;
         }
@@ -4699,6 +4722,8 @@ checker_register_sig(struct checker *state, struct decl_sig *decl)
                 break;
 
             case DECL_TYPE:
+            case DECL_ATTR:
+            case DECL_MACRO:
                 break;
 
             case DECL_STRUCT:
@@ -4787,6 +4812,7 @@ checker_register_decl(struct checker *state, struct decl *decl)
     struct decl_sig *sig;
     struct decl_var *var;
     struct decl_attr *attr;
+    struct decl_macro *macro;
     struct scope *saved, *scope;
     struct binding *bind;
     struct symbol *prefix;
@@ -5007,6 +5033,18 @@ checker_register_decl(struct checker *state, struct decl *decl)
             bind = scope_push(state->curr_scope, attr->sym,
                               kind_get_attr(), decl, 0);
             bind->attr = &attr->attr;
+            decl->bind = bind;
+            return ok;
+
+        case DECL_MACRO:
+            macro = DECL_AS_MACRO(decl);
+            if (!checker_register_binding(state, decl, macro->sym)) {
+                ok = false;
+            }
+
+            bind = scope_push(state->curr_scope, macro->sym,
+                              kind_get_macro(), decl, 0);
+            bind->macro = &macro->macro;
             decl->bind = bind;
             return ok;
 

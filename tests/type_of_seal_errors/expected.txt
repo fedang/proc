@@ -17,7 +17,7 @@ main.lang:32: error: Type mismatch for 'value' in module 'BadType': got 'i64', b
 main.lang:14: info: Expected value declared in signature here
    14 |     var value: i32 = 3
       |     ^~~~~~~~~~~~~~~~~~
-main.lang:41: error: Symbol 'value' in module 'BadKind' is a type, but signature expects a value
+main.lang:41: error: Symbol 'value' in module 'BadKind' has kind type, but signature expects value
    41 |     type value = i32
       |     ^~~~~~~~~~~~~~~~
 main.lang:14: info: Symbol 'value' was declared in signature here

@@ -1,7 +1,4 @@
 === COMPILE EXIT: 1 ===
-main.lang:4: error: Declaration of this kind is not allowed inside signature
-    4 |     attr ABC
-      |     ^~~~~~~~
 main.lang:7: error: Redefinition of symbol 'X'
     7 | module X: Sig {
       | ^~~~~~~~~~~~~~~~

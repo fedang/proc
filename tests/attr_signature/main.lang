@@ -1,0 +1,27 @@
+sig S {
+    attr Empty
+    attr One(x)
+    attr Typed(x: int)
+}
+
+module M: S {
+    attr Empty
+    attr One(y)
+    attr Typed(value: int)
+}
+
+module N: S {
+    import M { Empty; One; Typed }
+}
+
+sig AritySig {
+    attr A(x: int)
+}
+
+module ArityOk: AritySig {
+    attr A(x: int, y: int)
+}
+
+proc main(): i32 {
+    return 0
+}

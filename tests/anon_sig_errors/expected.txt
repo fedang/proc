@@ -9,7 +9,7 @@ main.lang:1: error: Module 'M1' is missing 'missing_fn' required by anonymous si
 main.lang:2: info: Symbol 'missing_fn' is required by signature here
     2 |     proc missing_fn()
       |     ^~~~~~~~~~~~~~~~~
-main.lang:9: error: Symbol 'kind' in module 'M2' is a type, but signature expects a value
+main.lang:9: error: Symbol 'kind' in module 'M2' has kind type, but signature expects value
     9 |     type kind = i32
       |     ^~~~~~~~~~~~~~~
 main.lang:7: info: Symbol 'kind' was declared in signature here

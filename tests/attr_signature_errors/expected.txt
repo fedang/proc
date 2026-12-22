@@ -1,0 +1,44 @@
+=== COMPILE EXIT: 1 ===
+main.lang:6: error: Module 'Missing' is missing 'B' required by signature 'MissingSig'
+    6 | module Missing: MissingSig {
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    7 |     attr A
+    8 | }
+      |
+main.lang:3: info: Symbol 'B' is required by signature here
+    3 |     attr B(x: int)
+      |     ^~~~~~~~~~~~~~
+main.lang:15: error: Symbol 'A' in module 'KindMismatch' has kind value, but signature expects attribute
+   15 |     var A: i32 = 1
+      |     ^~~~~~~~~~~~~~
+main.lang:11: info: Symbol 'A' was declared in signature here
+   11 |     attr A
+      |     ^~~~~~
+main.lang:27: error: Symbol 'Hidden' is not exposed by signature 'PublicSig' of module 'Public'
+   27 | import Public { Hidden }
+      | ^~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:18: info: Module 'Public' is sealed by signature declared here
+   18 | sig PublicSig {
+      | ^~~~~~~~~~~~~~~~
+   19 |     var x: i32
+   20 | }
+      |
+main.lang:24: info: Symbol 'Hidden' was declared in module 'Public' here
+   24 |     attr Hidden
+      |     ^~~~~~~~~~~
+main.lang:28: error: Symbol 'Hidden' is not exposed by signature 'PublicSig' of module 'Public'
+   28 | #Public.Hidden
+      |  ^~~~~~~~~~~~~
+main.lang:18: info: Module 'Public' is sealed by signature declared here
+   18 | sig PublicSig {
+      | ^~~~~~~~~~~~~~~~
+   19 |     var x: i32
+   20 | }
+      |
+main.lang:24: info: Symbol 'Hidden' was declared in module 'Public' here
+   24 |     attr Hidden
+      |     ^~~~~~~~~~~
+main.lang:40: error: Symbol 'Local' has kind attribute, which cannot be used as a value
+   40 | var bad: i32 = Local
+      |                ^~~~~
+info: Failed semantic analysis

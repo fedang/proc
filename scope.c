@@ -20,10 +20,10 @@ bind_is_valid(const struct binding *bind)
         return bind->type && !type_is_invalid(bind->type);
 
     if (bind_is_attr(bind))
-        return bind->attr != NULL;
+        return bind->attr && !attr_is_invalid(bind->attr);
 
     if (bind_is_macro(bind))
-        return bind->macro != NULL;
+        return bind->macro && !macro_is_invalid(bind->macro);
 
     return false;
 }

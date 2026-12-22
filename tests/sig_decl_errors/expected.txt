@@ -14,9 +14,6 @@ main.lang:5: error: Struct declarations are not allowed inside signature, use 't
 main.lang:6: error: Imports are not allowed inside signature
     6 |     import M
       |     ^~~~~~~~
-main.lang:7: error: Declaration of this kind is not allowed inside signature
-    7 |     attr A
-      |     ^~~~~~
 main.lang:8: error: Declaration of this kind is not allowed inside signature
     8 |     module N {}
       |     ^~~~~~~~~~~
