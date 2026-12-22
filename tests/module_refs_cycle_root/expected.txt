@@ -1,0 +1,5 @@
+=== COMPILE EXIT: 1 ===
+main.lang:1: error: Cyclic dependency on module 'main' before its signature is resolved
+    1 | module main: @scope(-1)
+      |              ^~~~~~~~~~
+info: Failed semantic analysis

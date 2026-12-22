@@ -1,0 +1,29 @@
+sig Api {
+    proc f(): i32
+}
+
+module Host {
+    module Sealed: Api {
+        proc f(): i32 {
+            return 1
+        }
+
+        proc secret(): i32 {
+            return 2
+        }
+    }
+
+    module Peek {
+        proc hidden(): i32 {
+            return @scope(1).Sealed.secret()
+        }
+
+        proc exposed(): i32 {
+            return @scope(1).Sealed.f()
+        }
+    }
+}
+
+proc main(): i32 {
+    return Host.Peek.exposed() - 1
+}

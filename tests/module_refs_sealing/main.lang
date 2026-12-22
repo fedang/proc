@@ -1,0 +1,28 @@
+sig Api {
+    proc f(): i32
+    proc use(): i32
+}
+
+module Parent: Api {
+    proc f(): i32 {
+        return 1
+    }
+
+    module Child: @scope(0) {
+        proc f(): i32 {
+            return 2
+        }
+
+        proc use(): i32 {
+            return @scope(0).f()
+        }
+    }
+
+    proc use(): i32 {
+        return @scope(0).f() + @scope(0).Child.f()
+    }
+}
+
+proc main(): i32 {
+    return Parent.use() - 3
+}

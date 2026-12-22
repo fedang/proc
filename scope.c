@@ -43,19 +43,12 @@ scope_make(struct symbol *name, struct symbol *prefix, struct scope *parent,
 }
 
 struct binding *
-scope_push(struct scope *scope, struct symbol *sym,
-           struct kind *kind, struct decl *decl, int flags)
+binding_make(struct scope *scope, struct symbol *sym,
+             struct kind *kind, struct decl *decl, int flags)
 {
     struct binding *bind;
 
     bind = arena_alloc_zero(&arena_scope, sizeof(struct binding));
-    if (scope->tail) {
-        scope->tail->next = bind;
-    } else {
-        scope->head = bind;
-    }
-    scope->tail = bind;
-
     bind->sym = sym;
     bind->resolve = decl ? RESOLVE_NONE : RESOLVE_DONE;
     bind->validate = decl ? VALIDATE_NONE : VALIDATE_DONE;
@@ -69,6 +62,23 @@ scope_push(struct scope *scope, struct symbol *sym,
                        ? sym
                        : symbol_mangle(scope->prefix, sym);
     }
+
+    return bind;
+}
+
+struct binding *
+scope_push(struct scope *scope, struct symbol *sym,
+           struct kind *kind, struct decl *decl, int flags)
+{
+    struct binding *bind;
+
+    bind = binding_make(scope, sym, kind, decl, flags);
+    if (scope->tail) {
+        scope->tail->next = bind;
+    } else {
+        scope->head = bind;
+    }
+    scope->tail = bind;
 
     return bind;
 }

@@ -1,0 +1,28 @@
+module A {
+    proc a(): i32 {
+        return 1
+    }
+
+    module B {
+        proc b(): i32 {
+            return 2
+        }
+
+        module C {
+            proc c(): i32 {
+                return 3
+            }
+
+            proc sum(): i32 {
+                return @scope(0).c() + @scope(1).b() + @scope(1 + 1).a()
+            }
+        }
+    }
+}
+
+proc main(): i32 {
+    if A.B.C.sum() != 6 { return 1 }
+    if @scope(0).A.B.C.sum() != 6 { return 2 }
+    if @scope(0 + 0).A.B.C.sum() != 6 { return 3 }
+    return 0
+}

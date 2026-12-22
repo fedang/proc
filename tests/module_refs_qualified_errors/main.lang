@@ -1,0 +1,17 @@
+#(@scope(-1).Inner)
+var a: i32 = 1
+
+#(@scope(-1).missing)
+var b: i32 = 2
+
+module Inner {
+    proc f(): i32 {
+        return @(@scope(1).missing)()
+    }
+}
+
+proc main(): i32 {
+    var c = @(@scope(-1).Inner)
+    var d = @(@scope(-1).missing)
+    return 0
+}

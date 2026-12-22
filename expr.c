@@ -3,6 +3,7 @@
 
 #include "expr.h"
 #include "decl.h"
+#include "scope.h"
 #include "arena.h"
 
 static void *
@@ -274,6 +275,8 @@ expr_is_mem(const struct expr *expr)
 
         case EXPR_ACCESS:
             access = (const struct expr_access *)expr;
+            if (access->bind)
+                return BIND_IS_LINKED(access->bind);
             if (access->op->type && TYPE_IS_PTR(access->op->type))
                 return true;
             return expr_is_mem(access->op);

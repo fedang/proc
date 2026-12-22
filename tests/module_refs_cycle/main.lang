@@ -1,0 +1,4 @@
+module main: @scope(0)
+proc main(): i32 {
+    return 0
+}

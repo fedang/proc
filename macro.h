@@ -12,6 +12,7 @@ enum macro_tag {
     MACRO_EXPAND,
     /* Builtins */
     MACRO_TYPEOF,
+    MACRO_SCOPE,
     MACRO_SIZEOF,
     MACRO_ALIGNOF,
     MACRO_COUNTOF,

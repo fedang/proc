@@ -202,6 +202,7 @@ struct expr_macro {
     struct expr *callee;
     struct expr *body;
     struct macro *macro;
+    struct binding *bind;
     struct expr *expand;
     unsigned slot;
     unsigned idx_slot;
@@ -240,6 +241,8 @@ expr_get_binding(struct expr *expr)
         return EXPR_AS_IDENT(expr)->bind;
     if (EXPR_IS_ACCESS(expr))
         return EXPR_AS_ACCESS(expr)->bind;
+    if (EXPR_IS_MACRO(expr))
+        return EXPR_AS_MACRO(expr)->bind;
     return NULL;
 }
 

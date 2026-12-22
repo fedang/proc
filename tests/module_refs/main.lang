@@ -1,0 +1,27 @@
+proc top(): i32 {
+    return 100
+}
+
+module Outer {
+    proc value(): i32 {
+        return 10
+    }
+
+    module Inner {
+        proc own(): i32 {
+            return 1
+        }
+
+        proc get(): i32 {
+            return @scope(1).value() + @scope(-1).top() + @scope(0).own()
+        }
+    }
+}
+
+proc main(): i32 {
+    if @scope(0).top() != 100 { return 1 }
+    if @scope(-1).top() != 100 { return 2 }
+    if @scope(-2).top() != 100 { return 3 }
+    if Outer.Inner.get() != 111 { return 4 }
+    return 0
+}

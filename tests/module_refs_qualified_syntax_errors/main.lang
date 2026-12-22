@@ -1,0 +1,5 @@
+proc main(): i32 {
+    var a = @(@scope(-1).Inner
+    var b = #(@scope(-1).missing
+    return 0
+}

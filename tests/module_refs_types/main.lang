@@ -1,0 +1,22 @@
+type RootType = i64
+
+module Parent {
+    type ParentType = i32
+
+    module Child {
+        proc make(x: @scope(1).ParentType): @scope(-1).RootType {
+            return @cast(@scope(2).RootType, x) + 1
+        }
+    }
+}
+
+module Types {
+    type Num = i32
+    proc make(x: @scope(0).Num): @scope(0).Num { return x + 1 }
+}
+
+proc main(): i32 {
+    if Parent.Child.make(8) != 9 { return 1 }
+    if Types.make(2) != 3 { return 2 }
+    return 0
+}

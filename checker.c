@@ -49,6 +49,10 @@ static bool checker_resolve_file(struct checker *state, struct modfile *file);
 
 static bool checker_register_sig(struct checker *state, struct decl_sig *decl);
 
+static struct macro *checker_resolve_macro(struct checker *state,
+                                           struct expr *callee,
+                                           struct span span);
+
 static size_t
 checker_local_push(struct checker *state, struct symbol *sym,
                    struct type *type, bool mutable)
@@ -695,6 +699,81 @@ checker_resolve_arrow(struct checker *state, struct expr *e_arg,
     return type;
 }
 
+static struct binding *
+checker_macro_scope(struct checker *state, struct expr_macro *expr,
+                    struct scope *scope)
+{
+    struct binding *bind;
+    struct expr *arg;
+    struct symbol *name;
+    struct scope *curr;
+    int64_t index;
+
+    if (expr->bind)
+        return expr->bind;
+
+    if (!expr->macro) {
+        expr->macro = checker_resolve_macro(state, expr->callee,
+                                            expr->expr.span);
+    }
+
+    if (macro_is_invalid(expr->macro) || expr->macro->tag != MACRO_SCOPE)
+        return NULL;
+
+    name = expr_path_leaf(expr->callee);
+    if (expr->body || expr->args_count != 1) {
+        TYCHK_ERROR(state, expr->expr.span,
+                    "Expected 1 argument and no block for '@%pS(N)'\n",
+                    name);
+        return NULL;
+    }
+
+    arg = expr->args[0];
+    if (!checker_expr(state, arg, NULL) || type_is_invalid(arg->type))
+        return NULL;
+
+    if (!type_is_integer(arg->type)) {
+        TYCHK_ERROR(state, arg->span,
+                    "Expected integer constant expression, but got '%pT'\n",
+                    arg->type);
+        return NULL;
+    }
+
+    if (!checker_eval_const(state, arg, &index))
+        return false;
+
+    bind = NULL;
+    for (curr = scope; curr != NULL; curr = curr->parent) {
+        if (!curr->decl || !DECL_IS_MODULE(curr->decl))
+            continue;
+
+        if (index < 0) {
+            bind = curr->decl->bind;
+            continue;
+        }
+
+        if (index == 0) {
+            bind = curr->decl->bind;
+            break;
+        }
+
+        index--;
+    }
+
+    if (!bind) {
+        TYCHK_ERROR(state, expr->expr.span,
+                    "Macro '@%pS(%pV)' found no enclosing module at that depth\n",
+                    name, &arg->ctval);
+        return NULL;
+    }
+
+    if (!checker_resolve_binding_span(state, bind, &expr->expr.span))
+        return NULL;
+
+    expr->bind = bind;
+    return bind;
+}
+
 static bool
 checker_resolve_member_local(struct checker *state, struct scope *scope,
                              struct symbol *member, struct span span,
@@ -739,6 +818,11 @@ checker_resolve_path(struct checker *state, struct expr *expr, bool strict)
     struct expr_access *access;
     struct expr_ident *ident;
     struct binding *base, *bind;
+
+    if (EXPR_IS_MACRO(expr)) {
+        return checker_macro_scope(state, EXPR_AS_MACRO(expr),
+                                   state->curr_scope);
+    }
 
     bind = expr_get_binding(expr);
     if (bind)
@@ -1139,11 +1223,21 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
 
         case EXPR_MACRO:
             macro = EXPR_AS_MACRO(expr);
-            if (!macro->macro)
-                macro->macro = checker_resolve_macro(state, macro->callee, expr->span);
+            if (!macro->macro) {
+                macro->macro = checker_resolve_macro(state, macro->callee,
+                                                     expr->span);
+            }
 
             if (macro_is_invalid(macro->macro))
                 return NULL;
+
+            if (macro->macro->tag == MACRO_SCOPE) {
+                bind = checker_macro_scope(state, macro,
+                                           state->curr_scope);
+                return bind
+                     ? checker_binding_type(state, bind, expr->span)
+                     : NULL;
+            }
 
             if (macro->macro->tag == MACRO_TYPEOF) {
                 if (macro->body || macro->args_count != 1) {
@@ -1204,12 +1298,19 @@ checker_eval_import(struct checker *state, struct scope *curr_scope,
                     struct expr *path, struct decl *decl)
 {
     struct expr_access *access;
+    struct expr_macro *macro;
     enum import_status status;
     struct symbol *segment;
     struct binding *bind, *test;
     struct scope *scope;
     struct modfile *file;
     const char *workdir;
+
+    if (EXPR_IS_MACRO(path)) {
+        macro = EXPR_AS_MACRO(path);
+        bind = checker_macro_scope(state, macro, curr_scope);
+        return bind ? bind->module->scope : NULL;
+    }
 
     if (EXPR_IS_IDENT(path)) {
         segment = EXPR_AS_IDENT(path)->sym;
@@ -3560,11 +3661,18 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
                                             expr->expr.span);
     }
 
-    name = expr_path_leaf(expr->callee);
     macro = expr->macro;
     if (macro_is_invalid(macro)) {
         expr->expr.type = type_get_invalid();
         return false;
+    }
+
+    name = expr_path_leaf(expr->callee);
+
+    if (macro->tag == MACRO_SCOPE) {
+        type = checker_resolve_raw(state, &expr->expr);
+        expr->expr.type = type ? type : type_get_invalid();
+        return type != NULL;
     }
 
     if (macro->tag == MACRO_TYPEOF) {
@@ -4252,6 +4360,27 @@ checker_import_target(struct checker *state, struct expr *path)
         return EXPR_AS_IDENT(path)->sym;
     }
 
+    if (EXPR_IS_MACRO(path)) {
+        struct expr_macro *macro = EXPR_AS_MACRO(path);
+
+        if (!macro->macro) {
+            macro->macro = checker_resolve_macro(state, macro->callee,
+                                                 path->span);
+        }
+
+        if (macro_is_invalid(macro->macro))
+            return NULL;
+
+        // TODO: Allow macro expand here
+        if (macro->macro->tag != MACRO_SCOPE) {
+            TYCHK_ERROR(state, path->span,
+                        "Invalid expression in import path\n");
+            return NULL;
+        }
+
+        return expr_path_leaf(macro->callee);
+    }
+
     if (EXPR_IS_ACCESS(path)) {
         access = EXPR_AS_ACCESS(path);
 
@@ -4294,6 +4423,12 @@ checker_decl_import(struct checker *state, struct decl_import *decl)
     if (!path) {
         TYCHK_ERROR(state, decl->decl.span,
                     "Expected module path in import\n");
+        return false;
+    }
+
+    if (!extract && EXPR_IS_MACRO(path)) {
+        TYCHK_ERROR(state, path->span,
+                    "Import path must name a module member\n");
         return false;
     }
 
@@ -4832,6 +4967,7 @@ static bool
 checker_register_file(struct checker *state, struct modfile *file)
 {
     struct decl_module *mod;
+    struct binding *bind;
     struct scope *saved, *scope;
     bool ok;
 
@@ -4849,6 +4985,12 @@ checker_register_file(struct checker *state, struct modfile *file)
         SCOPE_SET_FLAG(scope, SCOPE_FILE);
         mod->module.scope = scope;
         scope->decl = file->decl;
+
+        bind = binding_make(scope, mod->sym, kind_get_module(),
+                            file->decl, 0);
+        bind->module = &mod->module;
+        bind->resolve = RESOLVE_DONE;
+        mod->decl.bind = bind;
     }
 
     saved = state->curr_scope;

@@ -11,7 +11,7 @@ main.lang:14: error: Symbol 'align' is not an attribute
 main.lang:17: error: Module 'M' has no member named 'missing'
    17 | #(M.missing)
       |   ^~~~~~~~~
-main.lang:20: error: Invalid attribute callee expression
+main.lang:20: error: Invalid attribute expression
    20 | #(1 + 2)
       | ^~~~~~~~
 info: Failed semantic analysis

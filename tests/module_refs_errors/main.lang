@@ -1,0 +1,40 @@
+module Outer {
+    module Inner {
+        proc bad_zero_args(): i32 {
+            return @scope()
+        }
+
+        proc bad_args(): i32 {
+            return @scope(0, 1)
+        }
+
+        proc bad_body(): i32 {
+            return @scope(0) { 1 }
+        }
+
+        proc bad_member(): i32 {
+            return @scope(1).missing()
+        }
+
+        proc bad_depth(): i32 {
+            return @scope(3).f()
+        }
+
+        proc bad_type(): i32 {
+            return @scope(true).f()
+        }
+
+        proc bad_const(x: i32): i32 {
+            return @scope(x).f()
+        }
+
+        proc bad_negative(): i32 {
+            return @scope(-2).f()
+        }
+    }
+}
+
+proc main(): i32 {
+    var a = @scope(1)
+    return 0
+}

@@ -1,0 +1,17 @@
+=== COMPILE EXIT: 1 ===
+main.lang:1: error: Symbol 'Inner' is not an attribute
+    1 | #(@scope(-1).Inner)
+      | ^~~~~~~~~~~~~~~~~~~
+main.lang:4: error: Module 'main' has no member named 'missing'
+    4 | #(@scope(-1).missing)
+      |   ^~~~~~~~~~~~~~~~~~
+main.lang:9: error: Module 'main' has no member named 'missing'
+    9 |         return @(@scope(1).missing)()
+      |                  ^~~~~~~~~~~~~~~~~
+main.lang:14: error: Symbol 'Inner' is not a macro
+   14 |     var c = @(@scope(-1).Inner)
+      |             ^~~~~~~~~~~~~~~~~~~
+main.lang:15: error: Module 'main' has no member named 'missing'
+   15 |     var d = @(@scope(-1).missing)
+      |               ^~~~~~~~~~~~~~~~~~
+info: Failed semantic analysis

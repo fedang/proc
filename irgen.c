@@ -1095,6 +1095,9 @@ irgen_expr_macro(struct irgen *state, struct expr_macro *expr)
             assert(expr->expand);
             return irgen_expr(state, expr->expand);
 
+        case MACRO_SCOPE:
+            return IRVAL_POISON();
+
         case MACRO_SIZEOF:
         case MACRO_ALIGNOF:
         case MACRO_COUNTOF:

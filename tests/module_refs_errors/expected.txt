@@ -1,0 +1,29 @@
+=== COMPILE EXIT: 1 ===
+main.lang:4: error: Expected 1 argument and no block for '@scope(N)'
+    4 |             return @scope()
+      |                    ^~~~~~~~
+main.lang:8: error: Expected 1 argument and no block for '@scope(N)'
+    8 |             return @scope(0, 1)
+      |                    ^~~~~~~~~~~~
+main.lang:12: error: Expected 1 argument and no block for '@scope(N)'
+   12 |             return @scope(0) { 1 }
+      |                    ^~~~~~~~~~~~~~~
+main.lang:16: error: Module 'Outer' has no member named 'missing'
+   16 |             return @scope(1).missing()
+      |                    ^~~~~~~~~~~~~~~~~
+main.lang:20: error: Macro '@scope(3)' found no enclosing module at that depth
+   20 |             return @scope(3).f()
+      |                    ^~~~~~~~~
+main.lang:24: error: Expected integer constant expression, but got 'bool'
+   24 |             return @scope(true).f()
+      |                           ^~~~
+main.lang:28: error: Expression is not a compile-time constant
+   28 |             return @scope(x).f()
+      |                           ^
+main.lang:32: error: Module 'main' has no member named 'f'
+   32 |             return @scope(-2).f()
+      |                    ^~~~~~~~~~~~
+main.lang:38: error: Macro '@scope(1)' found no enclosing module at that depth
+   38 |     var a = @scope(1)
+      |             ^~~~~~~~~
+info: Failed semantic analysis

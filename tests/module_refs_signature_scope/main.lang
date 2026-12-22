@@ -1,0 +1,33 @@
+sig OuterApi {
+    proc f(): i32
+}
+
+module Outer: OuterApi {
+    proc f(): i32 {
+        return ChildUnqualified.f() + ChildScope.f()
+    }
+
+    module ChildUnqualified: OuterApi {
+        sig OuterApi {
+            proc g(): i32
+        }
+
+        proc f(): i32 {
+            return 1
+        }
+    }
+
+    module ChildScope: @scope(0) {
+        sig OuterApi {
+            proc g(): i32
+        }
+
+        proc f(): i32 {
+            return 2
+        }
+    }
+}
+
+proc main(): i32 {
+    return Outer.f() - 3
+}

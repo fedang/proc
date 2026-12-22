@@ -142,6 +142,9 @@ bool bind_is_valid(const struct binding *bind);
 struct scope *scope_make(struct symbol *name, struct symbol *prefix,
                          struct scope *parent, struct modfile *file);
 
+struct binding *binding_make(struct scope *scope, struct symbol *sym,
+                             struct kind *kind, struct decl *decl, int flags);
+
 struct binding *scope_push(struct scope *scope, struct symbol *sym,
                            struct kind *kind, struct decl *decl, int flags);
 

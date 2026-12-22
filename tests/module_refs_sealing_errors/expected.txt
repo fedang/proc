@@ -1,0 +1,17 @@
+=== COMPILE EXIT: 1 ===
+main.lang:18: error: Symbol 'secret' is not exposed by signature 'Api' of module 'Sealed'
+   18 |             return @scope(1).Sealed.secret()
+      |                    ^~~~~~~~~~~~~~~~~~~~~~~
+main.lang:1: info: Module 'Sealed' is sealed by signature declared here
+    1 | sig Api {
+      | ^~~~~~~~~~
+    2 |     proc f(): i32
+    3 | }
+      |
+main.lang:11: info: Symbol 'secret' was declared in module 'Sealed' here
+   11 |         proc secret(): i32 {
+      |         ^~~~~~~~~~~~~~~~~~~~~
+   12 |             return 2
+   13 |         }
+      |
+info: Failed semantic analysis
