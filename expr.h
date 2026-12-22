@@ -159,7 +159,7 @@ struct expr_call {
     struct expr expr;
     struct expr *op;
     size_t args_count;
-    struct expr *args[];
+    struct expr **args;
 };
 
 struct expr_index {
@@ -181,7 +181,7 @@ struct expr_array {
     struct expr expr;
     unsigned slot;
     size_t args_count;
-    struct expr *args[];
+    struct expr **args;
 };
 
 struct expr_struct {
@@ -189,7 +189,7 @@ struct expr_struct {
     struct expr *op;
     unsigned slot;
     size_t fields_count;
-    struct struct_init fields[];
+    struct struct_init *fields;
 };
 
 struct expr_sig {
@@ -207,13 +207,13 @@ struct expr_macro {
     unsigned slot;
     unsigned idx_slot;
     size_t args_count;
-    struct expr *args[];
+    struct expr **args;
 };
 
 struct expr_block {
     struct expr expr;
     size_t items_count;
-    struct decl *items[];
+    struct decl **items;
 };
 
 struct expr_if {
@@ -273,22 +273,24 @@ struct expr *expr_make_binop(struct expr *op_lhs, struct expr *op_rhs,
 
 struct expr *expr_make_unop(struct expr *op, enum unop_tag unop);
 
-struct expr *expr_make_call(struct expr *op, size_t args_count);
+struct expr *expr_make_call(struct expr *op, struct expr **args,
+                            size_t args_count);
 
 struct expr *expr_make_index(struct expr *op, struct expr *index);
 
 struct expr *expr_make_access(struct expr *op, struct symbol *field);
 
-struct expr *expr_make_array(size_t args_count);
+struct expr *expr_make_array(struct expr **args, size_t args_count);
 
-struct expr *expr_make_struct(struct expr *op, size_t fields_count);
+struct expr *expr_make_struct(struct expr *op, struct struct_init *fields,
+                              size_t fields_count);
 
 struct expr *expr_make_sig(struct expr *block);
 
 struct expr *expr_make_macro(struct expr *callee, struct expr *body,
-                             size_t args_count);
+                             struct expr **args, size_t args_count);
 
-struct expr *expr_make_block(size_t items_count);
+struct expr *expr_make_block(struct decl **items, size_t items_count);
 
 struct expr *expr_make_if(struct expr *cond, struct expr *b_true,
                           struct expr *b_false);

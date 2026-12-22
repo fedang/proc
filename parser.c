@@ -407,11 +407,7 @@ parser_expr_block(struct parser *state, struct expr **expr)
 
     parser_pop_flags(state, flags);
 
-    *expr = expr_make_block(items_count);
-    if (items_count > 0) {
-        memcpy(EXPR_AS_BLOCK(*expr)->items, scratch_data(&scratch),
-               items_count * sizeof(struct decl *));
-    }
+    *expr = expr_make_block(scratch_data(&scratch), items_count);
     expr_set_span(*expr, span_merge(start, parser_prev(state)->span));
     scratch_end(&scratch);
     parser_leave(state);
@@ -691,11 +687,7 @@ parser_expr_struct(struct parser *state, struct expr *op, struct expr **expr)
 
     parser_pop_flags(state, flags);
 
-    *expr = expr_make_struct(op, fields_count);
-    if (fields_count > 0) {
-        memcpy(EXPR_AS_STRUCT(*expr)->fields, scratch_data(&scratch),
-               fields_count * sizeof(struct struct_init));
-    }
+    *expr = expr_make_struct(op, scratch_data(&scratch), fields_count);
     scratch_end(&scratch);
     return true;
 
@@ -741,11 +733,7 @@ parser_expr_array(struct parser *state, struct expr **expr)
         }
     }
 
-    *expr = expr_make_array(items_count);
-    if (items_count > 0) {
-        memcpy(EXPR_AS_ARRAY(*expr)->args, scratch_data(&scratch),
-               items_count * sizeof(struct expr *));
-    }
+    *expr = expr_make_array(scratch_data(&scratch), items_count);
 
 done:
     parser_pop_flags(state, flags);
@@ -818,11 +806,7 @@ parser_expr_macro(struct parser *state, struct expr **expr)
             goto fail;
     }
 
-    *expr = expr_make_macro(callee, body, args_count);
-    if (args_count > 0) {
-        memcpy(EXPR_AS_MACRO(*expr)->args, scratch_data(&scratch),
-               args_count * sizeof(struct expr *));
-    }
+    *expr = expr_make_macro(callee, body, scratch_data(&scratch), args_count);
     scratch_end(&scratch);
     return true;
 
@@ -1024,11 +1008,7 @@ parser_expr_call(struct parser *state, struct expr *op, struct expr **expr)
     if (!parser_arguments(state, &scratch, &args_count))
         goto fail;
 
-    *expr = expr_make_call(op, args_count);
-    if (args_count > 0) {
-        memcpy(EXPR_AS_CALL(*expr)->args, scratch_data(&scratch),
-               args_count * sizeof(struct expr *));
-    }
+    *expr = expr_make_call(op, scratch_data(&scratch), args_count);
 
     parser_pop_flags(state, flags);
     scratch_end(&scratch);
@@ -1669,11 +1649,7 @@ parser_module(struct parser *state, struct decl **decl)
     /*
      * Simulate parser_expr_block and create the block manually
      */
-    block = expr_make_block(items_count);
-    if (items_count > 0) {
-        memcpy(EXPR_AS_BLOCK(block)->items, scratch_data(&scratch),
-               items_count * sizeof(struct decl *));
-    }
+    block = expr_make_block(scratch_data(&scratch), items_count);
     scratch_end(&scratch);
     expr_set_span(block, span);
 

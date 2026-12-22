@@ -1,4 +1,5 @@
 #include <stdlib.h>
+#include <string.h>
 #include <assert.h>
 
 #include "expr.h"
@@ -14,6 +15,19 @@ expr_make(size_t size, enum expr_tag tag)
     expr = arena_alloc_zero(&arena_ast, size);
     expr->tag = tag;
     return expr;
+}
+
+static void *
+expr_copy_array(const void *items, size_t count, size_t size)
+{
+    void *copy;
+
+    if (count == 0)
+        return NULL;
+
+    copy = arena_alloc(&arena_ast, count * size);
+    memcpy(copy, items, count * size);
+    return copy;
 }
 
 struct expr *
@@ -56,15 +70,14 @@ expr_make_unop(struct expr *op, enum unop_tag unop)
 }
 
 struct expr *
-expr_make_call(struct expr *op, size_t args_count)
+expr_make_call(struct expr *op, struct expr **args, size_t args_count)
 {
     struct expr_call *expr;
-    size_t size;
 
-    size = sizeof(struct expr_call) + args_count * sizeof(struct expr *);
-    expr = expr_make(size, EXPR_CALL);
+    expr = expr_make(sizeof(struct expr_call), EXPR_CALL);
     expr->op = op;
     expr->args_count = args_count;
+    expr->args = expr_copy_array(args, args_count, sizeof(*args));
     return &expr->expr;
 }
 
@@ -91,27 +104,26 @@ expr_make_access(struct expr *op, struct symbol *field)
 }
 
 struct expr *
-expr_make_array(size_t args_count)
+expr_make_array(struct expr **args, size_t args_count)
 {
     struct expr_array *expr;
-    size_t size;
 
-    size = sizeof(struct expr_array) + args_count * sizeof(struct expr *);
-    expr = expr_make(size, EXPR_ARRAY);
+    expr = expr_make(sizeof(struct expr_array), EXPR_ARRAY);
     expr->args_count = args_count;
+    expr->args = expr_copy_array(args, args_count, sizeof(*args));
     return &expr->expr;
 }
 
 struct expr *
-expr_make_struct(struct expr *op, size_t fields_count)
+expr_make_struct(struct expr *op, struct struct_init *fields,
+                 size_t fields_count)
 {
     struct expr_struct *expr;
-    size_t size;
 
-    size = sizeof(struct expr_struct) + fields_count * sizeof(struct struct_init);
-    expr = expr_make(size, EXPR_STRUCT);
+    expr = expr_make(sizeof(struct expr_struct), EXPR_STRUCT);
     expr->op = op;
     expr->fields_count = fields_count;
+    expr->fields = expr_copy_array(fields, fields_count, sizeof(*fields));
     return &expr->expr;
 }
 
@@ -126,28 +138,27 @@ expr_make_sig(struct expr *block)
 }
 
 struct expr *
-expr_make_macro(struct expr *callee, struct expr *body, size_t args_count)
+expr_make_macro(struct expr *callee, struct expr *body,
+                struct expr **args, size_t args_count)
 {
     struct expr_macro *expr;
-    size_t size;
 
-    size = sizeof(struct expr_macro) + args_count * sizeof(struct expr *);
-    expr = expr_make(size, EXPR_MACRO);
+    expr = expr_make(sizeof(struct expr_macro), EXPR_MACRO);
     expr->callee = callee;
     expr->body = body;
     expr->args_count = args_count;
+    expr->args = expr_copy_array(args, args_count, sizeof(*args));
     return &expr->expr;
 }
 
 struct expr *
-expr_make_block(size_t items_count)
+expr_make_block(struct decl **items, size_t items_count)
 {
     struct expr_block *expr;
-    size_t size;
 
-    size = sizeof(struct expr_block) + items_count * sizeof(struct decl *);
-    expr = expr_make(size, EXPR_BLOCK);
+    expr = expr_make(sizeof(struct expr_block), EXPR_BLOCK);
     expr->items_count = items_count;
+    expr->items = expr_copy_array(items, items_count, sizeof(*items));
     return &expr->expr;
 }
 
