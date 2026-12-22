@@ -1,0 +1,14 @@
+=== COMPILE EXIT: 1 ===
+main.lang:1: error: Parameter 'x' requires a type annotation
+    1 | proc missing_type(x) {
+      |                   ^
+main.lang:4: error: Expected parameter name before ':'
+    4 | proc bad_name(1: i32) {
+      |               ^
+main.lang:7: error: Expected procedure parameter of the form 'name: type'
+    7 | proc bad_shape(x + 1) {
+      |                ^~~~~
+main.lang:11: error: Operator ':' can only be used in parameter lists
+   11 |     var a = (x: i32)
+      |              ^~~~~~
+info: Failed semantic analysis

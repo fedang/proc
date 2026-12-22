@@ -1,7 +1,7 @@
 === COMPILE EXIT: 1 ===
-badparse/module.lang:1: error: Expected arg name
-    1 | proc x( {
-      |         ^
+badparse/module.lang:2: error: Expected '}' after block body
+    2 | 
+      | 
 badlex/module.lang:1: error: Expected expression
     1 | var s: *u8 = "abc
       |              ^~~~~

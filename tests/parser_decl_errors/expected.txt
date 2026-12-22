@@ -35,16 +35,16 @@ main.lang:22: error: Expected procedure name
 main.lang:23: error: Expected '(' after function name
    23 | proc p ;
       |        ^
-main.lang:24: error: Expected arg name
+main.lang:24: error: Expected expression
    24 | proc p( ;
       |         ^
-main.lang:25: error: Expected ':' after arg name
+main.lang:25: error: Expected ')' after argument list
    25 | proc p(a ;
       |          ^
 main.lang:26: error: Expected expression
    26 | proc p(a: ;
       |           ^
-main.lang:27: error: Expected ')' after function args
+main.lang:27: error: Expected ')' after argument list
    27 | proc p(a: i32 ;
       |               ^
 main.lang:28: error: Expected expression

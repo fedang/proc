@@ -74,6 +74,7 @@ struct decl_proc {
     struct type *out;
     struct expr *body;
     size_t args_count;
+    struct expr **args_expr;
     struct proc_arg *args;
 };
 
@@ -155,7 +156,7 @@ decl_set_attrs(struct decl *decl, struct attr_list *attrs)
 }
 
 struct decl *decl_make_proc(struct symbol *sym, struct expr *out,
-                            struct proc_arg *args, size_t args_count,
+                            struct expr **args, size_t args_count,
                             struct expr *body);
 
 struct decl *decl_make_struct(struct symbol *sym, struct struct_field *fields,

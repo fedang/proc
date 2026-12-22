@@ -4,6 +4,7 @@
 #include <inttypes.h>
 
 #include "checker.h"
+#include "arena.h"
 #include "report.h"
 #include "scratch.h"
 #include "sig.h"
@@ -1730,6 +1731,59 @@ checker_resolve_module(struct checker *state, struct decl_module *mod)
 }
 
 static bool
+checker_check_proc_args(struct checker *state, struct decl_proc *proc)
+{
+    struct proc_arg *args;
+    struct expr *arg, *lhs;
+    struct expr_binop *binop;
+    bool ok = true;
+    size_t i;
+
+    if (proc->args || proc->args_count == 0)
+        return true;
+
+    args = arena_alloc_zero(&arena_ast,
+                            proc->args_count * sizeof(struct proc_arg));
+    for (i = 0; i < proc->args_count; i++) {
+        arg = proc->args_expr[i];
+        if (EXPR_IS_BINOP(arg) &&
+            EXPR_AS_BINOP(arg)->binop == BINOP_COLON) {
+            binop = EXPR_AS_BINOP(arg);
+            lhs = binop->op_lhs;
+
+            if (!EXPR_IS_IDENT(lhs)) {
+                report_error(&lhs->span,
+                             "Expected parameter name before ':'\n");
+                args[i].sym = symbol_underscore;
+                args[i].type = type_get_invalid();
+                ok = false;
+                continue;
+            }
+
+            args[i].sym = EXPR_AS_IDENT(lhs)->sym;
+            args[i].attrs = lhs->attrs;
+            args[i].type_expr = binop->op_rhs;
+        } else if (EXPR_IS_IDENT(arg)) {
+            report_error(&arg->span,
+                         "Parameter '%pS' requires a type annotation\n",
+                         EXPR_AS_IDENT(arg)->sym);
+            args[i].sym = EXPR_AS_IDENT(arg)->sym;
+            args[i].type = type_get_invalid();
+            ok = false;
+        } else {
+            report_error(&arg->span,
+                         "Expected procedure parameter of the form 'name: type'\n");
+            args[i].sym = symbol_underscore;
+            args[i].type = type_get_invalid();
+            ok = false;
+        }
+    }
+
+    proc->args = args;
+    return ok;
+}
+
+static bool
 checker_resolve_binding_span(struct checker *state, struct binding *bind,
                              const struct span *span)
 {
@@ -1874,6 +1928,10 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                 ok = false;
             }
 
+            if (!checker_check_proc_args(state, proc)) {
+                ok = false;
+            }
+
             if (!checker_resolve_type(state, proc->out_expr, &proc->out)) {
                 ok = false;
             } else if (!type_is_sized(proc->out)) {
@@ -1887,7 +1945,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
             for (i = 0; i < proc->args_count; i++) {
                 ptr = &proc->args[i];
 
-                if (ptr->sym != symbol_underscore) {
+                if (ptr->sym != symbol_underscore && ptr->sym) {
                     for (j = 0; j < i; j++) {
                         prev = &proc->args[j];
                         if (prev->sym == ptr->sym) {
@@ -1899,6 +1957,9 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                         }
                     }
                 }
+
+                if (ptr->type && type_is_invalid(ptr->type))
+                    continue;
 
                 if (!checker_resolve_type(state, ptr->type_expr, &ptr->type)) {
                     ok = false;
@@ -2647,6 +2708,13 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr,
                    struct type *target)
 {
     struct type *lhs_target, *rhs_target, *op_type;
+
+    if (expr->binop == BINOP_COLON) {
+        report_error(&expr->expr.span,
+                     "Operator ':' can only be used in parameter lists\n");
+        expr->expr.type = type_get_invalid();
+        return false;
+    }
 
     if (expr->binop == BINOP_ARROW) {
         report_error(&expr->expr.span,
@@ -4343,6 +4411,7 @@ static struct symbol *
 checker_import_target(struct checker *state, struct expr *path)
 {
     struct expr_access *access;
+    struct expr_macro *macro;
 
     if (!checker_reject_attrs(state, path->attrs, "imports"))
         return NULL;
@@ -4352,7 +4421,7 @@ checker_import_target(struct checker *state, struct expr *path)
     }
 
     if (EXPR_IS_MACRO(path)) {
-        struct expr_macro *macro = EXPR_AS_MACRO(path);
+        macro  = EXPR_AS_MACRO(path);
 
         if (!macro->macro) {
             macro->macro = checker_resolve_macro(state, macro->callee,

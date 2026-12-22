@@ -1,0 +1,13 @@
+proc missing_type(x) {
+}
+
+proc bad_name(1: i32) {
+}
+
+proc bad_shape(x + 1) {
+}
+
+proc main(): i32 {
+    var a = (x: i32)
+    return 0
+}

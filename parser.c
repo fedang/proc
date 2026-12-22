@@ -1057,6 +1057,7 @@ parser_token_prec(enum token_tag tag)
         [TOKEN_STAREQ] = 1,
         [TOKEN_SLASHEQ] = 1,
         [TOKEN_PERCEQ] = 1,
+        [TOKEN_COLON] = 2,
         [TOKEN_DOTDOT] = 2,
         [TOKEN_OROR] = 3,
         [TOKEN_ANDAND] = 4,
@@ -1118,6 +1119,7 @@ parser_token_binop(enum token_tag tag)
         [TOKEN_STAREQ] = BINOP_MUL_SET,
         [TOKEN_SLASHEQ] = BINOP_DIV_SET,
         [TOKEN_PERCEQ] = BINOP_MOD_SET,
+        [TOKEN_COLON] = BINOP_COLON,
         [TOKEN_ARROW] = BINOP_ARROW,
         [TOKEN_DOTDOT] = BINOP_RANGE,
     };
@@ -1238,13 +1240,13 @@ parser_expr_prec(struct parser *state, struct expr **expr, unsigned base_prec)
 static bool
 parser_decl_proc(struct parser *state, struct decl **decl)
 {
-    struct symbol *sym, *arg_sym;
-    struct expr *out, *arg_type;
+    struct symbol *sym;
+    struct expr *out;
     struct expr *body;
     struct scratch_frame scratch;
-    struct proc_arg *slot;
     size_t args_count;
     struct span start;
+    int flags;
 
     start = parser_prev(state)->span;
 
@@ -1257,28 +1259,12 @@ parser_decl_proc(struct parser *state, struct decl **decl)
     args_count = 0;
     scratch_begin(&scratch);
 
-    if (!parser_match(state, TOKEN_RPAREN)) {
-        do {
-            if (!parser_check_sym(state, &arg_sym, "Expected arg name"))
-                goto fail;
-
-            if (!parser_check(state, TOKEN_COLON, "Expected ':' after arg name"))
-                goto fail;
-
-            arg_type = NULL;
-            if (!parser_expr_strict(state, &arg_type, 2))
-                goto fail;
-
-            slot = scratch_append(&scratch, sizeof(struct proc_arg));
-            memset(slot, 0, sizeof(struct proc_arg));
-            slot->sym = arg_sym;
-            slot->type_expr = arg_type;
-            args_count++;
-        } while (parser_match(state, TOKEN_COMMA));
-
-        if (!parser_check(state, TOKEN_RPAREN, "Expected ')' after function args"))
-            goto fail;
+    flags = parser_push_flags(state, PARSER_PARENS);
+    if (!parser_arguments(state, &scratch, &args_count)) {
+        parser_pop_flags(state, flags);
+        goto fail;
     }
+    parser_pop_flags(state, flags);
 
     out = NULL;
     if (parser_match(state, TOKEN_COLON)) {
@@ -1493,13 +1479,11 @@ parser_decl_attr(struct parser *state, struct decl **decl)
 
     if (parser_match(state, TOKEN_LPAREN)) {
         flags = parser_push_flags(state, PARSER_PARENS);
-
         if (!parser_arguments(state, &scratch, &args_count)) {
             parser_pop_flags(state, flags);
             scratch_end(&scratch);
             return false;
         }
-
         parser_pop_flags(state, flags);
     }
 

@@ -1,0 +1,6 @@
+attr X(a: expr, b, c, #rest d: [expr])
+attr Y(a: int, b: bool)
+
+proc main(): i32 {
+    return 0
+}

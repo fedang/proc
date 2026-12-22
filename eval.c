@@ -474,7 +474,9 @@ eval_expr_binop(struct eval *state, struct expr_binop *expr, struct value *out)
         return eval_binop_compare(state, expr, lhs, rhs, out);
     }
 
-    if (expr->binop == BINOP_RANGE || expr->binop == BINOP_ARROW)
+    if (expr->binop == BINOP_COLON ||
+        expr->binop == BINOP_RANGE ||
+        expr->binop == BINOP_ARROW)
         return EVAL_NOT_CONST;
 
     if (lhs.tag != VALUE_INTEGER || rhs.tag != VALUE_INTEGER)
