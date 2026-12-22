@@ -74,7 +74,7 @@ struct decl_proc {
     struct type *out;
     struct expr *body;
     size_t args_count;
-    struct proc_arg args[];
+    struct proc_arg *args;
 };
 
 struct decl_macro {
@@ -88,7 +88,7 @@ struct decl_struct {
     struct symbol *sym;
     struct type *type;
     size_t fields_count;
-    struct struct_field fields[];
+    struct struct_field *fields;
 };
 
 struct decl_type {
@@ -139,7 +139,7 @@ struct decl_attr {
     struct symbol *sym;
     struct attr attr;
     size_t args_count;
-    struct expr *args[];
+    struct expr **args;
 };
 
 static inline void

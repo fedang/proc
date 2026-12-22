@@ -14,21 +14,31 @@ decl_make(size_t size, enum decl_tag tag)
     return decl;
 }
 
+static void *
+decl_copy_array(const void *items, size_t count, size_t size)
+{
+    void *copy;
+
+    if (count == 0)
+        return NULL;
+
+    copy = arena_alloc(&arena_ast, count * size);
+    memcpy(copy, items, count * size);
+    return copy;
+}
+
 struct decl *
 decl_make_proc(struct symbol *sym, struct expr *out,
                struct proc_arg *args, size_t args_count, struct expr *body)
 {
     struct decl_proc *decl;
-    size_t size;
 
-    size = sizeof(struct decl_proc) + args_count * sizeof(struct proc_arg);
-    decl = decl_make(size, DECL_PROC);
+    decl = decl_make(sizeof(struct decl_proc), DECL_PROC);
     decl->sym = sym;
     decl->out_expr = out;
     decl->body = body;
     decl->args_count = args_count;
-    if (args_count > 0)
-        memcpy(decl->args, args, args_count * sizeof(struct proc_arg));
+    decl->args = decl_copy_array(args, args_count, sizeof(*args));
     return &decl->decl;
 }
 
@@ -37,14 +47,11 @@ decl_make_struct(struct symbol *sym, struct struct_field *fields,
                  size_t fields_count)
 {
     struct decl_struct *decl;
-    size_t size;
 
-    size = sizeof(struct decl_struct) + fields_count * sizeof(struct struct_field);
-    decl = decl_make(size, DECL_STRUCT);
+    decl = decl_make(sizeof(struct decl_struct), DECL_STRUCT);
     decl->sym = sym;
     decl->fields_count = fields_count;
-    if (fields_count > 0)
-        memcpy(decl->fields, fields, fields_count * sizeof(struct struct_field));
+    decl->fields = decl_copy_array(fields, fields_count, sizeof(*fields));
     return &decl->decl;
 }
 
@@ -120,15 +127,12 @@ struct decl *
 decl_make_attr(struct symbol *sym, struct expr **args, size_t args_count)
 {
     struct decl_attr *decl;
-    size_t size;
 
-    size = sizeof(struct decl_attr) + args_count * sizeof(struct expr *);
-    decl = decl_make(size, DECL_ATTR);
+    decl = decl_make(sizeof(struct decl_attr), DECL_ATTR);
     decl->sym = sym;
     decl->attr.tag = ATTR_USER;
     decl->attr.decl = decl;
     decl->args_count = args_count;
-    if (args_count > 0)
-        memcpy(decl->args, args, args_count * sizeof(struct expr *));
+    decl->args = decl_copy_array(args, args_count, sizeof(*args));
     return &decl->decl;
 }
