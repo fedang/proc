@@ -1626,7 +1626,7 @@ irgen_hoist_expr(struct irgen *state, struct expr *expr)
 static void
 irgen_decl_proc(struct irgen *state, struct decl_proc *decl)
 {
-    struct proc_arg *ptr;
+    struct param *ptr;
     struct symbol *link_sym;
     struct irval slot;
     unsigned reg, i, k;
@@ -1634,6 +1634,8 @@ irgen_decl_proc(struct irgen *state, struct decl_proc *decl)
     if (!BIND_IS_EMIT(decl->decl.bind))
         return;
 
+    INVARIANT(decl->args_count == 0 || decl->args,
+              "Procedure '%pS' has unlowered parameters", decl->sym);
     link_sym = irgen_link_sym(state, &decl->decl);
 
     /*

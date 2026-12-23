@@ -1,0 +1,7 @@
+attr A(x, #rest xs)
+attr B(#rest xs)
+attr C(x, y, #rest xs)
+
+proc main(): i32 {
+    return 0
+}

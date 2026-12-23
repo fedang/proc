@@ -1,0 +1,10 @@
+attr DuplicateRest(a, #rest b, #rest c)
+attr TrailingBody(a, #body b, c)
+attr PositionalAfterRest(a, #rest b, c)
+attr RestArgs(a, #rest(1) b)
+attr BodyDisallowed(a, #body b)
+attr BodyArgs(a, #body(1) b)
+
+proc main(): i32 {
+    return 0
+}

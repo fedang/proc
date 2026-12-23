@@ -8,6 +8,7 @@
 #include "report.h"
 #include "scratch.h"
 #include "sig.h"
+#include "shaper.h"
 
 static bool checker_resolve_type(struct checker *state, struct expr *expr,
                                  struct type **type);
@@ -1757,59 +1758,6 @@ checker_resolve_module(struct checker *state, struct decl_module *mod)
 }
 
 static bool
-checker_check_proc_args(struct checker *state, struct decl_proc *proc)
-{
-    struct proc_arg *args;
-    struct expr *arg, *lhs;
-    struct expr_binop *binop;
-    bool ok = true;
-    size_t i;
-
-    if (proc->args || proc->args_count == 0)
-        return true;
-
-    args = arena_alloc_zero(&arena_ast,
-                            proc->args_count * sizeof(struct proc_arg));
-    for (i = 0; i < proc->args_count; i++) {
-        arg = proc->args_expr[i];
-        if (EXPR_IS_BINOP(arg) &&
-            EXPR_AS_BINOP(arg)->binop == BINOP_COLON) {
-            binop = EXPR_AS_BINOP(arg);
-            lhs = binop->op_lhs;
-
-            if (!EXPR_IS_IDENT(lhs)) {
-                report_error(&lhs->span,
-                             "Expected parameter name before ':'");
-                args[i].sym = symbol_underscore;
-                args[i].type = type_get_invalid();
-                ok = false;
-                continue;
-            }
-
-            args[i].sym = EXPR_AS_IDENT(lhs)->sym;
-            args[i].attrs = lhs->attrs;
-            args[i].type_expr = binop->op_rhs;
-        } else if (EXPR_IS_IDENT(arg)) {
-            report_error(&arg->span,
-                         "Parameter '%pS' requires a type annotation",
-                         EXPR_AS_IDENT(arg)->sym);
-            args[i].sym = EXPR_AS_IDENT(arg)->sym;
-            args[i].type = type_get_invalid();
-            ok = false;
-        } else {
-            report_error(&arg->span,
-                         "Expected procedure parameter of the form 'name: type'");
-            args[i].sym = symbol_underscore;
-            args[i].type = type_get_invalid();
-            ok = false;
-        }
-    }
-
-    proc->args = args;
-    return ok;
-}
-
-static bool
 checker_resolve_binding_span(struct checker *state, struct binding *bind,
                              const struct span *span)
 {
@@ -1819,7 +1767,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
     struct decl_var *var;
     struct type *type, **slot;
     struct scratch_frame scratch;
-    struct proc_arg *ptr, *prev;
+    struct param *ptr, *prev;
     struct scope *saved, *scope;
     struct binding *inner, **deps;
     size_t i, j, count;
@@ -1954,7 +1902,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                 ok = false;
             }
 
-            if (!checker_check_proc_args(state, proc)) {
+            if (!proc->args && proc->args_count > 0) {
                 ok = false;
             }
 
@@ -1968,7 +1916,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                 proc->out = type_get_invalid();
             }
 
-            for (i = 0; i < proc->args_count; i++) {
+            for (i = 0; proc->args && i < proc->args_count; i++) {
                 ptr = &proc->args[i];
 
                 if (ptr->sym != symbol_underscore && ptr->sym) {
@@ -2000,7 +1948,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
 
             if (ok) {
                 scratch_begin(&scratch);
-                for (i = 0; i < proc->args_count; i++) {
+                for (i = 0; proc->args && i < proc->args_count; i++) {
                     slot = scratch_append(&scratch, sizeof(struct type *));
                     *slot = proc->args[i].type;
                 }
@@ -4412,8 +4360,6 @@ checker_expr(struct checker *state, struct expr *expr,
  */
 static bool checker_register_decl(struct checker *state, struct decl *decl);
 
-static bool checker_register_file(struct checker *state, struct modfile *file);
-
 static bool checker_validate_module(struct checker *state,
                                     struct decl_module *mod);
 
@@ -5074,6 +5020,7 @@ checker_register_file(struct checker *state, struct modfile *file)
         return true;
 
     file->registered = true;
+    ok = shaper_decl(file->decl);
 
     mod = DECL_AS_MODULE(file->decl);
     if (!mod->module.scope) {
@@ -5095,7 +5042,9 @@ checker_register_file(struct checker *state, struct modfile *file)
     saved = state->curr_scope;
     state->curr_scope = mod->module.scope;
 
-    ok = checker_register_module(state, mod);
+    if (!checker_register_module(state, mod)) {
+        ok = false;
+    }
 
     state->curr_scope = saved;
     return ok;
@@ -5182,7 +5131,7 @@ checker_validate_decl(struct checker *state, struct decl *decl)
     struct decl_module *mod;
     struct decl_proc *proc;
     struct decl_var *var;
-    struct proc_arg *ptr;
+    struct param *ptr;
     struct local_frame frame;
     size_t i;
     bool ok = true;
@@ -5261,7 +5210,7 @@ checker_validate_decl(struct checker *state, struct decl *decl)
                 return true;
 
             checker_local_begin(state, &frame, proc->out);
-            for (i = 0; i < proc->args_count; i++) {
+            for (i = 0; proc->args && i < proc->args_count; i++) {
                 ptr = &proc->args[i];
                 if (ptr->sym != symbol_underscore) {
                     ptr->slot = checker_local_push(state, ptr->sym, ptr->type, false);

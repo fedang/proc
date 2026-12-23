@@ -38,7 +38,7 @@ struct scope;
 
 struct binding;
 
-struct proc_arg {
+struct param {
     struct attr_list *attrs;
     struct expr *type_expr;
     struct type *type;
@@ -75,13 +75,16 @@ struct decl_proc {
     struct expr *body;
     size_t args_count;
     struct expr **args_expr;
-    struct proc_arg *args;
+    struct param *args;
 };
 
 struct decl_macro {
     struct decl decl;
     struct symbol *sym;
     struct macro macro;
+    size_t args_count;
+    struct expr **args_expr;
+    struct param *args;
 };
 
 struct decl_struct {
@@ -140,7 +143,8 @@ struct decl_attr {
     struct symbol *sym;
     struct attr attr;
     size_t args_count;
-    struct expr **args;
+    struct expr **args_expr;
+    struct param *args;
 };
 
 static inline void

@@ -125,7 +125,7 @@ decl_make_expr(struct expr *expr)
 }
 
 struct decl *
-decl_make_attr(struct symbol *sym, struct expr **args, size_t args_count)
+decl_make_attr(struct symbol *sym, struct expr **args_expr, size_t args_count)
 {
     struct decl_attr *decl;
 
@@ -134,6 +134,7 @@ decl_make_attr(struct symbol *sym, struct expr **args, size_t args_count)
     decl->attr.tag = ATTR_USER;
     decl->attr.decl = decl;
     decl->args_count = args_count;
-    decl->args = decl_copy_array(args, args_count, sizeof(*args));
+    decl->args_expr = decl_copy_array(args_expr, args_count,
+                                      sizeof(*args_expr));
     return &decl->decl;
 }
