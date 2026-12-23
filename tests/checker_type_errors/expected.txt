@@ -1,4 +1,22 @@
 === COMPILE EXIT: 1 ===
+main.lang:10: error: Field 'a' declared more than once
+   10 | var dup_anon: struct { a: i32; a: i64 } = @zero()
+      |                                ^
+main.lang:11: error: Invalid unary operator in type
+   11 | type BadUnary = (-i32)
+      |                  ^~~~
+main.lang:12: error: Invalid binary operator in type
+   12 | type BadBinary = (i32 + i64)
+      |                   ^~~~~~~~~
+main.lang:13: error: Array types are '[type, count]', not 'type[count]'
+   13 | type BadIndex = i32[2]
+      |                 ^~~~~~
+main.lang:14: error: Expected '[type]' or '[type, count]' for array/slice
+   14 | type BadArray = [i32, 1, 2]
+      |                 ^~~~~~~~~~~
+main.lang:23: error: Named struct literal is not a type
+   23 | type BadNamed = (S { a = 1 })
+      |                  ^~~~~~~~~~~
 main.lang:2: error: Unknown type 'NoSuchType'
     2 | type BadAlias = NoSuchType
       |                 ^~~~~~~~~~
@@ -20,21 +38,6 @@ main.lang:8: error: Array element type 'O' is unsized
 main.lang:9: error: Anonymous struct field 'a' has unsized type 'O'
     9 | var unsized_anon: struct { a: O } = @zero()
       |                               ^
-main.lang:10: error: Field 'a' declared more than once
-   10 | var dup_anon: struct { a: i32; a: i64 } = @zero()
-      |                                ^
-main.lang:11: error: Invalid unary operator in type
-   11 | type BadUnary = (-i32)
-      |                  ^~~~
-main.lang:12: error: Invalid binary operator in type
-   12 | type BadBinary = (i32 + i64)
-      |                   ^~~~~~~~~
-main.lang:13: error: Array types are '[type, count]', not 'type[count]'
-   13 | type BadIndex = i32[2]
-      |                 ^~~~~~
-main.lang:14: error: Expected '[type]' or '[type, count]' for array/slice
-   14 | type BadArray = [i32, 1, 2]
-      |                 ^~~~~~~~~~~
 main.lang:15: error: Unknown macro '@sizeof'
    15 | type BadMacro = @sizeof(i32)
       |                 ^~~~~~~~~~~~
@@ -59,9 +62,6 @@ main.lang:21: error: Unknown type 'Missing'
 main.lang:22: error: Undefined variable 'does_not_exist'
    22 | type BadSigArg = @type_of(does_not_exist)
       |                           ^~~~~~~~~~~~~~
-main.lang:23: error: Named struct literal is not a type
-   23 | type BadNamed = (S { a = 1 })
-      |                  ^~~~~~~~~~~
 main.lang:24: error: Unknown type 'Missing'
    24 | type BadMemberUnknown = Missing.member
       |                         ^~~~~~~

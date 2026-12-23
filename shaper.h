@@ -11,4 +11,6 @@ bool shaper_decl(struct decl *decl);
 
 bool shaper_expr(struct expr *expr);
 
+bool shaper_type(struct expr *expr);
+
 #endif

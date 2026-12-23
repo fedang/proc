@@ -985,11 +985,8 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
 
         case EXPR_UNOP:
             unop = EXPR_AS_UNOP(expr);
-            if (unop->unop != UNOP_DEREF) {
-                report_error(&expr->span,
-                             "Invalid unary operator in type");
+            if (unop->unop != UNOP_DEREF)
                 return NULL;
-            }
 
             type = checker_resolve_raw(state, unop->op);
             if (!type || type_is_invalid(type))
@@ -1006,20 +1003,12 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
 
         case EXPR_BINOP:
             binop = EXPR_AS_BINOP(expr);
-            if (binop->binop != BINOP_ARROW) {
-                report_error(&expr->span,
-                             "Invalid binary operator in type");
+            if (binop->binop != BINOP_ARROW)
                 return NULL;
-            }
 
             return checker_resolve_arrow(state, binop->op_lhs, binop->op_rhs);
 
         case EXPR_INDEX:
-            /*
-             * Offer a tip to confused users
-             */
-            report_error(&expr->span,
-                         "Array types are '[type, count]', not 'type[count]'");
             return NULL;
 
         case EXPR_ACCESS:
@@ -1089,11 +1078,8 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
 
         case EXPR_ARRAY:
             array = EXPR_AS_ARRAY(expr);
-            if (array->args_count != 1 && array->args_count != 2) {
-                report_error(&expr->span,
-                             "Expected '[type]' or '[type, count]' for array/slice");
+            if (array->args_count != 1 && array->args_count != 2)
                 return NULL;
-            }
 
             type = checker_resolve_raw(state, array->args[0]);
             if (!type || type_is_invalid(type))
@@ -1126,36 +1112,22 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
 
         case EXPR_STRUCT:
             strukt = EXPR_AS_STRUCT(expr);
-            if (strukt->op != NULL) {
-                report_error(&expr->span,
-                             "Named struct literal is not a type");
+            if (strukt->op != NULL)
                 return NULL;
-            }
 
             for (i = 0; i < strukt->fields_count; i++) {
-                if (!strukt->fields[i].value) {
-                    report_error(&strukt->fields[i].field->expr.span,
-                                 "Field '%pS' of anonymous struct type has no type",
-                                 strukt->fields[i].field->sym);
+                if (!strukt->fields[i].value)
                     return NULL;
-                }
 
-                if (!strukt->fields[i].colon) {
-                    report_error(&expr->span,
-                                 "Struct type must use ':' instead of '='");
+                if (!strukt->fields[i].colon)
                     return NULL;
-                }
 
                 /*
                  * Iterate fields to prevent invalid duplicates
                  */
                 for (j = 0; j < i; j++) {
-                    if (strukt->fields[j].field->sym == strukt->fields[i].field->sym) {
-                        report_error(&strukt->fields[i].field->expr.span,
-                                     "Field '%pS' declared more than once",
-                                     strukt->fields[i].field->sym);
+                    if (strukt->fields[j].field->sym == strukt->fields[i].field->sym)
                         return NULL;
-                    }
                 }
             }
 
@@ -1263,8 +1235,6 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
             return NULL;
 
         default:
-            report_error(&expr->span,
-                         "Invalid type expression");
             return NULL;
     }
 }
@@ -1640,11 +1610,13 @@ checker_seal_module(struct checker *state, struct decl_module *mod)
         }
 
         if (bind_is_attr(bind)) {
+            // TODO
             BIND_CLEAR_FLAG(bind, BIND_SEALED);
             continue;
         }
 
         if (bind_is_macro(bind)) {
+            // TODO
             BIND_CLEAR_FLAG(bind, BIND_SEALED);
             continue;
         }
@@ -3740,6 +3712,9 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
             return false;
         }
 
+        if (!shaper_type(expr->args[0]))
+            return false;
+
         type = checker_resolve_raw(state, expr->args[0]);
         if (!type)
             return false;
@@ -3767,6 +3742,9 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
                          "Expected 1 argument and no block");
             return false;
         }
+
+        if (!shaper_type(expr->args[0]))
+            return false;
 
         type = checker_resolve_raw(state, expr->args[0]);
         if (!type)
@@ -3799,7 +3777,7 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
             return false;
         }
 
-        if (!shaper_expr(expr->args[1]))
+        if (!shaper_type(expr->args[0]))
             return false;
 
         type = checker_resolve_raw(state, expr->args[0]);
@@ -3810,6 +3788,9 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
             expr->expr.type = type_get_invalid();
             return true;
         }
+
+        if (!shaper_expr(expr->args[1]))
+            return false;
 
         offset = 0;
         if (!checker_offset_path(state, type, expr->args[1], &offset))
@@ -3828,11 +3809,14 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
             return false;
         }
 
-        if (!shaper_expr(expr->args[1]))
+        if (!shaper_type(expr->args[0]))
             return false;
 
         type = checker_resolve_raw(state, expr->args[0]);
         if (!type)
+            return false;
+
+        if (!shaper_expr(expr->args[1]))
             return false;
 
         if (!checker_expr(state, expr->args[1], NULL))
@@ -3954,6 +3938,9 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
                          name, name);
             return false;
         }
+
+        if (expr->args_count == 1 && !shaper_type(expr->args[0]))
+            return false;
 
         if (expr->args_count == 0) {
             /*

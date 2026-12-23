@@ -1,4 +1,13 @@
 === COMPILE EXIT: 1 ===
+invalid.lang:71: error: Field 'a' of anonymous struct type has no type
+   71 | proc anon(x: struct {a;b;}) {
+      |                      ^
+invalid.lang:84: error: Struct type must use ':' instead of '='
+   84 | proc anon_bad_type(x: struct { a = 1 }) {
+      |                       ^~~~~~~~~~~~~~~~
+invalid.lang:85: error: Field 'a' of anonymous struct type has no type
+   85 |     var p: struct { a } = @zero()
+      |                     ^
 invalid.lang:64: error: Redefinition of symbol 'XYZ'
    64 | import XYZ
       | ^~~~~~~~~~
@@ -28,12 +37,6 @@ invalid.lang:66: info: Symbol 'A' was originally declared here
 invalid.lang:69: error: Symbol 'XYZ' is not a type
    69 | type Alias = XYZ
       |              ^~~
-invalid.lang:71: error: Field 'a' of anonymous struct type has no type
-   71 | proc anon(x: struct {a;b;}) {
-      |                      ^
-invalid.lang:84: error: Struct type must use ':' instead of '='
-   84 | proc anon_bad_type(x: struct { a = 1 }) {
-      |                       ^~~~~~~~~~~~~~~~
 invalid.lang:16: error: Cannot apply binary operator to '<integer>' and '*u8'
    16 |     var x = 1+"a"
       |             ^~~~~
@@ -78,9 +81,6 @@ invalid.lang:58: error: Symbol 'XYZ' is not a type
 invalid.lang:75: error: Field 'a' initialized more than once
    75 |         a = 2 // double field! structurally wrong for anon structs
       |         ^
-invalid.lang:85: error: Field 'a' of anonymous struct type has no type
-   85 |     var p: struct { a } = @zero()
-      |                     ^
 invalid.lang:86: error: Undefined variable 'a'
    86 |     var q = struct { a }
       |                      ^

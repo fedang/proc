@@ -1,0 +1,11 @@
+attr BadParam(1)
+attr BadName(1: int)
+attr BadType(a: 1)
+attr BadType2(a: i32 + i64)
+attr BadType3(a: i32[2])
+attr BadType4(a: struct { x })
+attr BadType5(a: [i32, 1, 2])
+
+proc main(): i32 {
+    return 0
+}

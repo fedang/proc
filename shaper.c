@@ -10,6 +10,155 @@
 
 static bool shaper_block(struct expr *expr);
 
+static bool
+shaper_type_arrow(struct expr *lhs, struct expr *rhs)
+{
+    struct expr_call *call;
+    size_t i;
+    bool ok = true;
+
+    if (!lhs || !rhs)
+        return false;
+
+    if (EXPR_IS_CALL(lhs)) {
+        call = EXPR_AS_CALL(lhs);
+        if (EXPR_IS_IDENT(call->op) &&
+            EXPR_AS_IDENT(call->op)->sym == symbol_proc) {
+            for (i = 0; i < call->args_count; i++) {
+                if (!shaper_type(call->args[i])) {
+                    ok = false;
+                }
+            }
+        } else {
+            ok = shaper_type(lhs);
+        }
+    }
+
+    if (!shaper_type(rhs)) {
+        ok = false;
+    }
+    return ok;
+}
+
+bool
+shaper_type(struct expr *expr)
+{
+    struct expr_binop *binop;
+    struct expr_unop *unop;
+    struct expr_access *access;
+    struct expr_array *array;
+    struct expr_struct *strukt;
+    struct expr_sig *e_sig;
+    size_t i, j;
+    bool ok = true;
+
+    if (!expr)
+        return false;
+
+    switch (expr->tag) {
+        case EXPR_IDENT:
+            return true;
+
+        case EXPR_MACRO:
+            return true;
+
+        case EXPR_UNOP:
+            unop = EXPR_AS_UNOP(expr);
+            if (unop->unop != UNOP_DEREF) {
+                report_error(&expr->span,
+                             "Invalid unary operator in type");
+                return false;
+            }
+            return shaper_type(unop->op);
+
+        case EXPR_BINOP:
+            binop = EXPR_AS_BINOP(expr);
+            if (binop->binop != BINOP_ARROW) {
+                report_error(&expr->span,
+                             "Invalid binary operator in type");
+                return false;
+            }
+            return shaper_type_arrow(binop->op_lhs, binop->op_rhs);
+
+        case EXPR_INDEX:
+            report_error(&expr->span,
+                         "Array types are '[type, count]', not 'type[count]'");
+            return false;
+
+        case EXPR_ACCESS:
+            access = EXPR_AS_ACCESS(expr);
+            if (!access->field || !access->op) {
+                report_error(&expr->span, "Malformed access expression");
+                return false;
+            }
+            return shaper_type(access->op);
+
+        case EXPR_ARRAY:
+            array = EXPR_AS_ARRAY(expr);
+            if (array->args_count != 1 && array->args_count != 2) {
+                report_error(&expr->span,
+                             "Expected '[type]' or '[type, count]' for array/slice");
+                return false;
+            }
+
+            if (!shaper_type(array->args[0])) {
+                ok = false;
+            }
+            if (array->args_count == 2 && !shaper_expr(array->args[1])) {
+                ok = false;
+            }
+            return ok;
+
+        case EXPR_STRUCT:
+            strukt = EXPR_AS_STRUCT(expr);
+            if (strukt->op != NULL) {
+                report_error(&expr->span,
+                             "Named struct literal is not a type");
+                return false;
+            }
+
+            for (i = 0; i < strukt->fields_count; i++) {
+                if (!strukt->fields[i].value) {
+                    report_error(&strukt->fields[i].field->expr.span,
+                                 "Field '%pS' of anonymous struct type has no type",
+                                 strukt->fields[i].field->sym);
+                    return false;
+                }
+
+                if (!strukt->fields[i].colon) {
+                    report_error(&expr->span,
+                                 "Struct type must use ':' instead of '='");
+                    return false;
+                }
+
+                for (j = 0; j < i; j++) {
+                    if (strukt->fields[j].field->sym ==
+                        strukt->fields[i].field->sym) {
+                        report_error(&strukt->fields[i].field->expr.span,
+                                     "Field '%pS' declared more than once",
+                                     strukt->fields[i].field->sym);
+                        return false;
+                    }
+                }
+            }
+
+            for (i = 0; i < strukt->fields_count; i++) {
+                if (!shaper_type(strukt->fields[i].value)) {
+                    ok = false;
+                }
+            }
+            return ok;
+
+        case EXPR_SIG:
+            e_sig = EXPR_AS_SIG(expr);
+            return e_sig->block ? shaper_block(e_sig->block) : true;
+
+        default:
+            report_error(&expr->span, "Invalid type expression");
+            return false;
+    }
+}
+
 bool
 shaper_expr(struct expr *expr)
 {
@@ -105,6 +254,9 @@ shaper_expr(struct expr *expr)
 
         case EXPR_STRUCT:
             strukt = EXPR_AS_STRUCT(expr);
+            if (strukt->op && !shaper_type(strukt->op)) {
+                ok = false;
+            }
             for (i = 0; i < strukt->fields_count; i++) {
                 if (strukt->fields[i].value &&
                     !shaper_expr(strukt->fields[i].value)) {
@@ -252,6 +404,12 @@ shaper_params(struct expr **args_expr, size_t args_count,
         }
     }
 
+    for (i = 0; i < args_count; i++) {
+        if (args[i].type_expr && !shaper_type(args[i].type_expr)) {
+            ok = false;
+        }
+    }
+
     if (ok) {
         *args_out = args;
     }
@@ -347,11 +505,14 @@ bool
 shaper_decl(struct decl *decl)
 {
     struct decl_proc *proc;
+    struct decl_struct *strukt;
+    struct decl_type *d_type;
     struct decl_module *mod;
     struct decl_sig *sig;
     struct decl_var *var;
     struct decl_attr *attr;
     struct decl_macro *macro;
+    size_t i;
     bool ok = true;
 
     if (!decl)
@@ -360,15 +521,21 @@ shaper_decl(struct decl *decl)
     switch (decl->tag) {
         case DECL_MODULE:
             mod = DECL_AS_MODULE(decl);
-            if (!mod->block)
-                return true;
-            return shaper_block(mod->block);
+            if (mod->module.sig_expr &&
+                !shaper_type(mod->module.sig_expr)) {
+                ok = false;
+            }
+            if (mod->block && !shaper_block(mod->block)) {
+                ok = false;
+            }
+            return ok;
 
         case DECL_SIG:
             sig = DECL_AS_SIG(decl);
-            if (!sig->block)
-                return true;
-            return shaper_block(sig->block);
+            if (sig->block && !shaper_block(sig->block)) {
+                ok = false;
+            }
+            return ok;
 
         case DECL_PROC:
             proc = DECL_AS_PROC(decl);
@@ -376,13 +543,36 @@ shaper_decl(struct decl *decl)
                                "procedure", false, &proc->args)) {
                 ok = false;
             }
+            if (proc->out_expr && !shaper_type(proc->out_expr)) {
+                ok = false;
+            }
             if (proc->body && !shaper_block(proc->body)) {
+                ok = false;
+            }
+            return ok;
+
+        case DECL_STRUCT:
+            strukt = DECL_AS_STRUCT(decl);
+            for (i = 0; i < strukt->fields_count; i++) {
+                if (strukt->fields[i].type_expr &&
+                    !shaper_type(strukt->fields[i].type_expr)) {
+                    ok = false;
+                }
+            }
+            return ok;
+
+        case DECL_TYPE:
+            d_type = DECL_AS_TYPE(decl);
+            if (d_type->type_expr && !shaper_type(d_type->type_expr)) {
                 ok = false;
             }
             return ok;
 
         case DECL_VAR:
             var = DECL_AS_VAR(decl);
+            if (var->type_expr && !shaper_type(var->type_expr)) {
+                ok = false;
+            }
             if (var->value && !shaper_expr(var->value)) {
                 ok = false;
             }
@@ -405,6 +595,6 @@ shaper_decl(struct decl *decl)
                                  "macro", true, &macro->args);
 
         default:
-            return true;
+            return false;
     }
 }

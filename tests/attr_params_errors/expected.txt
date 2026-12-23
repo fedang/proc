@@ -1,0 +1,23 @@
+=== COMPILE EXIT: 1 ===
+main.lang:1: error: Expected attribute parameter of the form 'name' or 'name: type'
+    1 | attr BadParam(1)
+      |               ^
+main.lang:2: error: Expected attribute parameter name before ':'
+    2 | attr BadName(1: int)
+      |              ^
+main.lang:3: error: Invalid type expression
+    3 | attr BadType(a: 1)
+      |                 ^
+main.lang:4: error: Invalid binary operator in type
+    4 | attr BadType2(a: i32 + i64)
+      |                  ^~~~~~~~~
+main.lang:5: error: Array types are '[type, count]', not 'type[count]'
+    5 | attr BadType3(a: i32[2])
+      |                  ^~~~~~
+main.lang:6: error: Field 'x' of anonymous struct type has no type
+    6 | attr BadType4(a: struct { x })
+      |                           ^
+main.lang:7: error: Expected '[type]' or '[type, count]' for array/slice
+    7 | attr BadType5(a: [i32, 1, 2])
+      |                  ^~~~~~~~~~~
+info: Failed semantic analysis
