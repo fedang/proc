@@ -5,6 +5,10 @@
 
 struct decl;
 
+struct expr;
+
 bool shaper_decl(struct decl *decl);
+
+bool shaper_expr(struct expr *expr);
 
 #endif

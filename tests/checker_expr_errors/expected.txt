@@ -1,4 +1,7 @@
 === COMPILE EXIT: 1 ===
+main.lang:25: error: Operator '->' can only be used in procedure types
+   25 |     var arrow = 1 -> 2
+      |                 ^~~~~~
 main.lang:18: error: Operator requires integer type, but got 'bool'
    18 |     b += true
       |     ^~~~~~~~~
@@ -20,9 +23,6 @@ main.lang:23: error: Cannot apply binary operator to 'void' and '<integer>'
 main.lang:24: error: Only simple assignment is allowed on '_'
    24 |     _ += 1
       |     ^~~~~~
-main.lang:25: error: Operator '->' can only be used in procedure types
-   25 |     var arrow = 1 -> 2
-      |                 ^~~~~~
 main.lang:27: error: Logical operators require 'bool' operands, but got '<integer>'
    27 |     var l2 = 1 && 2
       |              ^~~~~~

@@ -1,0 +1,11 @@
+=== COMPILE EXIT: 1 ===
+main.lang:4: error: Unknown macro '@unknown'
+    4 |     var x = @unknown(1 -> 2, x: i32) {
+      |             ^~~~~~~~~~~~~~~~~~~~~~~~~~~
+    5 |         3 : 4
+    6 |     }
+      |
+main.lang:8: error: Attribute '#A' is not allowed on local variables
+    8 |     #A(1 -> 2, 3 : 4)
+      |     ^~~~~~~~~~~~~~~~~
+info: Failed semantic analysis

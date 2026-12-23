@@ -1,4 +1,7 @@
 === COMPILE EXIT: 1 ===
+main.lang:11: error: Operator '->' can only be used in procedure types
+   11 |     var f = 1 -> 2
+      |             ^~~~~~
 main.lang:6: error: Variable 'a' has unsized type 'proc(i32) -> i32', consider using a pointer instead
     6 |     var a: proc(i32) -> i32 = @zero()
       |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -14,7 +17,4 @@ main.lang:9: error: Invalid type expression
 main.lang:10: error: Invalid type expression
    10 |     var e: *foo(i32) = @zero()
       |             ^~~~~~~~
-main.lang:11: error: Operator '->' can only be used in procedure types
-   11 |     var f = 1 -> 2
-      |             ^~~~~~
 info: Failed semantic analysis

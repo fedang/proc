@@ -724,6 +724,8 @@ checker_macro_scope(struct checker *state, struct expr_macro *expr,
     }
 
     arg = expr->args[0];
+    if (!shaper_expr(arg))
+        goto fail;
     if (!checker_expr(state, arg, NULL) || type_is_invalid(arg->type))
         goto fail;
 
@@ -1244,6 +1246,9 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
                                  "Expected 1 argument and no block");
                     return NULL;
                 }
+
+                if (!shaper_expr(macro->args[0]))
+                    return NULL;
 
                 if (!checker_expr_typed(state, macro->args[0], NULL,
                                         "@type_of argument"))
@@ -2693,15 +2698,11 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr,
     enum eval_status status;
 
     if (expr->binop == BINOP_COLON) {
-        report_error(&expr->expr.span,
-                     "Operator ':' can only be used in parameter lists");
         expr->expr.type = type_get_invalid();
         return false;
     }
 
     if (expr->binop == BINOP_ARROW) {
-        report_error(&expr->expr.span,
-                     "Operator '->' can only be used in procedure types");
         expr->expr.type = type_get_invalid();
         return false;
     }
@@ -3798,6 +3799,9 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
             return false;
         }
 
+        if (!shaper_expr(expr->args[1]))
+            return false;
+
         type = checker_resolve_raw(state, expr->args[0]);
         if (!type)
             return false;
@@ -3823,6 +3827,9 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
                          name);
             return false;
         }
+
+        if (!shaper_expr(expr->args[1]))
+            return false;
 
         type = checker_resolve_raw(state, expr->args[0]);
         if (!type)
@@ -3908,6 +3915,9 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
             return false;
         }
 
+        if (!shaper_expr(expr->args[0]))
+            return false;
+
         if (!checker_expr(state, expr->args[0], NULL))
             return false;
 
@@ -3986,6 +3996,11 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
                          name, name);
             return false;
         }
+
+        if (!shaper_expr(expr->args[0]))
+            return false;
+        if (expr->args_count == 2 && !shaper_expr(expr->args[1]))
+            return false;
 
         if (expr->args_count == 1) {
             if (!target) {
@@ -4423,8 +4438,6 @@ checker_import_target(struct checker *state, struct expr *path)
         return access->field;
     }
 
-    report_error(&path->span,
-                 "Invalid expression in import path");
     return NULL;
 }
 
@@ -4450,11 +4463,8 @@ checker_decl_import(struct checker *state, struct decl_import *decl)
         ok = false;
 
     path = extract ? extract->op : decl->expr;
-    if (!path) {
-        report_error(&decl->decl.span,
-                     "Expected module path in import");
+    if (!path)
         return false;
-    }
 
     if (EXPR_IS_MACRO(path)) {
         report_error(&path->span,
@@ -4491,16 +4501,12 @@ checker_decl_import(struct checker *state, struct decl_import *decl)
         orig = local;
 
         if (extract->fields[i].colon) {
-            report_error(&extract->expr.span,
-                         "Import extraction uses '=', not ':'");
             ok = false;
             continue;
         }
 
         if (value) {
             if (!EXPR_IS_IDENT(value)) {
-                report_error(&value->span,
-                             "Extraction alias must be a simple identifier");
                 ok = false;
                 continue;
             }
