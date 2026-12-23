@@ -75,14 +75,14 @@ parser_match(struct parser *state, enum token_tag tag)
 static void
 parser_error(struct parser *state, const char *msg)
 {
-    report_error(&parser_curr(state)->span, "%s\n", msg);
+    report_error(&parser_curr(state)->span, "%s", msg);
     state->flags |= PARSER_ERROR | PARSER_REJECT;
 }
 
 static void
 parser_error_prev(struct parser *state, const char *msg)
 {
-    report_error(&parser_prev(state)->span, "%s\n", msg);
+    report_error(&parser_prev(state)->span, "%s", msg);
     state->flags |= PARSER_ERROR | PARSER_REJECT;
 }
 

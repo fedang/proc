@@ -17,22 +17,22 @@ sig_binding_visible(const struct scope *scope, struct binding *bind,
 
     if (sig->sig.scope->name) {
         report_error(&span,
-                     "Symbol '%pS' is not exposed by signature '%pS' of module '%pS'\n",
+                     "Symbol '%pS' is not exposed by signature '%pS' of module '%pS'",
                      bind->sym, sig->sig.scope->name, bind->scope->name);
     } else {
         report_error(&span,
-                     "Symbol '%pS' is not exposed by anonymous signature of module '%pS'\n",
+                     "Symbol '%pS' is not exposed by anonymous signature of module '%pS'",
                      bind->sym, bind->scope->name);
     }
 
     report_info(&sig->sig.scope->decl->span,
-               "Module '%pS' is sealed by signature declared here\n",
+               "Module '%pS' is sealed by signature declared here",
                bind->scope->name);
 
     orig = bind->orig_decl ? bind->orig_decl : bind->decl;
     if (orig) {
         report_info(&orig->span,
-                   "Symbol '%pS' was declared in module '%pS' here\n",
+                   "Symbol '%pS' was declared in module '%pS' here",
                    bind->sym, bind->scope->name);
     }
 

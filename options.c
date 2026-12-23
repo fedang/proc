@@ -57,7 +57,7 @@ options_init(int argc, const char **argv)
     for (i = 1; i < argc; i++) {
         if (argv[i][0] != '-') {
             if (options_is_clang_input(argv[i])) {
-                report_info(NULL, "Input file '%s' will be passed directly to clang\n",
+                report_info(NULL, "Input file '%s' will be passed directly to clang",
                             argv[i]);
                 options_push(&opts.clang_inputs, &opts.clang_inputs_count,
                              &opts.clang_inputs_size, argv[i]);
@@ -90,7 +90,7 @@ options_init(int argc, const char **argv)
 
         if (!strcmp(argv[i], "-o")) {
             if (++i >= argc) {
-                report_error(NULL, "Missing argument for -o\n");
+                report_error(NULL, "Missing argument for -o");
                 return false;
             }
             opts.output = argv[i];
@@ -111,13 +111,13 @@ options_init(int argc, const char **argv)
 
         if (!strcmp(argv[i], "--target")) {
             if (++i >= argc) {
-                report_error(NULL, "Missing argument for --target\n");
+                report_error(NULL, "Missing argument for --target");
                 return false;
             }
 
             opts.target = target_find(argv[i]);
             if (!opts.target) {
-                report_error(NULL, "Unknown target '%s'\n", argv[i]);
+                report_error(NULL, "Unknown target '%s'", argv[i]);
                 printf("Available targets:\n");
                 target_list();
                 return false;
@@ -127,11 +127,11 @@ options_init(int argc, const char **argv)
 
         if (!strcmp(argv[i], "--root")) {
             if (++i >= argc) {
-                report_error(NULL, "Missing argument for --root\n");
+                report_error(NULL, "Missing argument for --root");
                 return false;
             }
             if (access(argv[i], F_OK) != 0) {
-                report_error(NULL, "Root directory '%s' was not found\n",
+                report_error(NULL, "Root directory '%s' was not found",
                              argv[i]);
                 return false;
             }
@@ -141,7 +141,7 @@ options_init(int argc, const char **argv)
 
         if (!strcmp(argv[i], "-C")) {
             if (++i >= argc) {
-                report_error(NULL, "Missing argument for -C\n");
+                report_error(NULL, "Missing argument for -C");
                 return false;
             }
             options_push(&opts.clang_args, &opts.clang_args_count,
@@ -159,7 +159,7 @@ options_init(int argc, const char **argv)
             continue;
         }
 
-        report_error(NULL, "Unknown option '%s'\n", argv[i]);
+        report_error(NULL, "Unknown option '%s'", argv[i]);
         return false;
     }
 
@@ -172,17 +172,17 @@ options_init(int argc, const char **argv)
         opts.target = target_default();
 
     if (opts.inputs_count == 0 && opts.clang_inputs_count == 0) {
-        report_error(NULL, "No input files specified\n");
+        report_error(NULL, "No input files specified");
         return false;
     }
 
     if (opts.emit_ir + opts.emit_obj + opts.emit_asm > 1) {
-        report_error(NULL, "Cannot combine -c, -S, and --emit-ir\n");
+        report_error(NULL, "Cannot combine -c, -S, and --emit-ir");
         return false;
     }
 
     if ((opts.emit_obj || opts.emit_asm) && opts.clang_inputs_count > 0) {
-        report_error(NULL, "Cannot use -c/-S with C or assembly input files\n");
+        report_error(NULL, "Cannot use -c/-S with C or assembly input files");
         return false;
     }
 
@@ -308,12 +308,12 @@ options_run_clang(const char *ir_file)
 
     ok = WIFEXITED(status) && WEXITSTATUS(status) == 0;
     if (!ok) {
-        report_error(NULL, "Failed to run clang, exited with status %d\n",
+        report_error(NULL, "Failed to run clang, exited with status %d",
                      WIFEXITED(status) ? WEXITSTATUS(status) : -1);
 
         report_info(NULL, "Full command was:");
         for (i = 0; i < argc; i++)
-            fprintf(stderr, " %s", argv[i]);
+            fprintf(stderr, "%s%s", i ? " " : "", argv[i]);
         fprintf(stderr, "\n");
     }
 

@@ -21,7 +21,7 @@ modcache_init(struct modcache *cache, const char *rootdir)
 
     memset(cache, 0, sizeof(struct modcache));
     if (!realpath(rootdir ? rootdir : ".", abs_buf)) {
-        report_error(NULL, "Failed to identify compiler root folder\n");
+        report_error(NULL, "Failed to identify compiler root folder");
         abort();
     }
     cache->rootdir = arena_strdup(&arena_blob, abs_buf);
@@ -94,14 +94,14 @@ modcache_valid_ident(struct source *src, const char *str, size_t len)
 
     if (len == 0) {
         report_error(&SOURCE_SPAN(src),
-                     "Invalid empty module filename '%.*s'\n",
+                     "Invalid empty module filename '%.*s'",
                      (int)len, str);
         return false;
     }
 
     if (!isalpha((unsigned char)str[0]) && str[0] != '_') {
         report_error(&SOURCE_SPAN(src),
-                     "Invalid filename '%.*s' does not start with [A-Za-z_]\n",
+                     "Invalid filename '%.*s' does not start with [A-Za-z_]",
                      (int)len, str);
         return false;
     }
@@ -109,7 +109,7 @@ modcache_valid_ident(struct source *src, const char *str, size_t len)
     for (i = 1; i < len; i++) {
         if (!isalnum((unsigned char)str[i]) && str[i] != '_') {
             report_error(&SOURCE_SPAN(src),
-                         "Invalid filename '%.*s' does not contain only [0-9A-Za-z_]\n",
+                         "Invalid filename '%.*s' does not contain only [0-9A-Za-z_]",
                          (int)len, str);
             return false;
         }
@@ -138,7 +138,7 @@ modcache_derive_path(struct source *src, const char *path)
     // XXX
     if (path[0] == '/') {
         report_error(&SOURCE_SPAN(src),
-                     "File '%s' is outside of the compiler root directory\n",
+                     "File '%s' is outside of the compiler root directory",
                      path);
         return NULL;
     }
@@ -158,7 +158,7 @@ modcache_derive_path(struct source *src, const char *path)
         if (last_seg) {
             if (len < 5 || strncmp(end - 5, ".lang", 5) != 0) {
                 report_error(&SOURCE_SPAN(src),
-                             "File '%.*s' does not end in '.lang'\n",
+                             "File '%.*s' does not end in '.lang'",
                              (int)len, ptr);
                 return NULL;
             }
@@ -173,7 +173,7 @@ modcache_derive_path(struct source *src, const char *path)
             if (len == 6 && !memcmp(ptr, "module", 6)) {
                 if (!prefix) {
                     report_error(&SOURCE_SPAN(src),
-                                 "'module.lang' must be inside a named directory\n");
+                                 "'module.lang' must be inside a named directory");
                     return NULL;
                 }
                 break;
@@ -220,7 +220,7 @@ modcache_load(struct modcache *cache, const char *path,
     size_t i;
 
     if (!realpath(path, abs_buf)) {
-        report_error(NULL, "File '%s' was not found\n", path);
+        report_error(NULL, "File '%s' was not found", path);
         return false;
     }
 
@@ -232,7 +232,7 @@ modcache_load(struct modcache *cache, const char *path,
             mod = DECL_AS_MODULE(cache->mods[i].decl);
             if (name && name != mod->sym) {
                 report_error(NULL,
-                             "Module '%pS' already loaded as '%pS'\n",
+                             "Module '%pS' already loaded as '%pS'",
                              name, mod->sym);
                 return false;
             }
@@ -253,7 +253,7 @@ modcache_load(struct modcache *cache, const char *path,
 
     if (!source_load(src, abs_buf)) {
         report_error(&SOURCE_SPAN(src),
-                     "Failed to load module file '%s'\n", path);
+                     "Failed to load module file '%s'", path);
         return false;
     }
 

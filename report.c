@@ -298,6 +298,7 @@ report_message(const struct span *span, int level,
 
     fprintf(stderr, "%s%s%s:%s ", TERM_NORM, color, label, TERM_NORM);
     report_format(stderr, fmt, args);
+    fputc('\n', stderr);
 
     if (span && span->line > 0)
         report_source_span(src, span, color);

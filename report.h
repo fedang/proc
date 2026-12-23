@@ -7,7 +7,7 @@
 #include "span.h"
 
 #define unreachable() \
-    report_blunder(NULL, "unreachable reached at %s:%d\n", __FILE__, __LINE__)
+    report_blunder(NULL, "unreachable reached at %s:%d", __FILE__, __LINE__)
 
 #if defined(__GNUC__) || defined(__clang__)
 #define CHECK_FMT(...) \

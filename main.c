@@ -83,7 +83,7 @@ main(int argc, const char **argv)
      */
     checker_init(&check, &cache);
     if (!checker_modcache(&check)) {
-        report_info(NULL, "Failed semantic analysis\n");
+        report_info(NULL, "Failed semantic analysis");
         return 1;
     }
 
@@ -92,7 +92,7 @@ main(int argc, const char **argv)
     }
 
     if (!open_ir_file(&ir_file, &ir_out)) {
-        report_info(NULL, "Failed to open IR output file\n");
+        report_info(NULL, "Failed to open IR output file");
         return 1;
     }
 
@@ -103,7 +103,7 @@ main(int argc, const char **argv)
     ok = irgen_modcache(&irgen, &cache);
     fclose(ir_out);
     if (!ok) {
-        report_info(NULL, "Failed to generate IR\n");
+        report_info(NULL, "Failed to generate IR");
         if (!opts.emit_ir)
             unlink(ir_file);
         return 1;
@@ -115,7 +115,7 @@ main(int argc, const char **argv)
     ok = options_run_clang(ir_file);
     unlink(ir_file);
     if (!ok) {
-        report_info(NULL, "Failed to compile IR\n");
+        report_info(NULL, "Failed to compile IR");
         return 1;
     }
 
