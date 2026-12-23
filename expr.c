@@ -1,11 +1,11 @@
 #include <stdlib.h>
 #include <string.h>
-#include <assert.h>
 
 #include "expr.h"
 #include "decl.h"
 #include "scope.h"
 #include "arena.h"
+#include "report.h"
 
 static void *
 expr_make(size_t size, enum expr_tag tag)
@@ -213,7 +213,7 @@ expr_path_leaf(const struct expr *expr)
     if (EXPR_IS_IDENT(expr))
         return EXPR_AS_IDENT(expr)->sym;
 
-    assert(EXPR_IS_ACCESS(expr));
+    INVARIANT(EXPR_IS_ACCESS(expr));
     return EXPR_AS_ACCESS(expr)->field;
 }
 

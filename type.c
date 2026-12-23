@@ -1,7 +1,6 @@
 #include <stdlib.h>
 #include <stdbool.h>
 #include <string.h>
-#include <assert.h>
 
 #include "type.h"
 #include "scope.h"
@@ -186,7 +185,7 @@ type_equal(const struct type *t1, const struct type *t2)
             return t1->sig.scope == t2->sig.scope;
 
         default:
-            unreachable();
+            IMPOSSIBLE("Unexpected type tag: %d", t1->tag);
     }
 }
 
@@ -197,7 +196,7 @@ type_grow(size_t size)
     size_t i, idx;
 
     table = calloc(size, sizeof(struct type *));
-    assert(table && "out of memory");
+    INVARIANT(table, "Failed to allocate type table");
 
     for (i = 0; i < type_size; i++) {
         if (!type_table[i])
@@ -450,7 +449,7 @@ type_get_struct(struct attr_list *attrs, struct decl *decl, struct symbol *name,
         },
     };
 
-    assert(!decl || DECL_IS_STRUCT(decl));
+    INVARIANT(!decl || DECL_IS_STRUCT(decl));
     return type_intern(&key);
 }
 
@@ -482,7 +481,7 @@ type_get_opaque(struct attr_list *attrs, struct binding *bind)
         },
     };
 
-    assert(bind && "opaque type requires a binding");
+    INVARIANT(bind, "Opaque type is missing its binding");
     return type_intern(&key);
 }
 
@@ -497,22 +496,23 @@ type_get_sig(struct attr_list *attrs, struct scope *scope)
         },
     };
 
-    assert(scope && (!scope->decl || DECL_IS_SIG(scope->decl) ||
-                     DECL_IS_MODULE(scope->decl)));
+    INVARIANT(scope && (!scope->decl || DECL_IS_SIG(scope->decl) ||
+              DECL_IS_MODULE(scope->decl)),
+              "Signature scope has an unexpected declaration");
     return type_intern(&key);
 }
 
 size_t
 type_ptr_size(void)
 {
-    assert(opts.target && "no target!");
+    INVARIANT(opts.target, "No target configured");
     return opts.target->word_size;
 }
 
 size_t
 type_int_size(void)
 {
-    assert(opts.target && "no target!");
+    INVARIANT(opts.target, "No target configured");
     return opts.target->word_size;
 }
 
@@ -521,8 +521,9 @@ type_struct_layout(const struct type *type, size_t index, size_t *out)
 {
     size_t i, offset, align, pad, fsize;
 
-    assert(TYPE_IS_STRUCT(type));
-    assert(index <= type->strukt.fields_count);
+    INVARIANT(TYPE_IS_STRUCT(type));
+    INVARIANT(index <= type->strukt.fields_count,
+              "Struct field index is out of bounds");
 
     for (i = 0, offset = 0; i < type->strukt.fields_count; i++) {
         align = type_alignof(type->strukt.fields[i].type);
@@ -606,7 +607,7 @@ type_try_sizeof(const struct type *type, size_t *out)
             return type_struct_layout(type, type->strukt.fields_count, out);
 
         default:
-            unreachable();
+            IMPOSSIBLE("Unexpected type tag: %d", type->tag);
     }
 
     if (out)
@@ -621,7 +622,7 @@ type_sizeof(const struct type *type)
     bool ok;
 
     ok = type_try_sizeof(type, &size);
-    assert(ok && "type size overflow");
+    INVARIANT(ok, "Type size calculation overflowed");
     return size;
 }
 
@@ -671,7 +672,7 @@ type_alignof(const struct type *type)
             return max;
 
         default:
-            unreachable();
+            IMPOSSIBLE("Unexpected type tag: %d", type->tag);
     }
 }
 
@@ -683,25 +684,26 @@ type_offsetof(const struct type *type, unsigned index)
 
     switch (type->tag) {
         case TYPE_SLICE:
-            assert(index < 2);
+            INVARIANT(index < 2, "Slice or range index is out of bounds");
             return index == 0
                  ? 0
                  : ROUND_UP(type_ptr_size(), type_int_size());
 
         case TYPE_RANGE:
-            assert(index < 2);
+            INVARIANT(index < 2, "Slice or range index is out of bounds");
             return index == 0
                  ? 0
                  : type_int_size();
 
         case TYPE_STRUCT:
-            assert(index < type->strukt.fields_count);
+            INVARIANT(index < type->strukt.fields_count,
+                      "Struct field index is out of bounds");
             ok = type_struct_layout(type, index, &offset);
-            assert(ok && "type offset overflow");
+            INVARIANT(ok, "Type offset calculation overflowed");
             return offset;
 
         default:
-            unreachable();
+            IMPOSSIBLE("Unexpected type tag: %d", type->tag);
     }
 }
 
@@ -786,7 +788,7 @@ type_format(FILE *out, const struct type *type)
 {
     size_t i;
 
-    assert(type);
+    INVARIANT(type, "Expected a valid type");
     switch (type->tag) {
         case TYPE_INVALID:
             fprintf(out, "<invalid>");
@@ -888,7 +890,7 @@ type_format(FILE *out, const struct type *type)
             break;
 
         default:
-            unreachable();
+            IMPOSSIBLE("Unexpected type tag: %d", type->tag);
     }
 }
 

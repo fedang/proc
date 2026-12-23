@@ -1,7 +1,6 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
-#include <assert.h>
 #include <unistd.h>
 #include <sys/wait.h>
 
@@ -41,7 +40,7 @@ options_push(const char ***strs, size_t *count, size_t *size, const char *value)
     if (*count >= *size) {
         *size = *size == 0 ? 8 : *size * 2;
         *strs = realloc(*strs, *size * sizeof(**strs));
-        assert(*strs && "out of mem");
+        INVARIANT(*strs, "Failed to grow option list");
     }
     (*strs)[(*count)++] = value;
 }
@@ -196,7 +195,7 @@ options_set_output(const char *name)
     char *out;
     size_t len;
 
-    assert((!name || name[0]) && "impossible");
+    INVARIANT((!name || name[0]), "Output file name must not be empty");
 
     if (opts.emit_ir)
         ext = ".ll";
@@ -214,7 +213,7 @@ options_set_output(const char *name)
 
     len = strlen(name) + strlen(ext) + 1;
     out = malloc(len);
-    assert(out && "out of mem");
+    INVARIANT(out, "Failed to allocate output path");
     snprintf(out, len, "%s%s", name, ext);
     opts.output = out;
 }
@@ -252,7 +251,7 @@ options_run_clang(const char *ir_file)
 
     len = 16 + opts.clang_inputs_count + opts.clang_args_count;
     argv = malloc(len * sizeof(*argv));
-    assert(argv && "out of mem");
+    INVARIANT(argv, "Failed to allocate clang command line");
 
     argc = 0;
     argv[argc++] = "clang";
@@ -287,7 +286,7 @@ options_run_clang(const char *ir_file)
     }
 
     argv[argc] = NULL;
-    assert(argc < len && "out of bounds");
+    INVARIANT(argc < len, "Clang argument list overflow");
 
     pid = fork();
     if (pid < 0) {

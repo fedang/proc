@@ -63,7 +63,7 @@ macro_get_builtin(enum macro_tag tag)
             return &macro_fill;
 
         default:
-            unreachable();
+            IMPOSSIBLE("Unexpected macro tag: %d", tag);
     }
 }
 

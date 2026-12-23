@@ -22,7 +22,7 @@ source_grow(size_t size)
     size_t i;
 
     table = calloc(size, sizeof(struct source *));
-    assert(table && "out of memory");
+    INVARIANT(table, "Failed to allocate source table");
 
     for (i = 0; i < src_count; i++) {
         table[i] = src_table[i];
@@ -38,7 +38,7 @@ source_append(const char *path)
 {
     struct source *src;
 
-    assert(src_table && "not initialized");
+    INVARIANT(src_table, "Source table is not initialized");
     if (src_count >= src_size)
         source_grow(src_size * 2);
 
@@ -57,7 +57,7 @@ source_load(struct source *src, const char *abs_path)
     void *map;
     int fd;
 
-    assert(!src->str && !src->len && "double read?");
+    INVARIANT(!src->str && !src->len, "Source has already been loaded");
 
     path = abs_path ? abs_path : src->path;
     fd = open(path, O_RDONLY);
@@ -89,7 +89,7 @@ source_load(struct source *src, const char *abs_path)
 const struct source *
 source_get(unsigned src_id)
 {
-    assert(src_table && "not initialized");
+    INVARIANT(src_table, "Source table is not initialized");
     if (src_id >= src_count)
         return src_table[0];
 

@@ -1,13 +1,26 @@
 #ifndef _REPORT_H
 #define _REPORT_H
 
-#include <assert.h>
+#include <stddef.h>
 
-#include "source.h"
-#include "span.h"
+struct span;
 
-#define unreachable() \
-    report_blunder(NULL, "unreachable reached at %s:%d", __FILE__, __LINE__)
+#define _REPORT_STRINGIFY(x) #x
+#define REPORT_STRINGIFY(x)  _REPORT_STRINGIFY(x)
+
+#define REPORT_LOCATION \
+    __FILE__ ":" REPORT_STRINGIFY(__LINE__)
+
+#define INVARIANT(cond, ...) \
+    do { \
+        if (!(cond)) \
+            report_blunder(NULL, "Invariant " REPORT_STRINGIFY(cond) " failed at " \
+                           REPORT_LOCATION "\n" __VA_ARGS__); \
+    } while (0)
+
+#define IMPOSSIBLE(...) \
+    report_blunder(NULL, "Impossible condition at " \
+                   REPORT_LOCATION "\n" __VA_ARGS__)
 
 #if defined(__GNUC__) || defined(__clang__)
 #define CHECK_FMT(...) \

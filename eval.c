@@ -37,7 +37,7 @@ eval_env_pop(struct eval *state)
 {
     struct environ *env;
 
-    assert(state->env != NULL);
+    INVARIANT(state->env != NULL, "Evaluation environment is not initialized");
     env = state->env;
     state->env = env->parent;
     free(env->vars);
@@ -48,13 +48,13 @@ eval_env_bind(struct eval *state, struct named var)
 {
     struct environ *env;
 
-    assert(state->env != NULL);
+    INVARIANT(state->env != NULL, "Evaluation environment is not initialized");
     env = state->env;
 
     if (env->vars_count >= env->vars_size) {
         env->vars_size = env->vars_size ? env->vars_size * 2 : 16;
         env->vars = realloc(env->vars, env->vars_size * sizeof(struct named));
-        assert(env->vars && "out of memory");
+        INVARIANT(env->vars, "Failed to allocate evaluation variables");
     }
 
     env->vars[env->vars_count] = var;
@@ -87,7 +87,7 @@ eval_normalize_bits(struct type *type, uint64_t bits)
             return value_make_integer(bits, false);
 
         default:
-            unreachable();
+            IMPOSSIBLE("Unexpected type tag: %d", type->tag);
     }
 }
 
@@ -105,7 +105,7 @@ eval_expr_unop(struct eval *state, struct expr_unop *expr, struct value *out)
 
     switch (expr->unop) {
         case UNOP_NEG:
-            assert(out->tag == VALUE_INTEGER);
+            INVARIANT(out->tag == VALUE_INTEGER);
             if (TYPE_IS_ANY_INT(expr->expr.type)) {
                 *out = value_negate(*out);
                 return EVAL_OK;
@@ -125,7 +125,7 @@ eval_expr_unop(struct eval *state, struct expr_unop *expr, struct value *out)
                 *out = value_make_bool(value_is_zero(*out));
                 return EVAL_OK;
             }
-            assert(out->tag == VALUE_INTEGER);
+            INVARIANT(out->tag == VALUE_INTEGER);
             if (TYPE_IS_ANY_INT(expr->expr.type)) {
                 if (value_is_negative(*out)) {
                     *out = value_make_integer(value_magnitude(*out) - 1, false);
@@ -441,13 +441,13 @@ eval_expr_binop(struct eval *state, struct expr_binop *expr, struct value *out)
      * Short-circuit logic for && and ||
      */
     if (expr->binop == BINOP_BOOL_AND) {
-        assert(lhs.tag == VALUE_BOOL);
+        INVARIANT(lhs.tag == VALUE_BOOL);
         if (value_is_zero(lhs)) {
             *out = value_make_bool(false);
             return EVAL_OK;
         }
     } else if (expr->binop == BINOP_BOOL_OR) {
-        assert(lhs.tag == VALUE_BOOL);
+        INVARIANT(lhs.tag == VALUE_BOOL);
         if (!value_is_zero(lhs)) {
             *out = value_make_bool(true);
             return EVAL_OK;
@@ -459,7 +459,7 @@ eval_expr_binop(struct eval *state, struct expr_binop *expr, struct value *out)
         return status;
 
     if (expr->binop == BINOP_BOOL_AND || expr->binop == BINOP_BOOL_OR) {
-        assert(lhs.tag == VALUE_BOOL && rhs.tag == VALUE_BOOL);
+        INVARIANT(lhs.tag == VALUE_BOOL && rhs.tag == VALUE_BOOL);
         *out = value_make_bool(!value_is_zero(rhs));
         return EVAL_OK;
     }

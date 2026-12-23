@@ -2,11 +2,11 @@
 #include <limits.h>
 #include <stdint.h>
 #include <string.h>
-#include <assert.h>
 
 #include "symbol.h"
 #include "arena.h"
 #include "scratch.h"
+#include "report.h"
 
 static struct symbol **sym_table;
 static size_t sym_count;
@@ -40,7 +40,7 @@ symbol_grow(size_t size)
     size_t i, idx;
 
     table = calloc(size, sizeof(struct symbol *));
-    assert(table && "out of memory");
+    INVARIANT(table, "Failed to allocate symbol table");
 
     for (i = 0; i < sym_size; i++) {
         if (!sym_table[i])
@@ -64,7 +64,7 @@ symbol_intern(const char *str, size_t len)
     uint32_t hash;
     size_t idx;
 
-    assert(len <= UINT32_MAX && "symbol too long");
+    INVARIANT(len <= UINT32_MAX);
 
     if (sym_count * 2 >= sym_size)
         symbol_grow(sym_size * 2);

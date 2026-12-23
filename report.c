@@ -3,6 +3,7 @@
 #include <stdarg.h>
 #include <string.h>
 
+#include "source.h"
 #include "report.h"
 #include "type.h"
 #include "kind.h"
@@ -92,7 +93,7 @@ report_format(FILE *out, const char *fmt, va_list args)
                 span = va_arg(args, struct span *);
                 if (span) {
                     src = source_get(span->src_id);
-                    assert(src && "expected valid src");
+                    INVARIANT(src, "Expected a valid source");
 
                     fprintf(out, "%.*s",
                             (int)(span->end - span->start),
@@ -162,8 +163,8 @@ report_source_span(const struct source *src, const struct span *span,
     bool in_color, in_span;
     unsigned line, start_line, end_line;
 
-    assert(src->str && "invalid src");
-    assert(span->start <= span->end && "invalid span");
+    INVARIANT(src->str, "Source has no mapped contents");
+    INVARIANT(span->start <= span->end);
 
     start = &src->str[span->start];
     end = &src->str[span->end];

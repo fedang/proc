@@ -11,9 +11,9 @@ sig_binding_visible(const struct scope *scope, struct binding *bind,
     if (!BIND_IS_SEALED(bind) || scope_contained(scope, bind->scope))
         return true;
 
-    assert(DECL_IS_MODULE(bind->scope->decl));
+    INVARIANT(DECL_IS_MODULE(bind->scope->decl));
     sig = DECL_AS_MODULE(bind->scope->decl)->module.sig;
-    assert(sig && TYPE_IS_SIG(sig));
+    INVARIANT(sig && TYPE_IS_SIG(sig), "Module is missing a valid signature");
 
     if (sig->sig.scope->name) {
         report_error(&span,

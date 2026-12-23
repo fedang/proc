@@ -1,8 +1,8 @@
-#include <assert.h>
 #include <string.h>
 #include <sys/mman.h>
 
 #include "arena.h"
+#include "report.h"
 
 #define ARENA_SIZE  (512UL * 1024 * 1024)
 #define ARENA_ALIGN (sizeof(void *))
@@ -20,7 +20,7 @@ arena_reserve(size_t size)
 
     ptr = mmap(NULL, size, PROT_READ | PROT_WRITE,
                MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
-    assert(ptr != MAP_FAILED && "mmap arena reserve failed");
+    INVARIANT(ptr != MAP_FAILED, "Failed to reserve arena memory");
     return ptr;
 }
 
@@ -47,9 +47,9 @@ arena_alloc(struct arena *arena, size_t size)
 {
     size_t aligned;
 
-    assert(arena->base && "arena not initialized");
+    INVARIANT(arena->base, "Arena is not initialized");
     aligned = ROUND_UP(arena->top, ARENA_ALIGN);
-    assert(aligned <= arena->size && "arena exhausted");
+    INVARIANT(aligned <= arena->size, "Arena alignment exceeds arena size");
     arena->top = aligned;
     return arena_append(arena, size);
 }
@@ -70,8 +70,9 @@ arena_append(struct arena *arena, size_t size)
 {
     void *ptr;
 
-    assert(arena->base && "arena not initialized");
-    assert(size <= arena->size - arena->top && "arena exhausted");
+    INVARIANT(arena->base, "Arena is not initialized");
+    INVARIANT(size <= arena->size - arena->top,
+              "Arena allocation exceeds remaining size");
 
     ptr = arena->base + arena->top;
     arena->top += size;

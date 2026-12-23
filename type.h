@@ -5,7 +5,8 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdbool.h>
-#include <assert.h>
+
+#include "report.h"
 
 #define TYPE_IS_T(x, t)    (((const struct type *)(x))->tag == (t))
 #define TYPE_IS_INVALID(x) TYPE_IS_T(x, TYPE_INVALID)
@@ -181,8 +182,8 @@ type_bit_width(const struct type *type)
     if (TYPE_IS_PTR(type))
         return type_ptr_size() * 8;
 
-    assert(type_is_integer(type) && "integer/scalar only");
-    assert(type_is_sized(type) && "no unsized");
+    INVARIANT(type_is_integer(type));
+    INVARIANT(type_is_sized(type));
 
     return type->bit_width
          ? type->bit_width

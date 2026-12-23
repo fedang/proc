@@ -4,7 +4,6 @@
 #include <stdio.h>
 #include <string.h>
 #include <ctype.h>
-#include <assert.h>
 #include <unistd.h>
 
 #include "modcache.h"
@@ -279,7 +278,7 @@ modcache_load(struct modcache *cache, const char *path,
         name = modcache_extract_name(prefix);
     }
 
-    assert(decl && DECL_IS_MODULE(decl));
+    INVARIANT(decl && DECL_IS_MODULE(decl));
     mod = DECL_AS_MODULE(decl);
     mod->sym = name;
 

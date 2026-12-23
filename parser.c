@@ -32,7 +32,7 @@ parser_curr(struct parser *state)
 static inline struct token *
 parser_prev(struct parser *state)
 {
-    assert(state->curr > 0 && "parser_prev of the first token!");
+    INVARIANT(state->curr > 0, "Cannot get token before start of input");
     return &state->tokens[state->curr - 1];
 }
 
@@ -45,7 +45,7 @@ parser_eof(struct parser *state)
 static inline struct token *
 parser_next(struct parser *state)
 {
-    assert(!parser_eof(state) && "oob read forward");
+    INVARIANT(!parser_eof(state), "Cannot read past end of input");
     return &state->tokens[state->curr + 1];
 }
 
@@ -121,7 +121,7 @@ parser_enter(struct parser *state)
 static void
 parser_leave(struct parser *state)
 {
-    assert(state->depth > 0 && "unbalanced parser depth");
+    INVARIANT(state->depth > 0, "Parser depth is unbalanced");
     state->depth--;
 }
 

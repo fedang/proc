@@ -33,7 +33,7 @@ attr_get_builtin(enum attr_tag tag)
             return &attr_noinline;
 
         default:
-            unreachable();
+            IMPOSSIBLE("Unexpected attribute tag: %d", tag);
     }
 }
 

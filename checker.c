@@ -55,7 +55,7 @@ checker_local_push(struct checker *state, struct symbol *sym,
         state->locals_size = state->locals_size ? state->locals_size * 2 : 64;
         state->locals = realloc(state->locals,
                                 state->locals_size * sizeof(struct local_var));
-        assert(state->locals && "out of memory");
+        INVARIANT(state->locals, "Failed to allocate local variable table");
     }
 
     slot = state->next_slot++;
@@ -70,7 +70,8 @@ checker_local_push(struct checker *state, struct symbol *sym,
 static void
 checker_local_pop(struct checker *state, size_t n)
 {
-    assert(state->locals_count >= n && n >= state->locals_base && "invalid pop");
+    INVARIANT(state->locals_count >= n && n >= state->locals_base,
+              "Local frame pop is out of bounds");
     state->locals_count = n;
 }
 
@@ -134,7 +135,7 @@ checker_links_grow(struct checker *state, size_t size)
     size_t i, idx;
 
     table = calloc(size, sizeof(struct binding *));
-    assert(table && "out of memory");
+    INVARIANT(table, "Failed to allocate binding table");
 
     for (i = 0; i < state->links_size; i++) {
         if (!state->links[i])
@@ -337,7 +338,7 @@ checker_eval_const(struct checker *state, struct expr *expr, int64_t *out)
 
     switch (eval_try_ctval(&state->eval, expr)) {
         case EVAL_OK:
-            assert(expr->ctval.tag == VALUE_INTEGER);
+            INVARIANT(expr->ctval.tag == VALUE_INTEGER);
             if (!value_fits_type(expr->ctval, type_get_int(NULL, 64))) {
                 report_error(&expr->span,
                              "Constant value '%pV' out of range",
@@ -476,10 +477,11 @@ checker_resolve_layout(struct checker *state, struct type *type)
             }
 
             bind = decl->decl.bind;
-            assert(bind && "named struct must have a binding");
+            INVARIANT(bind, "Named struct is missing its binding");
 
             if (bind->resolve == RESOLVE_PENDING) {
-                assert(bind->scope && bind->scope->file && "root type cycle?");
+                INVARIANT(bind->scope && bind->scope->file,
+                          "Root type cycle has no source scope");
                 report_error(&bind->decl->span,
                              "Struct '%pS' has infinitely recursive layout",
                              bind->sym);
@@ -1465,8 +1467,9 @@ checker_resolve_import(struct checker *state, struct binding *bind)
      * just bind the last module in the path
      */
     if (!bind->import_sym) {
-        assert(import->target_scope->decl &&
-               DECL_IS_MODULE(import->target_scope->decl));
+        INVARIANT(import->target_scope->decl &&
+                  DECL_IS_MODULE(import->target_scope->decl),
+                  "Import target is not a module");
 
         bind->kind = kind_get_module();
         bind->module = &DECL_AS_MODULE(import->target_scope->decl)->module;
@@ -1558,7 +1561,8 @@ checker_seal_module(struct checker *state, struct decl_module *mod)
     bool ok = true;
 
     scope = mod->module.scope;
-    assert(mod->module.sig && TYPE_IS_SIG(mod->module.sig));
+    INVARIANT(mod->module.sig && TYPE_IS_SIG(mod->module.sig),
+              "Module is missing a valid signature");
     sig_scope = mod->module.sig->sig.scope;
 
     /*
@@ -1832,7 +1836,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
         if (BIND_IS_FORWARDED(bind))
             return true;
 
-        assert(bind->decl && "primitives should not be pending");
+        INVARIANT(bind->decl, "Primitive binding should not be pending");
         report_error(span ? span : &bind->decl->span,
                      "Cyclic definition involving symbol '%pS'",
                      bind->sym);
@@ -2067,7 +2071,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
             break;
 
         default:
-            unreachable();
+            IMPOSSIBLE("Unexpected declaration tag: %d", bind->decl->tag);
     }
 
     state->curr_scope = saved;
@@ -2138,7 +2142,7 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
                 break;
 
             type = target ? target : type_get_int(NULL, 0);
-            assert(expr->ctval.tag == VALUE_INTEGER);
+            INVARIANT(expr->ctval.tag == VALUE_INTEGER);
 
             if (!value_fits_type(expr->ctval, type)) {
                 report_error(&expr->span,
@@ -2492,7 +2496,8 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
 
         default:
             // XXX: Implement all expr checks
-            assert(!TYPE_IS_ANY_INT(expr->type) && !TYPE_IS_ANY(expr->type));
+            INVARIANT(!TYPE_IS_ANY_INT(expr->type) && !TYPE_IS_ANY(expr->type),
+                      "Expected concrete expression type");
             break;
     }
 
@@ -2547,7 +2552,7 @@ checker_expr_literal(struct checker *state, struct expr *expr)
             break;
 
         default:
-            unreachable();
+            IMPOSSIBLE("Unexpected constant value tag: %d", expr->ctval.tag);
     }
 
     return true;
@@ -2737,6 +2742,7 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr,
                    struct type *target)
 {
     struct type *lhs_target, *rhs_target, *op_type;
+    enum eval_status status;
 
     if (expr->binop == BINOP_COLON) {
         report_error(&expr->expr.span,
@@ -2890,7 +2896,8 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr,
     if (expr->binop >= BINOP_EQ && expr->binop <= BINOP_LTEQ &&
         TYPE_IS_ANY_INT(expr->op_lhs->type) &&
         TYPE_IS_ANY_INT(expr->op_rhs->type)) {
-        switch (eval_try_ctval(&state->eval, &expr->expr)) {
+        status = eval_try_ctval(&state->eval, &expr->expr);
+        switch (status) {
             case EVAL_OK:
                 return true;
 
@@ -2902,7 +2909,7 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr,
                 return false;
 
             default:
-                unreachable();
+                IMPOSSIBLE("Unexpected evaluation status: %d", status);
         }
     }
 
@@ -3032,7 +3039,7 @@ checker_expr_unop(struct checker *state, struct expr_unop *expr,
             break;
 
         default:
-            unreachable();
+            IMPOSSIBLE("Unexpected unary operator: %d", expr->unop);
     }
 
     return true;
@@ -3749,6 +3756,7 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
     struct type *arg, *op_target, *type;
     size_t offset;
     int64_t count;
+    enum eval_status status;
 
     if (!expr->macro) {
         expr->macro = checker_resolve_macro(state, expr->callee,
@@ -3914,7 +3922,8 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
 
         expr->expr.type = type;
 
-        switch (eval_try_ctval(&state->eval, &expr->expr)) {
+        status = eval_try_ctval(&state->eval, &expr->expr);
+        switch (status) {
             case EVAL_OK:
                 break;
 
@@ -3937,7 +3946,7 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
                 return false;
 
             default:
-                unreachable();
+                IMPOSSIBLE("Unexpected evaluation status: %d", status);
         }
 
         return true;
@@ -4394,7 +4403,7 @@ checker_expr(struct checker *state, struct expr *expr,
             return checker_expr_continue(state, expr);
 
         default:
-            unreachable();
+            IMPOSSIBLE("Unexpected expression tag: %d", expr->tag);
     }
 }
 
@@ -5049,7 +5058,7 @@ checker_register_decl(struct checker *state, struct decl *decl)
             return ok;
 
         default:
-            unreachable();
+            IMPOSSIBLE("Unexpected declaration tag: %d", decl->tag);
     }
 }
 
@@ -5099,6 +5108,7 @@ checker_validate_var_init(struct checker *state, struct decl_var *var,
     struct expr_macro *macro;
     struct expr_array *array;
     struct expr_struct *strukt;
+    enum eval_status status;
     size_t i;
 
     /*
@@ -5136,7 +5146,8 @@ checker_validate_var_init(struct checker *state, struct decl_var *var,
         return true;
     }
 
-    switch (eval_try_ctval(&state->eval, init)) {
+    status = eval_try_ctval(&state->eval, init);
+    switch (status) {
         case EVAL_OK:
             if (init->ctval.tag == VALUE_INTEGER ||
                 init->ctval.tag == VALUE_BOOL ||
@@ -5159,7 +5170,7 @@ checker_validate_var_init(struct checker *state, struct decl_var *var,
             break;
 
         default:
-            unreachable();
+            IMPOSSIBLE("Unexpected evaluation status: %d", status);
     }
 
     return false;
@@ -5186,7 +5197,7 @@ checker_validate_decl(struct checker *state, struct decl *decl)
                 return true;
             }
 
-            assert(mod->module.scope && "impossible for nested modules");
+            INVARIANT(mod->module.scope, "Nested module is missing its scope");
             if (!mod->module.scope) {
                 report_error(&decl->span,
                              "Module '%pS' was not registered",
@@ -5243,7 +5254,7 @@ checker_validate_decl(struct checker *state, struct decl *decl)
 
         case DECL_PROC:
             proc = DECL_AS_PROC(decl);
-            assert(proc->out && "impossible return type");
+            INVARIANT(proc->out, "Procedure is missing its return type");
 
             // TODO: Validate even extern functions
             if (!proc->body)
@@ -5296,7 +5307,7 @@ checker_validate_binding_span(struct checker *state, struct binding *bind,
         return false;
     }
 
-    assert(bind->decl && "impossible");
+    INVARIANT(bind->decl, "Binding has no declaration");
 
     if (DECL_IS_IMPORT(bind->decl)) {
         if (!bind_is_valid(bind)) {
@@ -5443,6 +5454,7 @@ checker_modcache(struct checker *state)
         }
     }
 
-    assert(state->locals_count == 0 && state->locals_base == 0);
+    INVARIANT(state->locals_count == 0 && state->locals_base == 0,
+              "Local frame stack was not fully popped");
     return ok;
 }

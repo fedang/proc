@@ -57,7 +57,7 @@ kind_get_macro(void)
 void
 kind_format(FILE *out, const struct kind *kind)
 {
-    assert(kind);
+    INVARIANT(kind, "Expected a valid kind");
 
     switch (kind->tag) {
         case KIND_INVALID:
@@ -89,6 +89,6 @@ kind_format(FILE *out, const struct kind *kind)
             break;
 
         default:
-            unreachable();
+            IMPOSSIBLE("Unexpected kind tag: %d", kind->tag);
     }
 }

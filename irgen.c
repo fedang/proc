@@ -44,7 +44,7 @@ irgen_alloc_slot(struct irgen *state, unsigned slot, struct irval val)
             size *= 2;
 
         state->slots = realloc(state->slots, size * sizeof(struct irval));
-        assert(state->slots && "out of memory");
+        INVARIANT(state->slots, "Failed to allocate local slots");
         memset(state->slots + state->slots_size, 0,
                (size - state->slots_size) * sizeof(struct irval));
         state->slots_size = size;
@@ -60,7 +60,7 @@ irgen_alloc_string(struct irgen *state, struct value_string string)
         state->strings_size = state->strings_size ? state->strings_size * 2 : 64;
         state->strings = realloc(state->strings,
                                  state->strings_size * sizeof(struct value_string));
-        assert(state->strings && "out of memory");
+        INVARIANT(state->strings, "Failed to allocate string table");
     }
 
     state->strings[state->strings_count] = string;
@@ -100,15 +100,15 @@ irgen_val(struct irgen *state, struct irval val)
             break;
 
         default:
-            unreachable();
+            IMPOSSIBLE("Unexpected IR value tag: %d", val.tag);
     }
 }
 
 static struct symbol *
 irgen_link_sym(struct irgen *state, struct decl *decl)
 {
-    assert(decl->bind && "unresolved decl?");
-    assert(BIND_IS_LINKED(decl->bind) && "unlinked struct?");
+    INVARIANT(decl->bind, "Declaration has no binding");
+    INVARIANT(BIND_IS_LINKED(decl->bind), "Declaration binding is not linked");
     return decl->bind->link_sym;
 }
 
@@ -121,7 +121,7 @@ irgen_type(struct irgen *state, struct type *type)
     struct symbol *link_sym;
     size_t i;
 
-    assert(type && "expected valid type");
+    INVARIANT(type, "Expected a valid type");
     switch (type->tag) {
         case TYPE_BOOL:
         case TYPE_INT:
@@ -174,14 +174,14 @@ irgen_type(struct irgen *state, struct type *type)
             break;
 
         default:
-            unreachable();
+            IMPOSSIBLE("Unexpected type tag: %d", type->tag);
     }
 }
 
 static void
 irgen_type_ret(struct irgen *state, struct type *type)
 {
-    assert(type && "expected valid type");
+    INVARIANT(type, "Expected a valid type");
 
     if (type_is_zst(type)) {
         IR_EMITF(state, "void");
@@ -483,12 +483,15 @@ irgen_expr_addr(struct irgen *state, struct expr *expr)
         case EXPR_IDENT:
             ident = EXPR_AS_IDENT(expr);
             if (ident->bind) {
-                assert(BIND_IS_LINKED(ident->bind) && ident->bind->link_sym);
+                INVARIANT(BIND_IS_LINKED(ident->bind) && ident->bind->link_sym,
+                          "Identifier binding is not linked");
                 return IRVAL_GLOBAL(ident->bind->link_sym->str);
             }
 
-            assert(ident->slot < state->slots_size && "local slot out of bounds!");
-            assert(state->slots[ident->slot].tag != IRVAL_INVALID && "invalid local slot!");
+            INVARIANT(ident->slot < state->slots_size,
+                      "Local slot is out of bounds");
+            INVARIANT(state->slots[ident->slot].tag != IRVAL_INVALID,
+                      "Local slot is uninitialized");
             return state->slots[ident->slot];
 
         case EXPR_UNOP:
@@ -542,7 +545,9 @@ irgen_expr_addr(struct irgen *state, struct expr *expr)
         case EXPR_ACCESS:
             access = EXPR_AS_ACCESS(expr);
             if (access->bind) {
-                assert(BIND_IS_LINKED(access->bind) && access->bind->link_sym);
+                INVARIANT(BIND_IS_LINKED(access->bind) &&
+                          access->bind->link_sym,
+                          "Access binding is not linked");
                 return IRVAL_GLOBAL(access->bind->link_sym->str);
             }
 
@@ -606,7 +611,8 @@ irgen_expr_addr(struct irgen *state, struct expr *expr)
                     }
                 }
 
-                assert(j != strukt->expr.type->strukt.fields_count && "not found!");
+                INVARIANT(j != strukt->expr.type->strukt.fields_count,
+                          "Struct field was not found");
 
                 val = irgen_expr(state, strukt->fields[i].value);
                 if (state->terminated)
@@ -631,7 +637,7 @@ irgen_expr_addr(struct irgen *state, struct expr *expr)
             break;
     }
 
-    unreachable();
+    IMPOSSIBLE("Unexpected expression tag: %d", expr->tag);
 }
 
 static struct irval
@@ -646,7 +652,7 @@ irgen_expr_literal(struct irgen *state, struct expr *expr)
             return irgen_alloc_string(state, expr->ctval.string);
 
         default:
-            unreachable();
+            IMPOSSIBLE("Unexpected constant value tag: %d", expr->ctval.tag);
     }
 }
 
@@ -659,7 +665,8 @@ irgen_expr_binop(struct irgen *state, struct expr_binop *expr)
     bool unsigned_op, rhs_term;
 
     if (expr->expr.ctval.tag != VALUE_INVALID) {
-        assert(VALUE_IS_INTEGER(expr->expr.ctval) || VALUE_IS_BOOL(expr->expr.ctval));
+        INVARIANT(VALUE_IS_INTEGER(expr->expr.ctval) ||
+                  VALUE_IS_BOOL(expr->expr.ctval));
         return IRVAL_INT(value_to_i64(expr->expr.ctval));
     }
 
@@ -764,7 +771,7 @@ irgen_expr_binop(struct irgen *state, struct expr_binop *expr)
             break;
 
         default:
-            unreachable();
+            IMPOSSIBLE("Unexpected binary operator: %d", expr->binop);
     }
 
     /*
@@ -865,7 +872,7 @@ irgen_expr_unop(struct irgen *state, struct expr_unop *expr)
                                       IRVAL_INT(0), op);
 
         default:
-            unreachable();
+            IMPOSSIBLE("Unexpected unary operator: %d", expr->unop);
     }
 }
 
@@ -960,7 +967,8 @@ irgen_expr_index(struct irgen *state, struct expr_index *expr)
             ptr = irgen_emit_extractvalue(state, val, expr->op->type,
                                           type_get_ptr(NULL, elem_type), 0);
         } else {
-            assert(TYPE_IS_PTR(expr->op->type) && "impossible");
+            INVARIANT(TYPE_IS_PTR(expr->op->type),
+                      "Expected pointer, slice, or array operand");
             ptr = irgen_expr(state, expr->op);
             if (state->terminated)
                 return IRVAL_POISON();
@@ -999,7 +1007,7 @@ irgen_expr_index(struct irgen *state, struct expr_index *expr)
     if (type_is_zst(expr->expr.type))
         return IRVAL_POISON();
 
-    assert(TYPE_IS_ARRAY(expr->op->type) && "impossible");
+    INVARIANT(TYPE_IS_ARRAY(expr->op->type));
 
     /*
      * Materialize the hoisted array into its temporary slot
@@ -1092,7 +1100,7 @@ irgen_expr_macro(struct irgen *state, struct expr_macro *expr)
             return IRVAL_POISON();
 
         case MACRO_EXPAND:
-            assert(expr->expand);
+            INVARIANT(expr->expand, "Macro expansion expression is missing");
             return irgen_expr(state, expr->expand);
 
         case MACRO_SCOPE:
@@ -1102,7 +1110,7 @@ irgen_expr_macro(struct irgen *state, struct expr_macro *expr)
         case MACRO_ALIGNOF:
         case MACRO_COUNTOF:
         case MACRO_OFFSETOF:
-            assert(VALUE_IS_INTEGER(expr->expr.ctval));
+            INVARIANT(VALUE_IS_INTEGER(expr->expr.ctval));
             return IRVAL_INT(value_to_i64(expr->expr.ctval));
 
         case MACRO_CAST:
@@ -1113,7 +1121,8 @@ irgen_expr_macro(struct irgen *state, struct expr_macro *expr)
                 if (expr->expr.ctval.tag == VALUE_STRING)
                     return irgen_alloc_string(state, expr->expr.ctval.string);
 
-                assert(VALUE_IS_INTEGER(expr->expr.ctval) || VALUE_IS_BOOL(expr->expr.ctval));
+                INVARIANT(VALUE_IS_INTEGER(expr->expr.ctval) ||
+                          VALUE_IS_BOOL(expr->expr.ctval));
                 val = IRVAL_INT(value_to_i64(expr->expr.ctval));
                 if (TYPE_IS_PTR(expr->expr.type)) {
                     return irgen_emit_conv(state, "inttoptr", val,
@@ -1193,7 +1202,7 @@ irgen_expr_macro(struct irgen *state, struct expr_macro *expr)
                                     IRVAL_REG(expr->idx_slot));
 
         default:
-            unreachable();
+            IMPOSSIBLE("Unexpected macro tag: %d", expr->macro->tag);
     }
 }
 
@@ -1212,9 +1221,10 @@ irgen_block_item(struct irgen *state, struct decl *decl)
                 break;
             }
 
-            assert(var->slot < state->slots_size && "local slot out of bounds!");
+            INVARIANT(var->slot < state->slots_size,
+                      "Local slot is out of bounds");
             slot = state->slots[var->slot];
-            assert(slot.tag != IRVAL_INVALID && "invalid local slot!");
+            INVARIANT(slot.tag != IRVAL_INVALID, "Local slot is uninitialized");
 
             if (var->value) {
                 val = irgen_expr(state, var->value);
@@ -1228,7 +1238,7 @@ irgen_block_item(struct irgen *state, struct decl *decl)
             break;
 
         default:
-            unreachable();
+            IMPOSSIBLE("Unexpected declaration tag: %d", decl->tag);
     }
 }
 
@@ -1449,7 +1459,7 @@ irgen_expr(struct irgen *state, struct expr *expr)
                 break;
 
             default:
-                unreachable();
+                IMPOSSIBLE("Unexpected expression tag: %d", expr->tag);
         }
     }
 
@@ -1488,7 +1498,7 @@ irgen_hoist_decl(struct irgen *state, struct decl *decl)
             break;
 
         default:
-            unreachable();
+            IMPOSSIBLE("Unexpected declaration tag: %d", decl->tag);
     }
 }
 
@@ -1606,7 +1616,7 @@ irgen_hoist_expr(struct irgen *state, struct expr *expr)
             break;
 
         default:
-            unreachable();
+            IMPOSSIBLE("Unexpected expression tag: %d", expr->tag);
     }
 }
 
@@ -1864,7 +1874,7 @@ irgen_const_value(struct irgen *state, struct type *type, struct expr *expr)
             return;
 
         default:
-            unreachable();
+            IMPOSSIBLE("Unexpected constant value tag: %d", expr->ctval.tag);
     }
 }
 
@@ -1910,7 +1920,7 @@ irgen_decl_types(struct irgen *state, struct decl *decl)
         case DECL_MODULE:
             mod = DECL_AS_MODULE(decl);
             if (mod->block) {
-                assert(EXPR_IS_BLOCK(mod->block));
+                INVARIANT(EXPR_IS_BLOCK(mod->block));
 
                 block = EXPR_AS_BLOCK(mod->block);
                 for (i = 0; i < block->items_count; i++) {
@@ -1940,7 +1950,7 @@ irgen_decl_bodies(struct irgen *state, struct decl *decl)
         case DECL_MODULE:
             mod = DECL_AS_MODULE(decl);
             if (mod->block) {
-                assert(EXPR_IS_BLOCK(mod->block));
+                INVARIANT(EXPR_IS_BLOCK(mod->block));
 
                 block = EXPR_AS_BLOCK(mod->block);
                 for (i = 0; i < block->items_count; i++) {
@@ -1965,8 +1975,8 @@ irgen_modcache(struct irgen *state, struct modcache *cache)
     size_t i, j, len;
     uint8_t c;
 
-    assert(!opts.dbg_info && "not supported yet");
-    assert(opts.target && "no target!");
+    INVARIANT(!opts.dbg_info, "Debug info is not supported yet");
+    INVARIANT(opts.target, "No target configured");
     IR_EMITF(state, "target triple = \"%s\"\n", opts.target->triple);
 
     /*

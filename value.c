@@ -1,8 +1,8 @@
-#include <assert.h>
 #include <inttypes.h>
 
 #include "value.h"
 #include "type.h"
+#include "report.h"
 
 bool
 value_fits_type(struct value val, const struct type *type)
@@ -74,7 +74,6 @@ value_format(FILE *out, const struct value *val)
             break;
 
         default:
-            // TODO
-            assert(false);
+            IMPOSSIBLE("Unexpected value tag: %d", val->tag);
     }
 }

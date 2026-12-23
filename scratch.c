@@ -1,7 +1,7 @@
-#include <assert.h>
 
 #include "arena.h"
 #include "scratch.h"
+#include "report.h"
 
 #define SCRATCH_SIZE  (512UL * 1024 * 1024)
 #define SCRATCH_ALIGN (sizeof(void *))
@@ -21,9 +21,10 @@ scratch_begin_at(struct scratch_frame *frame, const char *func)
 {
     size_t aligned;
 
-    assert(scratch_arena.base && "scratch arena not initialized");
+    INVARIANT(scratch_arena.base, "Scratch arena is not initialized");
     aligned = ROUND_UP(scratch_arena.top, SCRATCH_ALIGN);
-    assert(aligned <= scratch_arena.size && "scratch arena exhausted");
+    INVARIANT(aligned <= scratch_arena.size,
+              "Scratch arena alignment exceeds arena size");
 
     frame->prev = active_frame;
     frame->func = func;
@@ -37,14 +38,14 @@ scratch_begin_at(struct scratch_frame *frame, const char *func)
 void *
 scratch_alloc(struct scratch_frame *frame, size_t size)
 {
-    assert(active_frame == frame && "frame is not the active one");
+    INVARIANT(active_frame == frame, "Scratch frame is not active");
     return arena_alloc(&scratch_arena, size);
 }
 
 void *
 scratch_append(struct scratch_frame *frame, size_t size)
 {
-    assert(active_frame == frame && "frame is not the active one");
+    INVARIANT(active_frame == frame, "Scratch frame is not active");
     return arena_append(&scratch_arena, size);
 }
 
@@ -57,7 +58,7 @@ scratch_data(const struct scratch_frame *frame)
 void
 scratch_end(struct scratch_frame *frame)
 {
-    assert(active_frame == frame && "frame is not the active one");
+    INVARIANT(active_frame == frame, "Scratch frame is not active");
     active_frame = frame->prev;
     scratch_arena.top = frame->top;
 }

@@ -91,14 +91,14 @@ struct scope {
 static inline bool
 bind_is_value(const struct binding *bind)
 {
-    assert(bind && bind->kind);
+    INVARIANT(bind && bind->kind, "Binding is missing its kind");
     return KIND_IS_VALUE(bind->kind);
 }
 
 static inline bool
 bind_is_type(const struct binding *bind)
 {
-    assert(bind && bind->kind);
+    INVARIANT(bind && bind->kind, "Binding is missing its kind");
     return KIND_IS_TYPE(bind->kind) || KIND_IS_SIG(bind->kind);
 }
 
@@ -119,21 +119,21 @@ bind_get_type(const struct binding *bind)
 static inline bool
 bind_is_module(const struct binding *bind)
 {
-    assert(bind && bind->kind);
+    INVARIANT(bind && bind->kind, "Binding is missing its kind");
     return KIND_IS_MODULE(bind->kind);
 }
 
 static inline bool
 bind_is_attr(const struct binding *bind)
 {
-    assert(bind && bind->kind);
+    INVARIANT(bind && bind->kind, "Binding is missing its kind");
     return KIND_IS_ATTR(bind->kind);
 }
 
 static inline bool
 bind_is_macro(const struct binding *bind)
 {
-    assert(bind && bind->kind);
+    INVARIANT(bind && bind->kind, "Binding is missing its kind");
     return KIND_IS_MACRO(bind->kind);
 }
 
