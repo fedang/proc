@@ -13,6 +13,7 @@ enum macro_tag {
     /* Builtins */
     MACRO_TYPEOF,
     MACRO_QUOTE,
+    MACRO_UNQUOTE,
     MACRO_SCOPE,
     MACRO_SIZEOF,
     MACRO_ALIGNOF,

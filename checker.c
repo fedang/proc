@@ -3872,6 +3872,32 @@ checker_check_quote(struct checker *state, struct expr *expr)
                 }
             }
 
+            if (macro->macro && macro->macro->tag == MACRO_UNQUOTE) {
+                if (macro->body || macro->args_count != 1) {
+                    report_error(&expr->span,
+                                 "Expected 1 argument and no block for @unquote()");
+                    return false;
+                }
+
+                if (!shaper_expr(macro->args[0]))
+                    return false;
+
+                if (!checker_expr(state, macro->args[0], NULL))
+                    return false;
+
+                if (type_is_invalid(macro->args[0]->type))
+                    return false;
+
+                if (!TYPE_IS_EXPR(macro->args[0]->type)) {
+                    report_error(&macro->args[0]->span,
+                                 "Expected argument of type 'expr' for @unquote, but got '%pT'",
+                                 macro->args[0]->type);
+                    return false;
+                }
+
+                return true;
+            }
+
             if (macro->macro && macro->macro->tag == MACRO_QUOTE) {
                 report_error(&expr->span,
                              "Nested @quote is not supported");
@@ -3948,6 +3974,13 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
 
         expr->expr.type = type_get_expr(NULL);
         return true;
+    }
+
+    if (macro->tag == MACRO_UNQUOTE) {
+        report_error(&expr->expr.span,
+                     "Macro '@unquote' can only be used inside '@quote'");
+        expr->expr.type = type_get_invalid();
+        return false;
     }
 
     if (macro->tag == MACRO_SIZEOF || macro->tag == MACRO_ALIGNOF) {

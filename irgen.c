@@ -1098,16 +1098,9 @@ irgen_expr_macro(struct irgen *state, struct expr_macro *expr)
     size_t count;
 
     switch (expr->macro->tag) {
-        case MACRO_INVALID:
-            return IRVAL_POISON();
-
         case MACRO_EXPAND:
             INVARIANT(expr->expand, "Macro expansion expression is missing");
             return irgen_expr(state, expr->expand);
-
-        case MACRO_SCOPE:
-        case MACRO_QUOTE:
-            return IRVAL_POISON();
 
         case MACRO_SIZEOF:
         case MACRO_ALIGNOF:
