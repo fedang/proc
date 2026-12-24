@@ -22,6 +22,7 @@ struct local_frame {
     size_t loop_depth;
     size_t locals_base;
     size_t next_slot;
+    size_t ct_depth;
 };
 
 struct checker {

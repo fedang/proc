@@ -84,11 +84,13 @@ checker_local_begin(struct checker *state, struct local_frame *frame,
     frame->ret_type = state->ret_type;
     frame->locals_base = state->locals_base;
     frame->next_slot = state->next_slot;
+    frame->ct_depth = state->ct_depth;
 
     state->loop_depth = 0;
     state->ret_type = ret_type;
     state->locals_base = state->locals_count;
     state->next_slot = 0;
+    state->ct_depth = 0;
 }
 
 static void
@@ -99,6 +101,7 @@ checker_local_end(struct checker *state, struct local_frame *frame)
     state->ret_type = frame->ret_type;
     state->locals_base = frame->locals_base;
     state->next_slot = frame->next_slot;
+    state->ct_depth = frame->ct_depth;
 }
 
 void
@@ -1776,6 +1779,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                              const struct span *span)
 {
     struct decl_proc *proc;
+    struct decl_macro *macro;
     struct decl_struct *strukt;
     struct decl_type *d_type;
     struct decl_module *mod;
@@ -2012,7 +2016,63 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
             break;
 
         case DECL_ATTR:
+            break;
+
         case DECL_MACRO:
+            macro = DECL_AS_MACRO(bind->decl);
+            macro->macro.tag = MACRO_EXPAND;
+
+            if (!checker_reject_attrs(state, macro->decl.attrs, "macros")) {
+                ok = false;
+            }
+
+            if (!checker_resolve_type(state, macro->out_expr, &macro->out)) {
+                ok = false;
+            } else if (!TYPE_IS_EXPR(macro->out) && !type_is_sized(macro->out)) {
+                report_error(&macro->decl.span,
+                             "Macro '%pS' has unsized return type '%pT'",
+                             macro->sym, macro->out);
+                ok = false;
+                macro->out = type_get_invalid();
+            }
+
+            INVARIANT(macro->args_count == 0 || macro->args,
+                      "Macro parameters were not lowered by shaper");
+
+            for (i = 0; i < macro->args_count; i++) {
+                ptr = &macro->args[i];
+
+                if (ptr->sym != symbol_underscore && ptr->sym) {
+                    for (j = 0; j < i; j++) {
+                        prev = &macro->args[j];
+                        if (prev->sym == ptr->sym) {
+                            report_error(&macro->decl.span,
+                                         "Macro '%pS' has duplicate parameter '%pS'",
+                                         macro->sym, ptr->sym);
+                            ok = false;
+                            break;
+                        }
+                    }
+                }
+
+                if (ptr->type && type_is_invalid(ptr->type))
+                    continue;
+
+                if (!ptr->type_expr && !ptr->type) {
+                    /*
+                     * Untyped macro arguments get the default type
+                     */
+                    ptr->type = type_get_expr(NULL);
+                } else if (!checker_resolve_type(state, ptr->type_expr, &ptr->type)) {
+                    ok = false;
+                } else if (!TYPE_IS_EXPR(ptr->type) && !type_is_sized(ptr->type)) {
+                    report_error(&macro->decl.span,
+                                 "Parameter '%pS' has unsized type '%pT', consider using a pointer instead",
+                                 ptr->sym, ptr->type);
+                    ok = false;
+                    ptr->type = type_get_invalid();
+                }
+            }
             break;
 
         case DECL_VAR:
@@ -5273,6 +5333,10 @@ checker_register_decl(struct checker *state, struct decl *decl)
                 ok = false;
             }
 
+            if (!macro->out && !macro->out_expr) {
+                macro->out = type_get_expr(NULL);
+            }
+
             bind = scope_push(state->curr_scope, macro->sym,
                               kind_get_macro(), decl, 0);
             bind->macro = &macro->macro;
@@ -5406,6 +5470,7 @@ checker_validate_decl(struct checker *state, struct decl *decl)
 {
     struct decl_module *mod;
     struct decl_proc *proc;
+    struct decl_macro *macro;
     struct decl_var *var;
     struct param *ptr;
     struct local_frame frame;
@@ -5508,6 +5573,40 @@ checker_validate_decl(struct checker *state, struct decl *decl)
             }
             return ok;
 
+        case DECL_MACRO:
+            macro = DECL_AS_MACRO(decl);
+            if (!macro->body)
+                return true;
+
+            for (i = 0; i < macro->args_count; i++) {
+                if (type_is_invalid(macro->args[i].type))
+                    return true;
+            }
+
+            checker_local_begin(state, &frame, macro->out);
+            for (i = 0; i < macro->args_count; i++) {
+                ptr = &macro->args[i];
+                if (ptr->sym != symbol_underscore) {
+                    ptr->slot = checker_local_push(state, ptr->sym,
+                                                   ptr->type, false);
+                }
+            }
+
+            state->ct_depth++;
+            ok = checker_expr(state, macro->body, NULL);
+            state->ct_depth--;
+            checker_local_end(state, &frame);
+
+            if (ok && !type_is_invalid(macro->out) &&
+                !TYPE_IS_VOID(macro->out) &&
+                !expr_returns(macro->body)) {
+                report_error(&decl->span,
+                             "Macro '%pS' does not return a value on all branches",
+                             macro->sym);
+                ok = false;
+            }
+            return ok;
+
         default:
             return true;
     }
@@ -5563,6 +5662,14 @@ checker_validate_binding_span(struct checker *state, struct binding *bind,
     if (bind->validate == VALIDATE_PENDING) {
         if (DECL_IS_MODULE(bind->decl) || DECL_IS_PROC(bind->decl))
             return true;
+
+        if (DECL_IS_MACRO(bind->decl)) {
+            report_error(span ? span : &bind->decl->span,
+                         "Recursive macro expansion of '@%pS'",
+                         bind->sym);
+            bind->validate = VALIDATE_INVALID;
+            return false;
+        }
 
         report_error(span ? span : &bind->decl->span,
                      "Cyclic definition involving symbol '%pS'",
