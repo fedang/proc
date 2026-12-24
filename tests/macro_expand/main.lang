@@ -1,0 +1,38 @@
+macro add(a, b) {
+    return @quote(@unquote(a) + @unquote(b))
+}
+
+macro identity(x: expr): expr {
+    return x
+}
+
+macro forty_two(): expr {
+    return @quote(42)
+}
+
+macro bump(amount) {
+    return @quote() {
+        var step: i32 = @unquote(amount)
+        total = total + step
+    }
+}
+
+var total: i32 = @add(1, 2)
+
+proc main(): i32 {
+    var x: i32 = @add(10, 20)
+    if x != 30 { return 1 }
+    if total != 3 { return 2 }
+
+    var y: i32 = @identity(x + 1)
+    if y != 31 { return 3 }
+
+    var z: i32 = @add(@add(1, 2), @forty_two())
+    if z != 45 { return 4 }
+
+    @bump(y)
+    @bump(9)
+    if total != 43 { return 5 }
+
+    return 0
+}

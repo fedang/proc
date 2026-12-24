@@ -1,0 +1,7 @@
+proc main(): i32 {
+    return @late(3) - 3
+}
+
+macro late(x): expr {
+    return @quote(@unquote(x))
+}

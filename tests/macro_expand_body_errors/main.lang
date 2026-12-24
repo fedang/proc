@@ -1,0 +1,7 @@
+macro bad_quote(): expr {
+    return @quote(1 + true)
+}
+
+proc main(): i32 {
+    return @bad_quote()
+}

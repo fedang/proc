@@ -1,0 +1,23 @@
+macro quote_arg(): expr {
+    return @quote(1 + 2)
+}
+
+macro quote_block(): expr {
+    return @quote() {
+        3 * 4
+    }
+}
+
+macro quote_braces(): expr {
+    return @quote {
+        5
+    }
+}
+
+macro quote_unresolved(): expr {
+    return @quote() { @later(1) }
+}
+
+proc main(): i32 {
+    return 0
+}

@@ -1,0 +1,26 @@
+type O
+
+macro dup(a, a): expr {
+    return a
+}
+
+macro bad_out(): O {
+    return @quote(1)
+}
+
+macro bad_param(x: O): expr {
+    return @quote(1)
+}
+
+macro missing_return(): expr {
+}
+
+macro bad_return(): expr {
+    return 1
+}
+
+macro external_ok(x): expr
+
+proc main(): i32 {
+    return 0
+}

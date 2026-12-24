@@ -1,0 +1,26 @@
+=== COMPILE EXIT: 1 ===
+main.lang:6: error: Recursive macro expansion of '@recursive'
+    6 |     return @recursive(x)
+      |            ^~~~~~~~~~~~~
+main.lang:12: error: Cannot return type '<integer>' from procedure expecting 'expr'
+   12 |     return 1
+      |     ^~~~~~~~
+main.lang:16: error: Macro '@quote' can only be used in compile-time code
+   16 |     var a = @quote(1)
+      |             ^~~~~~~~~
+main.lang:17: error: Macro '@unquote' can only be used inside '@quote'
+   17 |     var b = @unquote(1)
+      |             ^~~~~~~~~~~
+main.lang:18: error: Macro '@add' expects 2 arguments, but 1 were provided
+   18 |     var c: i32 = @add(1)
+      |                  ^~~~~~~
+main.lang:19: info: Macro '@recursive' was called here
+   19 |     var d: i32 = @recursive(1)
+      |                  ^~~~~~~~~~~~~
+main.lang:20: error: Macro '@bodyless' has no body and cannot be expanded
+   20 |     var e: i32 = @bodyless(1)
+      |                  ^~~~~~~~~~~~
+main.lang:21: info: Macro '@returns_int' was called here
+   21 |     var f: i32 = @returns_int()
+      |                  ^~~~~~~~~~~~~~
+info: Failed semantic analysis

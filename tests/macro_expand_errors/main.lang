@@ -1,0 +1,23 @@
+macro add(a, b): expr {
+    return @quote() { @unquote(a) + @unquote(b) }
+}
+
+macro recursive(x): expr {
+    return @recursive(x)
+}
+
+macro bodyless(x: expr): expr
+
+macro returns_int(): expr {
+    return 1
+}
+
+proc main(): i32 {
+    var a = @quote(1)
+    var b = @unquote(1)
+    var c: i32 = @add(1)
+    var d: i32 = @recursive(1)
+    var e: i32 = @bodyless(1)
+    var f: i32 = @returns_int()
+    return 0
+}

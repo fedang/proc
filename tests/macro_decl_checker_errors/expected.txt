@@ -1,0 +1,28 @@
+=== COMPILE EXIT: 1 ===
+main.lang:3: error: Macro 'dup' has duplicate parameter 'a'
+    3 | macro dup(a, a): expr {
+      | ^~~~~~~~~~~~~~~~~~~~~~~~
+    4 |     return a
+    5 | }
+      |
+main.lang:7: error: Macro 'bad_out' has unsized return type 'O'
+    7 | macro bad_out(): O {
+      | ^~~~~~~~~~~~~~~~~~~~~
+    8 |     return @quote(1)
+    9 | }
+      |
+main.lang:11: error: Parameter 'x' has unsized type 'O', consider using a pointer instead
+   11 | macro bad_param(x: O): expr {
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   12 |     return @quote(1)
+   13 | }
+      |
+main.lang:15: error: Macro 'missing_return' does not return a value on all branches
+   15 | macro missing_return(): expr {
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   16 | }
+      |
+main.lang:19: error: Cannot return type '<integer>' from procedure expecting 'expr'
+   19 |     return 1
+      |     ^~~~~~~~
+info: Failed semantic analysis

@@ -1,0 +1,14 @@
+macro unquote(x: expr): expr {
+    return x
+}
+
+macro id(x: expr): expr {
+    return @quote(@unquote(target))
+}
+
+proc main(): i32 {
+    var target: i32 = 7
+    var value: i32 = @id(0)
+    if value != 7 { return 1 }
+    return 0
+}
