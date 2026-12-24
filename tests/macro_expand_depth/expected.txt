@@ -1,0 +1,8 @@
+=== COMPILE EXIT: 1 ===
+main.lang:2: error: Macro expansion depth limit exceeded for '@loop'
+    2 |     return @quote(@loop(@unquote(x)))
+      |                   ^~~~~~~~~~~~~~~~~~
+main.lang:6: info: Macro '@loop' was called here
+    6 |     var x = @loop(1)
+      |             ^~~~~~~~
+info: Failed semantic analysis

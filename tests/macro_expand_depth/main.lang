@@ -1,0 +1,8 @@
+macro loop(x: expr): expr {
+    return @quote(@loop(@unquote(x)))
+}
+
+proc main(): i32 {
+    var x = @loop(1)
+    return 0
+}

@@ -3,7 +3,6 @@
 
 #include "report.h"
 
-
 struct span {
     unsigned src_id;
     unsigned start;
@@ -25,6 +24,15 @@ span_merge(struct span start, struct span end)
     merge.end = end.end;
     merge.line = start.line;
     return merge;
+}
+
+static inline bool
+span_same(struct span a, struct span b)
+{
+    return a.src_id == b.src_id
+        && a.start == b.start
+        && a.end == b.end
+        && a.line == b.line;
 }
 
 #endif

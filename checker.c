@@ -4117,10 +4117,15 @@ checker_expand_macro(struct checker *state, struct expr_macro *expr,
     INVARIANT(VALUE_IS_EXPR(out) && out.expr,
               "Macro expression evaluation did not produce an expression");
 
-    if (!shaper_expr(out.expr) ||
-        !checker_expr(state, out.expr, target)) {
-        report_info(&expr->expr.span,
-                    "Macro '@%pS' was called here", name);
+    if (!shaper_expr(out.expr) || !checker_expr(state, out.expr, target)) {
+        /*
+         * Avoid repeating the same generated call site while recursive
+         * expansions unwind
+         */
+        if (!span_same(expr->expr.span, out.expr->span)) {
+            report_info(&expr->expr.span,
+                        "Macro '@%pS' was called here", name);
+        }
         goto fail;
     }
 
