@@ -10,6 +10,8 @@
 #include "sig.h"
 #include "shaper.h"
 
+#define MAX_MACRO_DEPTH     64
+
 static bool checker_resolve_type(struct checker *state, struct expr *expr,
                                  struct type **type);
 
@@ -18,6 +20,10 @@ static bool checker_resolve_binding(struct checker *state, struct binding *bind)
 static bool checker_resolve_binding_span(struct checker *state,
                                          struct binding *bind,
                                          const struct span *span);
+
+static bool checker_validate_binding_span(struct checker *state,
+                                          struct binding *bind,
+                                          const struct span *span);
 
 static struct type *checker_resolve_raw(struct checker *state, struct expr *expr);
 
@@ -118,6 +124,7 @@ checker_init(struct checker *state, struct modcache *cache)
     state->locals_base = 0;
     state->next_slot = 0;
     state->ct_depth = 0;
+    state->macro_depth = 0;
     state->links = NULL;
     state->links_count = 0;
     state->links_size = 0;
@@ -3971,6 +3978,172 @@ checker_check_quote(struct checker *state, struct expr *expr)
 }
 
 static bool
+checker_expand_macro(struct checker *state, struct expr_macro *expr,
+                     struct macro *macro, struct type *target)
+{
+    struct decl_macro *decl;
+    struct scratch_frame scratch;
+    struct named *args;
+    struct symbol *name;
+    struct param *ptr;
+    struct environ env;
+    struct expr *raw;
+    struct value val, out;
+    size_t i, total;
+    bool ok, pending;
+    enum eval_status status;
+
+    decl = macro->decl;
+    INVARIANT(decl, "User macro is missing its declaration");
+    INVARIANT(decl->decl.bind, "Macro declaration is missing its binding");
+
+    name = expr_path_leaf(expr->callee);
+    pending = decl->decl.bind->validate == VALIDATE_PENDING;
+
+    if (!checker_validate_binding_span(state, decl->decl.bind,
+                                       &expr->expr.span)) {
+        if (!pending) {
+            report_info(&expr->expr.span,
+                        "Macro '@%pS' was called here", name);
+        }
+        return false;
+    }
+
+    if (!decl->body) {
+        report_error(&expr->expr.span,
+                     "Macro '@%pS' has no body and cannot be expanded",
+                     name);
+        return false;
+    }
+
+    INVARIANT(!type_is_invalid(decl->out),
+              "Macro has invalid return type after validation");
+
+    if (!TYPE_IS_EXPR(decl->out)) {
+        report_error(&expr->expr.span,
+                     "Macro '@%pS' has non-expression return type '%pT'",
+                     name, decl->out);
+        return false;
+    }
+
+    total = expr->args_count + (expr->body ? 1 : 0);
+    if (total != decl->args_count) {
+        report_error(&expr->expr.span,
+                     "Macro '@%pS' expects %zu arguments, but %zu were provided",
+                     name, decl->args_count, total);
+        return false;
+    }
+
+    scratch_begin(&scratch);
+    args = decl->args_count
+         ? scratch_alloc(&scratch, decl->args_count * sizeof(*args))
+         : NULL;
+    ok = true;
+
+    for (i = 0; i < decl->args_count; i++) {
+        ptr = &decl->args[i];
+        raw = i < expr->args_count ? expr->args[i] : expr->body;
+
+        if (!shaper_expr(raw)) {
+            ok = false;
+            break;
+        }
+
+        if (TYPE_IS_EXPR(ptr->type)) {
+            val = value_make_expr(raw);
+        } else {
+            if (!checker_expr_typed(state, raw, ptr->type, NULL)) {
+                if (!type_is_invalid(raw->type)) {
+                    report_error(&raw->span,
+                                 "Macro argument has type '%pT', expected '%pT'",
+                                 raw->type, ptr->type);
+                }
+                ok = false;
+                break;
+            }
+
+            status = eval_try_ctval(&state->eval, raw);
+            if (status == EVAL_OK) {
+                val = raw->ctval;
+            } else {
+                if (status == EVAL_NOT_CONST) {
+                    report_error(&raw->span,
+                                 "Macro argument must be a compile-time constant");
+                } else if (status != EVAL_ERROR) {
+                    report_error(&raw->span,
+                                 "Unexpected control flow in macro argument");
+                }
+                ok = false;
+                break;
+            }
+        }
+
+        args[i].sym = ptr->sym;
+        args[i].value = val;
+    }
+
+    if (!ok) {
+        scratch_end(&scratch);
+        expr->expr.type = type_get_invalid();
+        return false;
+    }
+
+    if (state->macro_depth >= MAX_MACRO_DEPTH) {
+        report_error(&expr->expr.span,
+                     "Macro expansion depth limit exceeded for '@%pS'",
+                     name);
+        scratch_end(&scratch);
+        expr->expr.type = type_get_invalid();
+        return false;
+    }
+    state->macro_depth++;
+
+    eval_env_push(&state->eval, &env);
+    for (i = 0; i < decl->args_count; i++) {
+        eval_env_bind(&state->eval, args[i]);
+    }
+    scratch_end(&scratch);
+
+    status = eval_run(&state->eval, decl->body, &out);
+    eval_env_pop(&state->eval);
+
+    if (status == EVAL_RETURN)
+        status = EVAL_OK;
+
+    if (status != EVAL_OK) {
+        if (status == EVAL_ERROR) {
+            report_info(&expr->expr.span,
+                        "Macro '@%pS' was called here", name);
+        } else {
+            report_error(&expr->expr.span,
+                         "Macro '@%pS' could not be evaluated at compile time",
+                         name);
+        }
+        goto fail;
+    }
+
+    INVARIANT(VALUE_IS_EXPR(out) && out.expr,
+              "Macro expression evaluation did not produce an expression");
+
+    if (!shaper_expr(out.expr) ||
+        !checker_expr(state, out.expr, target)) {
+        report_info(&expr->expr.span,
+                    "Macro '@%pS' was called here", name);
+        goto fail;
+    }
+
+    expr->expand = out.expr;
+    expr->expr.type = out.expr->type;
+    state->macro_depth--;
+    return true;
+
+fail:
+    state->macro_depth--;
+    expr->expr.type = type_get_invalid();
+    return false;
+}
+
+static bool
 checker_expr_macro(struct checker *state, struct expr_macro *expr,
                    struct type *target)
 {
@@ -4041,6 +4214,14 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
                      "Macro '@unquote' can only be used inside '@quote'");
         expr->expr.type = type_get_invalid();
         return false;
+    }
+
+    if (macro->tag == MACRO_EXPAND) {
+        if (!checker_expand_macro(state, expr, macro, target)) {
+            expr->expr.type = type_get_invalid();
+            return false;
+        }
+        return true;
     }
 
     if (macro->tag == MACRO_SIZEOF || macro->tag == MACRO_ALIGNOF) {
