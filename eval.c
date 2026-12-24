@@ -2,6 +2,7 @@
 
 #include "eval.h"
 #include "report.h"
+#include "scratch.h"
 
 #define DEFAULT_FUEL    1000
 
@@ -552,13 +553,339 @@ eval_expr_block(struct eval *state, struct expr_block *expr,
     return EVAL_OK;
 }
 
+static enum eval_status eval_quote_expr(struct eval *state, struct expr *node,
+                                        struct expr **out);
+
+static enum eval_status
+eval_quote_decl(struct eval *state, struct decl *decl, struct decl **out)
+{
+    struct decl_var *var;
+    struct decl *copy;
+    struct expr *type_expr, *value;
+    enum eval_status status;
+
+    *out = NULL;
+    if (!decl)
+        return EVAL_OK;
+
+    switch (decl->tag) {
+        case DECL_EXPR:
+            status = eval_quote_expr(state, DECL_AS_EXPR(decl)->expr, &value);
+            if (status != EVAL_OK)
+                return status;
+
+            copy = decl_make_expr(value);
+            break;
+
+        case DECL_VAR:
+            var = DECL_AS_VAR(decl);
+            status = eval_quote_expr(state, var->type_expr, &type_expr);
+            if (status != EVAL_OK)
+                return status;
+
+            status = eval_quote_expr(state, var->value, &value);
+            if (status != EVAL_OK)
+                return status;
+
+            copy = decl_make_var(var->sym, type_expr, value, var->mutable);
+            break;
+
+        default:
+            return EVAL_NOT_CONST;
+    }
+
+    decl_set_span(copy, decl->span);
+    decl_set_attrs(copy, decl->attrs);
+    *out = copy;
+    return EVAL_OK;
+}
+
+static enum eval_status
+eval_quote_expr(struct eval *state, struct expr *expr, struct expr **out)
+{
+    struct scratch_frame scratch;
+    struct expr **args;
+    struct expr *copy, *lhs, *rhs;
+    struct expr_binop *binop;
+    struct expr_unop *unop;
+    struct expr_call *call;
+    struct expr_index *index;
+    struct expr_access *access;
+    struct expr_array *array;
+    struct expr_struct *strukt;
+    struct expr_sig *e_sig;
+    struct expr_macro *macro;
+    struct expr_block *block;
+    struct expr_if *e_if;
+    struct expr_while *e_while;
+    struct expr_return *e_ret;
+    struct decl **items;
+    struct value val;
+    enum eval_status status;
+    size_t i;
+
+    *out = NULL;
+    if (!expr)
+        return EVAL_OK;
+
+    switch (expr->tag) {
+        case EXPR_LITERAL:
+            copy = expr_make_literal();
+            copy->ctval = expr->ctval;
+            break;
+
+        case EXPR_IDENT:
+            copy = expr_make_ident(EXPR_AS_IDENT(expr)->sym);
+            break;
+
+        case EXPR_BINOP:
+            binop = EXPR_AS_BINOP(expr);
+            status = eval_quote_expr(state, binop->op_lhs, &lhs);
+            if (status != EVAL_OK)
+                return status;
+
+            status = eval_quote_expr(state, binop->op_rhs, &rhs);
+            if (status != EVAL_OK)
+                return status;
+
+            copy = expr_make_binop(lhs, rhs, binop->binop);
+            break;
+
+        case EXPR_UNOP:
+            unop = EXPR_AS_UNOP(expr);
+            status = eval_quote_expr(state, unop->op, &lhs);
+            if (status != EVAL_OK)
+                return status;
+
+            copy = expr_make_unop(lhs, unop->unop);
+            break;
+
+        case EXPR_CALL:
+            call = EXPR_AS_CALL(expr);
+            status = eval_quote_expr(state, call->op, &lhs);
+            if (status != EVAL_OK)
+                return status;
+
+            scratch_begin(&scratch);
+            args = scratch_alloc(&scratch, call->args_count * sizeof(*args));
+            for (i = 0; i < call->args_count; i++) {
+                status = eval_quote_expr(state, call->args[i], &args[i]);
+                if (status != EVAL_OK) {
+                    scratch_end(&scratch);
+                    return status;
+                }
+            }
+
+            copy = expr_make_call(lhs, args, call->args_count);
+            scratch_end(&scratch);
+            break;
+
+        case EXPR_INDEX:
+            index = EXPR_AS_INDEX(expr);
+            status = eval_quote_expr(state, index->op, &lhs);
+            if (status != EVAL_OK)
+                return status;
+
+            status = eval_quote_expr(state, index->index, &rhs);
+            if (status != EVAL_OK)
+                return status;
+
+            copy = expr_make_index(lhs, rhs);
+            break;
+
+        case EXPR_ACCESS:
+            access = EXPR_AS_ACCESS(expr);
+            status = eval_quote_expr(state, access->op, &lhs);
+            if (status != EVAL_OK)
+                return status;
+
+            copy = expr_make_access(lhs, access->field);
+            break;
+
+        case EXPR_ARRAY:
+            array = EXPR_AS_ARRAY(expr);
+            scratch_begin(&scratch);
+            args = scratch_alloc(&scratch, array->args_count * sizeof(*args));
+            for (i = 0; i < array->args_count; i++) {
+                status = eval_quote_expr(state, array->args[i], &args[i]);
+                if (status != EVAL_OK) {
+                    scratch_end(&scratch);
+                    return status;
+                }
+            }
+            copy = expr_make_array(args, array->args_count);
+            scratch_end(&scratch);
+            break;
+
+        case EXPR_STRUCT:
+            strukt = EXPR_AS_STRUCT(expr);
+            status = eval_quote_expr(state, strukt->op, &lhs);
+            if (status != EVAL_OK)
+                return status;
+
+            status = eval_quote_expr(state, strukt->block, &rhs);
+            if (status != EVAL_OK)
+                return status;
+
+            copy = expr_make_struct(lhs, rhs);
+            break;
+
+        case EXPR_SIG:
+            e_sig = EXPR_AS_SIG(expr);
+            status = eval_quote_expr(state, e_sig->block, &lhs);
+            if (status != EVAL_OK)
+                return status;
+
+            copy = expr_make_sig(lhs);
+            break;
+
+        case EXPR_MACRO:
+            macro = EXPR_AS_MACRO(expr);
+
+            /*
+             * The @unquote builtin splices the argument expr in its location
+             */
+            if (macro->macro && macro->macro->tag == MACRO_UNQUOTE) {
+                if (macro->body || macro->args_count != 1)
+                    return EVAL_ERROR;
+
+                status = eval_expr(state, macro->args[0], &val);
+                if (status != EVAL_OK)
+                    return status;
+
+                if (!VALUE_IS_EXPR(val) || !val.expr)
+                    return EVAL_ERROR;
+
+                return eval_quote_expr(state, val.expr, out);
+            }
+
+            if (macro->expand)
+                return eval_quote_expr(state, macro->expand, out);
+
+            status = eval_quote_expr(state, macro->callee, &lhs);
+            if (status != EVAL_OK)
+                return status;
+
+            status = eval_quote_expr(state, macro->body, &rhs);
+            if (status != EVAL_OK)
+                return status;
+
+            scratch_begin(&scratch);
+            args = scratch_alloc(&scratch, macro->args_count * sizeof(*args));
+            for (i = 0; i < macro->args_count; i++) {
+                status = eval_quote_expr(state, macro->args[i], &args[i]);
+                if (status != EVAL_OK) {
+                    scratch_end(&scratch);
+                    return status;
+                }
+            }
+
+            copy = expr_make_macro(lhs, rhs, args, macro->args_count);
+            scratch_end(&scratch);
+            EXPR_AS_MACRO(copy)->macro = macro->macro;
+            EXPR_AS_MACRO(copy)->bind = macro->bind;
+            break;
+
+        case EXPR_BLOCK:
+            block = EXPR_AS_BLOCK(expr);
+            scratch_begin(&scratch);
+            items = scratch_alloc(&scratch,
+                                  block->items_count * sizeof(*items));
+            for (i = 0; i < block->items_count; i++) {
+                status = eval_quote_decl(state, block->items[i], &items[i]);
+                if (status != EVAL_OK) {
+                    scratch_end(&scratch);
+                    return status;
+                }
+            }
+            copy = expr_make_block(items, block->items_count);
+            scratch_end(&scratch);
+            break;
+
+        case EXPR_IF:
+            e_if = EXPR_AS_IF(expr);
+            status = eval_quote_expr(state, e_if->cond, &lhs);
+            if (status != EVAL_OK)
+                return status;
+
+            status = eval_quote_expr(state, e_if->b_true, &rhs);
+            if (status != EVAL_OK)
+                return status;
+
+            copy = expr_make_if(lhs, rhs, NULL);
+            if (e_if->b_false) {
+                status = eval_quote_expr(state, e_if->b_false, &lhs);
+                if (status != EVAL_OK)
+                    return status;
+
+                EXPR_AS_IF(copy)->b_false = lhs;
+            }
+            break;
+
+        case EXPR_WHILE:
+            e_while = EXPR_AS_WHILE(expr);
+            status = eval_quote_expr(state, e_while->cond, &lhs);
+            if (status != EVAL_OK)
+                return status;
+
+            status = eval_quote_expr(state, e_while->body, &rhs);
+            if (status != EVAL_OK)
+                return status;
+
+            copy = expr_make_while(lhs, rhs);
+            break;
+
+        case EXPR_RETURN:
+            e_ret = EXPR_AS_RETURN(expr);
+            status = eval_quote_expr(state, e_ret->value, &lhs);
+            if (status != EVAL_OK)
+                return status;
+
+            copy = expr_make_return(lhs);
+            break;
+
+        case EXPR_BREAK:
+            copy = expr_make_break();
+            break;
+
+        case EXPR_CONTINUE:
+            copy = expr_make_continue();
+            break;
+
+        default:
+            return EVAL_NOT_CONST;
+    }
+
+    if (!copy)
+        return EVAL_NOT_CONST;
+
+    expr_set_span(copy, expr->span);
+    expr_set_attrs(copy, expr->attrs);
+    *out = copy;
+    return EVAL_OK;
+}
+
 static enum eval_status
 eval_expr_macro(struct eval *state, struct expr_macro *expr, struct value *out)
 {
     enum eval_status status;
     struct value op;
+    struct expr *target, *quoted;
 
     switch (expr->macro->tag) {
+        case MACRO_QUOTE:
+            target = expr->body ? expr->body : expr->args[0];
+            if (!target)
+                return EVAL_ERROR;
+
+            quoted = NULL;
+            status = eval_quote_expr(state, target, &quoted);
+            if (status != EVAL_OK)
+                return status;
+
+            *out = value_make_expr(quoted);
+            return EVAL_OK;
+
         case MACRO_SIZEOF:
         case MACRO_ALIGNOF:
         case MACRO_COUNTOF:
