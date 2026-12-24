@@ -1123,13 +1123,22 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
                           strukt->fields[i].name_expr,
                           "Anonymous struct field was not validated by shaper");
 
-                if (!strukt->fields[i].value ||
-                    strukt->fields[i].tag != TOKEN_COLON)
+                if (!strukt->fields[i].value)
                     return NULL;
 
+                if (strukt->fields[i].tag != TOKEN_COLON) {
+                    report_error(&expr->span,
+                                 "Struct type must use ':' instead of '='");
+                    return NULL;
+                }
+
                 for (j = 0; j < i; j++) {
-                    if (strukt->fields[j].name == strukt->fields[i].name)
+                    if (strukt->fields[j].name == strukt->fields[i].name) {
+                        report_error(&strukt->fields[i].name_expr->span,
+                                     "Field '%pS' declared more than once",
+                                     strukt->fields[i].name);
                         return NULL;
+                    }
                 }
             }
 
@@ -1899,9 +1908,8 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                 ok = false;
             }
 
-            if (!proc->args && proc->args_count > 0) {
-                ok = false;
-            }
+            INVARIANT(proc->args_count == 0 || proc->args,
+                      "Procedure parameters were not lowered by shaper");
 
             if (!checker_resolve_type(state, proc->out_expr, &proc->out)) {
                 ok = false;
@@ -1913,7 +1921,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                 proc->out = type_get_invalid();
             }
 
-            for (i = 0; proc->args && i < proc->args_count; i++) {
+            for (i = 0; i < proc->args_count; i++) {
                 ptr = &proc->args[i];
 
                 if (ptr->sym != symbol_underscore && ptr->sym) {
@@ -1945,7 +1953,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
 
             if (ok) {
                 scratch_begin(&scratch);
-                for (i = 0; proc->args && i < proc->args_count; i++) {
+                for (i = 0; i < proc->args_count; i++) {
                     slot = scratch_append(&scratch, sizeof(struct type *));
                     *slot = proc->args[i].type;
                 }
@@ -5256,8 +5264,11 @@ checker_validate_decl(struct checker *state, struct decl *decl)
             if (!proc->body)
                 return true;
 
+            INVARIANT(proc->args_count == 0 || proc->args,
+                      "Procedure parameters were not lowered by shaper");
+
             checker_local_begin(state, &frame, proc->out);
-            for (i = 0; proc->args && i < proc->args_count; i++) {
+            for (i = 0; i < proc->args_count; i++) {
                 ptr = &proc->args[i];
                 if (ptr->sym != symbol_underscore) {
                     ptr->slot = checker_local_push(state, ptr->sym, ptr->type, false);

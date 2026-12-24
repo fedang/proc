@@ -1,0 +1,8 @@
+=== COMPILE EXIT: 1 ===
+main.lang:4: error: Invalid type expression
+    4 | type G = struct { a: 1 } -> i32
+      |                      ^
+main.lang:7: error: Expected field initializer or declaration in struct body
+    7 |     var a = BadName { 1 = 2; x = 3 }
+      |                       ^~~~~
+info: Failed semantic analysis

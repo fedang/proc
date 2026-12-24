@@ -1,0 +1,9 @@
+struct BadName { x: i32 }
+
+type F = struct { x: i32 } -> i32
+type G = struct { a: 1 } -> i32
+
+proc main(): i32 {
+    var a = BadName { 1 = 2; x = 3 }
+    return 0
+}

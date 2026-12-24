@@ -131,14 +131,13 @@ shaper_lower_expr_struct(struct expr_struct *strukt)
         }
 
         expr = DECL_AS_EXPR(item)->expr;
-        slot = scratch_append(&scratch, sizeof(struct struct_init));
-        slot->name = NULL;
-        slot->name_expr = expr;
-        slot->value = NULL;
-        slot->tag = TOKEN_INVALID;
 
         if (EXPR_IS_IDENT(expr)) {
+            slot = scratch_append(&scratch, sizeof(struct struct_init));
             slot->name = EXPR_AS_IDENT(expr)->sym;
+            slot->name_expr = expr;
+            slot->value = NULL;
+            slot->tag = TOKEN_INVALID;
             count++;
             continue;
         }
@@ -149,6 +148,7 @@ shaper_lower_expr_struct(struct expr_struct *strukt)
 
             if ((binop->binop == BINOP_SET || binop->binop == BINOP_COLON) &&
                 EXPR_IS_IDENT(binop->op_lhs)) {
+                slot = scratch_append(&scratch, sizeof(struct struct_init));
                 slot->name = EXPR_AS_IDENT(binop->op_lhs)->sym;
                 slot->name_expr = binop->op_lhs;
                 slot->value = binop->op_rhs;
@@ -196,9 +196,11 @@ shaper_type_arrow(struct expr *lhs, struct expr *rhs)
                     ok = false;
                 }
             }
-        } else {
-            ok = shaper_type(lhs);
+        } else if (!shaper_type(lhs)) {
+            ok = false;
         }
+    } else if (!shaper_type(lhs)) {
+        ok = false;
     }
 
     if (!shaper_type(rhs)) {
@@ -217,7 +219,7 @@ shaper_type(struct expr *expr)
     struct expr_struct *strukt;
     struct expr_sig *e_sig;
     struct struct_init *fields;
-    size_t i, j;
+    size_t i;
     bool ok = true;
 
     if (!expr)
@@ -300,25 +302,18 @@ shaper_type(struct expr *expr)
                                  fields[i].name);
                     return false;
                 }
-
-                if (fields[i].tag != TOKEN_COLON) {
-                    report_error(&expr->span,
-                                 "Struct type must use ':' instead of '='");
-                    return false;
-                }
-
-                for (j = 0; j < i; j++) {
-                    if (fields[j].name == fields[i].name) {
-                        report_error(&fields[i].name_expr->span,
-                                     "Field '%pS' declared more than once",
-                                     fields[i].name);
-                        return false;
-                    }
-                }
             }
 
             for (i = 0; i < strukt->fields_count; i++) {
-                if (!shaper_type(fields[i].value)) {
+                if (!fields[i].value)
+                    continue;
+
+                if (fields[i].tag == TOKEN_COLON) {
+                    if (!shaper_type(fields[i].value)) {
+                        ok = false;
+                        fields[i].value = NULL;
+                    }
+                } else if (!shaper_expr(fields[i].value)) {
                     ok = false;
                     fields[i].value = NULL;
                 }
@@ -594,9 +589,10 @@ shaper_params(struct expr **args_expr, size_t args_count,
         }
     }
 
-    if (ok) {
-        *args_out = args;
-    }
+    /*
+     * Publish the parameter array even when shaping failed
+     */
+    *args_out = args;
     return ok;
 }
 
