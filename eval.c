@@ -553,11 +553,12 @@ eval_expr_block(struct eval *state, struct expr_block *expr,
     return EVAL_OK;
 }
 
-static enum eval_status eval_quote_expr(struct eval *state, struct expr *node,
-                                        struct expr **out);
+static enum eval_status eval_quote_expr(struct eval *state, struct expr *expr,
+                                        struct expr **out, bool splice);
 
 static enum eval_status
-eval_quote_decl(struct eval *state, struct decl *decl, struct decl **out)
+eval_quote_decl(struct eval *state, struct decl *decl,
+                struct decl **out, bool splice)
 {
     struct decl_var *var;
     struct decl *copy;
@@ -570,7 +571,8 @@ eval_quote_decl(struct eval *state, struct decl *decl, struct decl **out)
 
     switch (decl->tag) {
         case DECL_EXPR:
-            status = eval_quote_expr(state, DECL_AS_EXPR(decl)->expr, &value);
+            status = eval_quote_expr(state, DECL_AS_EXPR(decl)->expr,
+                                     &value, splice);
             if (status != EVAL_OK)
                 return status;
 
@@ -579,11 +581,12 @@ eval_quote_decl(struct eval *state, struct decl *decl, struct decl **out)
 
         case DECL_VAR:
             var = DECL_AS_VAR(decl);
-            status = eval_quote_expr(state, var->type_expr, &type_expr);
+            status = eval_quote_expr(state, var->type_expr,
+                                     &type_expr, splice);
             if (status != EVAL_OK)
                 return status;
 
-            status = eval_quote_expr(state, var->value, &value);
+            status = eval_quote_expr(state, var->value, &value, splice);
             if (status != EVAL_OK)
                 return status;
 
@@ -601,7 +604,8 @@ eval_quote_decl(struct eval *state, struct decl *decl, struct decl **out)
 }
 
 static enum eval_status
-eval_quote_expr(struct eval *state, struct expr *expr, struct expr **out)
+eval_quote_expr(struct eval *state, struct expr *expr,
+                struct expr **out, bool splice)
 {
     struct scratch_frame scratch;
     struct expr **args;
@@ -640,11 +644,11 @@ eval_quote_expr(struct eval *state, struct expr *expr, struct expr **out)
 
         case EXPR_BINOP:
             binop = EXPR_AS_BINOP(expr);
-            status = eval_quote_expr(state, binop->op_lhs, &lhs);
+            status = eval_quote_expr(state, binop->op_lhs, &lhs, splice);
             if (status != EVAL_OK)
                 return status;
 
-            status = eval_quote_expr(state, binop->op_rhs, &rhs);
+            status = eval_quote_expr(state, binop->op_rhs, &rhs, splice);
             if (status != EVAL_OK)
                 return status;
 
@@ -653,7 +657,7 @@ eval_quote_expr(struct eval *state, struct expr *expr, struct expr **out)
 
         case EXPR_UNOP:
             unop = EXPR_AS_UNOP(expr);
-            status = eval_quote_expr(state, unop->op, &lhs);
+            status = eval_quote_expr(state, unop->op, &lhs, splice);
             if (status != EVAL_OK)
                 return status;
 
@@ -662,31 +666,31 @@ eval_quote_expr(struct eval *state, struct expr *expr, struct expr **out)
 
         case EXPR_CALL:
             call = EXPR_AS_CALL(expr);
-            status = eval_quote_expr(state, call->op, &lhs);
+            status = eval_quote_expr(state, call->op, &lhs, splice);
             if (status != EVAL_OK)
                 return status;
 
             scratch_begin(&scratch);
             args = scratch_alloc(&scratch, call->args_count * sizeof(*args));
             for (i = 0; i < call->args_count; i++) {
-                status = eval_quote_expr(state, call->args[i], &args[i]);
+                status = eval_quote_expr(state, call->args[i],
+                                         &args[i], splice);
                 if (status != EVAL_OK) {
                     scratch_end(&scratch);
                     return status;
                 }
             }
-
             copy = expr_make_call(lhs, args, call->args_count);
             scratch_end(&scratch);
             break;
 
         case EXPR_INDEX:
             index = EXPR_AS_INDEX(expr);
-            status = eval_quote_expr(state, index->op, &lhs);
+            status = eval_quote_expr(state, index->op, &lhs, splice);
             if (status != EVAL_OK)
                 return status;
 
-            status = eval_quote_expr(state, index->index, &rhs);
+            status = eval_quote_expr(state, index->index, &rhs, splice);
             if (status != EVAL_OK)
                 return status;
 
@@ -695,7 +699,7 @@ eval_quote_expr(struct eval *state, struct expr *expr, struct expr **out)
 
         case EXPR_ACCESS:
             access = EXPR_AS_ACCESS(expr);
-            status = eval_quote_expr(state, access->op, &lhs);
+            status = eval_quote_expr(state, access->op, &lhs, splice);
             if (status != EVAL_OK)
                 return status;
 
@@ -707,7 +711,8 @@ eval_quote_expr(struct eval *state, struct expr *expr, struct expr **out)
             scratch_begin(&scratch);
             args = scratch_alloc(&scratch, array->args_count * sizeof(*args));
             for (i = 0; i < array->args_count; i++) {
-                status = eval_quote_expr(state, array->args[i], &args[i]);
+                status = eval_quote_expr(state, array->args[i],
+                                         &args[i], splice);
                 if (status != EVAL_OK) {
                     scratch_end(&scratch);
                     return status;
@@ -719,11 +724,11 @@ eval_quote_expr(struct eval *state, struct expr *expr, struct expr **out)
 
         case EXPR_STRUCT:
             strukt = EXPR_AS_STRUCT(expr);
-            status = eval_quote_expr(state, strukt->op, &lhs);
+            status = eval_quote_expr(state, strukt->op, &lhs, splice);
             if (status != EVAL_OK)
                 return status;
 
-            status = eval_quote_expr(state, strukt->block, &rhs);
+            status = eval_quote_expr(state, strukt->block, &rhs, splice);
             if (status != EVAL_OK)
                 return status;
 
@@ -732,7 +737,7 @@ eval_quote_expr(struct eval *state, struct expr *expr, struct expr **out)
 
         case EXPR_SIG:
             e_sig = EXPR_AS_SIG(expr);
-            status = eval_quote_expr(state, e_sig->block, &lhs);
+            status = eval_quote_expr(state, e_sig->block, &lhs, splice);
             if (status != EVAL_OK)
                 return status;
 
@@ -743,43 +748,45 @@ eval_quote_expr(struct eval *state, struct expr *expr, struct expr **out)
             macro = EXPR_AS_MACRO(expr);
 
             /*
-             * The @unquote builtin splices the argument expr in its location
+             * The @unquote builtin splices the argument expr in its location.
+             * Nested macro syntax stays opaque, so its inner unquotes are
+             * not spliced by the enclosing quote
              */
-            if (macro->macro && macro->macro->tag == MACRO_UNQUOTE) {
-                if (macro->body || macro->args_count != 1)
-                    return EVAL_ERROR;
+            if (splice && macro->macro &&
+                macro->macro->tag == MACRO_UNQUOTE) {
+                INVARIANT(!macro->body && macro->args_count == 1,
+                          "Unquote call has invalid shape");
 
                 status = eval_expr(state, macro->args[0], &val);
                 if (status != EVAL_OK)
                     return status;
 
-                if (!VALUE_IS_EXPR(val) || !val.expr)
-                    return EVAL_ERROR;
-
-                return eval_quote_expr(state, val.expr, out);
+                INVARIANT(VALUE_IS_EXPR(val) && val.expr,
+                          "Unquoted argument did not evaluate to an expression");
+                return eval_quote_expr(state, val.expr, out, false);
             }
 
             if (macro->expand)
-                return eval_quote_expr(state, macro->expand, out);
+                return eval_quote_expr(state, macro->expand, out, splice);
 
-            status = eval_quote_expr(state, macro->callee, &lhs);
+            status = eval_quote_expr(state, macro->callee, &lhs, false);
             if (status != EVAL_OK)
                 return status;
 
-            status = eval_quote_expr(state, macro->body, &rhs);
+            status = eval_quote_expr(state, macro->body, &rhs, false);
             if (status != EVAL_OK)
                 return status;
 
             scratch_begin(&scratch);
             args = scratch_alloc(&scratch, macro->args_count * sizeof(*args));
             for (i = 0; i < macro->args_count; i++) {
-                status = eval_quote_expr(state, macro->args[i], &args[i]);
+                status = eval_quote_expr(state, macro->args[i],
+                                         &args[i], false);
                 if (status != EVAL_OK) {
                     scratch_end(&scratch);
                     return status;
                 }
             }
-
             copy = expr_make_macro(lhs, rhs, args, macro->args_count);
             scratch_end(&scratch);
             EXPR_AS_MACRO(copy)->macro = macro->macro;
@@ -792,7 +799,8 @@ eval_quote_expr(struct eval *state, struct expr *expr, struct expr **out)
             items = scratch_alloc(&scratch,
                                   block->items_count * sizeof(*items));
             for (i = 0; i < block->items_count; i++) {
-                status = eval_quote_decl(state, block->items[i], &items[i]);
+                status = eval_quote_decl(state, block->items[i],
+                                         &items[i], splice);
                 if (status != EVAL_OK) {
                     scratch_end(&scratch);
                     return status;
@@ -804,17 +812,17 @@ eval_quote_expr(struct eval *state, struct expr *expr, struct expr **out)
 
         case EXPR_IF:
             e_if = EXPR_AS_IF(expr);
-            status = eval_quote_expr(state, e_if->cond, &lhs);
+            status = eval_quote_expr(state, e_if->cond, &lhs, splice);
             if (status != EVAL_OK)
                 return status;
 
-            status = eval_quote_expr(state, e_if->b_true, &rhs);
+            status = eval_quote_expr(state, e_if->b_true, &rhs, splice);
             if (status != EVAL_OK)
                 return status;
 
             copy = expr_make_if(lhs, rhs, NULL);
             if (e_if->b_false) {
-                status = eval_quote_expr(state, e_if->b_false, &lhs);
+                status = eval_quote_expr(state, e_if->b_false, &lhs, splice);
                 if (status != EVAL_OK)
                     return status;
 
@@ -824,11 +832,11 @@ eval_quote_expr(struct eval *state, struct expr *expr, struct expr **out)
 
         case EXPR_WHILE:
             e_while = EXPR_AS_WHILE(expr);
-            status = eval_quote_expr(state, e_while->cond, &lhs);
+            status = eval_quote_expr(state, e_while->cond, &lhs, splice);
             if (status != EVAL_OK)
                 return status;
 
-            status = eval_quote_expr(state, e_while->body, &rhs);
+            status = eval_quote_expr(state, e_while->body, &rhs, splice);
             if (status != EVAL_OK)
                 return status;
 
@@ -837,7 +845,7 @@ eval_quote_expr(struct eval *state, struct expr *expr, struct expr **out)
 
         case EXPR_RETURN:
             e_ret = EXPR_AS_RETURN(expr);
-            status = eval_quote_expr(state, e_ret->value, &lhs);
+            status = eval_quote_expr(state, e_ret->value, &lhs, splice);
             if (status != EVAL_OK)
                 return status;
 
@@ -875,14 +883,11 @@ eval_expr_macro(struct eval *state, struct expr_macro *expr, struct value *out)
     switch (expr->macro->tag) {
         case MACRO_QUOTE:
             target = expr->body ? expr->body : expr->args[0];
-            if (!target)
-                return EVAL_ERROR;
-
+            INVARIANT(target, "Quote is missing its target");
             quoted = NULL;
-            status = eval_quote_expr(state, target, &quoted);
+            status = eval_quote_expr(state, target, &quoted, true);
             if (status != EVAL_OK)
                 return status;
-
             *out = value_make_expr(quoted);
             return EVAL_OK;
 

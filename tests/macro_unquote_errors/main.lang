@@ -6,10 +6,6 @@ macro bad_form(): expr {
     return @quote() { @unquote() }
 }
 
-macro nested_quote(): expr {
-    return @quote() { @quote() { 1 } }
-}
-
 proc main(): i32 {
     var x = @unquote(1)
     return 0

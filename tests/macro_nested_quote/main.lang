@@ -1,0 +1,32 @@
+macro quote_value(): expr {
+    return @quote(@quote(42))
+}
+
+macro unwrap_quote(): expr {
+    return @quote_value()
+}
+
+macro twice_quote(arg: expr): expr {
+    return @quote(@quote(@unquote(arg)))
+}
+
+macro evaluate(arg: expr): expr {
+    return @twice_quote(1)
+}
+
+macro nested_block(): expr {
+    return @quote() {
+        return @quote(7)
+    }
+}
+
+macro use_nested_block(): expr {
+    return @nested_block()
+}
+
+proc main(): i32 {
+    if @unwrap_quote() - 42 != 0 { return 1 }
+    if @evaluate(21) != 21 { return 2 }
+    if @use_nested_block() - 7 != 0 { return 3 }
+    return 0
+}

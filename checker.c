@@ -3961,14 +3961,6 @@ checker_check_quote(struct checker *state, struct expr *expr)
                                  macro->args[0]->type);
                     return false;
                 }
-
-                return true;
-            }
-
-            if (macro->macro && macro->macro->tag == MACRO_QUOTE) {
-                report_error(&expr->span,
-                             "Nested @quote is not supported");
-                return false;
             }
             return true;
 

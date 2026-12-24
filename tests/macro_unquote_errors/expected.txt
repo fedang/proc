@@ -5,10 +5,7 @@ main.lang:2: error: Expected argument of type 'expr' for @unquote, but got '<int
 main.lang:6: error: Expected 1 argument and no block for @unquote()
     6 |     return @quote() { @unquote() }
       |                       ^~~~~~~~~~
-main.lang:10: error: Nested @quote is not supported
-   10 |     return @quote() { @quote() { 1 } }
-      |                       ^~~~~~~~~~~~~~
-main.lang:14: error: Macro '@unquote' can only be used inside '@quote'
-   14 |     var x = @unquote(1)
+main.lang:10: error: Macro '@unquote' can only be used inside '@quote'
+   10 |     var x = @unquote(1)
       |             ^~~~~~~~~~~
 info: Failed semantic analysis
