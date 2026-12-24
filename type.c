@@ -17,6 +17,7 @@ TYPE_MAKE(any_int, TYPE_ANY_INT)
 TYPE_MAKE(void, TYPE_VOID)
 TYPE_MAKE(never, TYPE_NEVER)
 TYPE_MAKE(bool, TYPE_BOOL)
+TYPE_MAKE(expr, TYPE_EXPR)
 TYPE_MAKE(range, TYPE_RANGE)
 TYPE_MAKE(int, TYPE_INT, .bit_width = 0)
 TYPE_MAKE(i8, TYPE_INT, .bit_width = 8)
@@ -58,6 +59,7 @@ type_hash(const struct type *type)
         case TYPE_NEVER:
         case TYPE_BOOL:
         case TYPE_RANGE:
+        case TYPE_EXPR:
             break;
 
         case TYPE_INT:
@@ -124,6 +126,7 @@ type_equal(const struct type *t1, const struct type *t2)
         case TYPE_NEVER:
         case TYPE_BOOL:
         case TYPE_RANGE:
+        case TYPE_EXPR:
             return true;
 
         case TYPE_INT:
@@ -294,6 +297,19 @@ type_get_bool(struct attr_list *attrs)
     return attrs
         ? type_intern(&key)
         : &type_bool;
+}
+
+struct type *
+type_get_expr(struct attr_list *attrs)
+{
+    struct type key = {
+        .tag = TYPE_EXPR,
+        .attrs = attrs
+    };
+
+    return attrs
+        ? type_intern(&key)
+        : &type_expr;
 }
 
 struct type *
@@ -567,6 +583,7 @@ type_try_sizeof(const struct type *type, size_t *out)
 
         case TYPE_VOID:
         case TYPE_NEVER:
+        case TYPE_EXPR:
             size = 0;
             break;
 
@@ -638,6 +655,7 @@ type_alignof(const struct type *type)
         case TYPE_VOID:
         case TYPE_NEVER:
         case TYPE_BOOL:
+        case TYPE_EXPR:
             return 1;
 
         case TYPE_INT:
@@ -796,6 +814,10 @@ type_format(FILE *out, const struct type *type)
 
         case TYPE_BOOL:
             fprintf(out, "bool");
+            break;
+
+        case TYPE_EXPR:
+            fprintf(out, "expr");
             break;
 
         case TYPE_VOID:
@@ -978,6 +1000,7 @@ type_push_builtin(struct scope *scope)
     PUSH(u64, type_get_uint(NULL, 64));
     PUSH(uint, type_get_uint(NULL, 0));
     PUSH(bool, type_get_bool(NULL));
+    PUSH(expr, type_get_expr(NULL));
     PUSH(void, type_get_void(NULL));
     PUSH(range, type_get_range(NULL));
     PUSH(never, type_get_never(NULL));

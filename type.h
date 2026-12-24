@@ -25,6 +25,7 @@
 #define TYPE_IS_PROC(x)    TYPE_IS_T(x, TYPE_PROC)
 #define TYPE_IS_OPAQUE(x)  TYPE_IS_T(x, TYPE_OPAQUE)
 #define TYPE_IS_SIG(x)     TYPE_IS_T(x, TYPE_SIG)
+#define TYPE_IS_EXPR(x)    TYPE_IS_T(x, TYPE_EXPR)
 
 enum type_tag {
     TYPE_INVALID,
@@ -43,6 +44,7 @@ enum type_tag {
     TYPE_PROC,
     TYPE_OPAQUE,
     TYPE_SIG,
+    TYPE_EXPR,
 };
 
 struct struct_field {
@@ -165,7 +167,8 @@ type_is_sized(const struct type *type)
         && !type_is_untyped(type)
         && !TYPE_IS_PROC(type)
         && !TYPE_IS_OPAQUE(type)
-        && !TYPE_IS_SIG(type);
+        && !TYPE_IS_SIG(type)
+        && !TYPE_IS_EXPR(type);
 }
 
 static inline bool
@@ -207,6 +210,8 @@ struct type *type_get_any(void);
 struct type *type_get_any_int(void);
 
 struct type *type_get_bool(struct attr_list *attrs);
+
+struct type *type_get_expr(struct attr_list *attrs);
 
 struct type *type_get_void(struct attr_list *attrs);
 

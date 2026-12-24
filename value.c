@@ -40,6 +40,9 @@ value_fits_type(struct value val, const struct type *type)
         case VALUE_VOID:
             return TYPE_IS_VOID(type);
 
+        case VALUE_EXPR:
+            return TYPE_IS_EXPR(type);
+
         default:
             return false;
     }
@@ -71,6 +74,10 @@ value_format(FILE *out, const struct value *val)
             fputc('"', out);
             fwrite(val->string.data, 1, val->string.len, out);
             fputc('"', out);
+            break;
+
+        case VALUE_EXPR:
+            fprintf(out, "<expr>");
             break;
 
         default:

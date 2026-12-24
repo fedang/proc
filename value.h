@@ -8,6 +8,8 @@
 
 struct type;
 
+struct expr;
+
 #define VALUE_IS_T(x, t)        ((x).tag == (t))
 #define VALUE_IS_INVALID(x)     VALUE_IS_T(x, VALUE_INVALID)
 #define VALUE_IS_INTEGER(x)     VALUE_IS_T(x, VALUE_INTEGER)
@@ -15,6 +17,7 @@ struct type;
 #define VALUE_IS_VOID(x)        VALUE_IS_T(x, VALUE_VOID)
 #define VALUE_IS_STRING(x)      VALUE_IS_T(x, VALUE_STRING)
 #define VALUE_IS_AGGREGATE(x)   VALUE_IS_T(x, VALUE_AGGREGATE)
+#define VALUE_IS_EXPR(x)        VALUE_IS_T(x, VALUE_EXPR)
 
 enum value_tag {
     VALUE_INVALID,
@@ -23,6 +26,7 @@ enum value_tag {
     VALUE_VOID,
     VALUE_STRING,
     VALUE_AGGREGATE,
+    VALUE_EXPR,
 };
 
 struct value_integer {
@@ -46,6 +50,7 @@ struct value {
         struct value_integer integer;
         struct value_string string;
         struct value_aggregate agg;
+        struct expr *expr;
     };
 };
 
@@ -90,6 +95,15 @@ value_make_string(const char *data, size_t len)
             .data = data,
             .len = len
         },
+    };
+}
+
+static inline struct value
+value_make_expr(struct expr *expr)
+{
+    return (struct value) {
+        .tag = VALUE_EXPR,
+        .expr = expr,
     };
 }
 

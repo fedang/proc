@@ -1086,7 +1086,7 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
                 return type;
 
             if (array->args_count == 1) {
-                if (!type_is_sized(type)) {
+                if (!TYPE_IS_EXPR(type) && !type_is_sized(type)) {
                     report_error(&array->args[0]->span,
                                  "Array element type '%pT' is unsized",
                                  type);
@@ -2503,6 +2503,10 @@ checker_expr_literal(struct checker *state, struct expr *expr)
 
         case VALUE_BOOL:
             expr->type = type_get_bool(NULL);
+            break;
+
+        case VALUE_EXPR:
+            expr->type = type_get_expr(NULL);
             break;
 
         default:
