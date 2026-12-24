@@ -774,8 +774,17 @@ shaper_decl(struct decl *decl)
 
         case DECL_MACRO:
             macro = DECL_AS_MACRO(decl);
-            return shaper_params(macro->args_expr, macro->args_count,
-                                 "macro", true, &macro->args);
+            if (!shaper_params(macro->args_expr, macro->args_count,
+                               "macro", true, &macro->args)) {
+                ok = false;
+            }
+            if (macro->out_expr && !shaper_type(macro->out_expr)) {
+                ok = false;
+            }
+            if (macro->body && !shaper_block(macro->body)) {
+                ok = false;
+            }
+            return ok;
 
         default:
             return false;

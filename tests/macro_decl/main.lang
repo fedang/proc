@@ -1,0 +1,13 @@
+macro twice(x: i32): i32 {
+    return x + x
+}
+
+macro untyped(a, b): expr {
+    return b
+}
+
+macro external(a: expr): expr
+
+proc main(): i32 {
+    return 0
+}

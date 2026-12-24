@@ -3,3 +3,7 @@ macro foo(args: [expr], block: expr): expr {
         @unquote(args[0]) + @unquote(args[1])
     }
 }
+
+proc main(): i32 {
+    return 0
+}

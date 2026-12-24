@@ -1,0 +1,13 @@
+macro ok0() {}
+macro ;
+proc ok1() {}
+macro m ;
+proc ok2() {}
+macro m( ;
+proc ok3() {}
+macro m() junk
+proc ok4() {}
+macro m() {} junk
+proc ok5() {}
+macro m() { return 1 junk }
+proc main() {}

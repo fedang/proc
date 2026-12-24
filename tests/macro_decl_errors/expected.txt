@@ -1,0 +1,14 @@
+=== COMPILE EXIT: 1 ===
+main.lang:1: error: Expected macro parameter of the form 'name' or 'name: type'
+    1 | macro BadParam(x + 1) {
+      |                ^~~~~
+main.lang:4: error: Array types are '[type, count]', not 'type[count]'
+    4 | macro BadReturn(): i32[2] {
+      |                    ^~~~~~
+main.lang:8: error: Operator '->' can only be used in procedure types
+    8 |     1 -> 2
+      |     ^~~~~~
+main.lang:12: error: Operator ':' can only be used in parameter lists
+   12 |     return 1 : 2
+      |            ^~~~~
+info: Failed semantic analysis

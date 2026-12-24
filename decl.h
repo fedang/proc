@@ -82,6 +82,9 @@ struct decl_macro {
     struct decl decl;
     struct symbol *sym;
     struct macro macro;
+    struct expr *out_expr;
+    struct type *out;
+    struct expr *body;
     size_t args_count;
     struct expr **args_expr;
     struct param *args;
@@ -163,6 +166,10 @@ decl_set_attrs(struct decl *decl, struct attr_list *attrs)
 struct decl *decl_make_proc(struct symbol *sym, struct expr *out,
                             struct expr **args, size_t args_count,
                             struct expr *body);
+
+struct decl *decl_make_macro(struct symbol *sym, struct expr *out,
+                             struct expr **args, size_t args_count,
+                             struct expr *body);
 
 struct decl *decl_make_struct(struct symbol *sym, struct expr *block);
 

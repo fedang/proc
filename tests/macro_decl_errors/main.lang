@@ -1,0 +1,17 @@
+macro BadParam(x + 1) {
+}
+
+macro BadReturn(): i32[2] {
+}
+
+macro BadBody(): i32 {
+    1 -> 2
+}
+
+macro BadExpr(): i32 {
+    return 1 : 2
+}
+
+proc main(): i32 {
+    return 0
+}

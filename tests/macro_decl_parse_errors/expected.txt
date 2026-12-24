@@ -1,0 +1,19 @@
+=== COMPILE EXIT: 1 ===
+main.lang:2: error: Expected macro name
+    2 | macro ;
+      |       ^
+main.lang:4: error: Expected '(' after macro name
+    4 | macro m ;
+      |         ^
+main.lang:6: error: Expected expression
+    6 | macro m( ;
+      |          ^
+main.lang:8: error: Expected '{' or termination after macro signature
+    8 | macro m() junk
+      |           ^~~~
+main.lang:10: error: Expected newline or ';' after declaration
+   10 | macro m() {} junk
+      |              ^~~~
+main.lang:12: error: Expected newline or ';' after expression
+   12 | macro m() { return 1 junk }
+      |                      ^~~~

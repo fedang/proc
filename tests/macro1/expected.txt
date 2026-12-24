@@ -1,4 +1,2 @@
-=== COMPILE EXIT: 1 ===
-main.lang:1: error: Expected newline or ';' after expression
-    1 | macro foo(args: [expr], block: expr): expr {
-      |       ^~~
+=== COMPILE EXIT: 0 ===
+=== RUN EXIT: 0 ===

@@ -44,6 +44,24 @@ decl_make_proc(struct symbol *sym, struct expr *out,
 }
 
 struct decl *
+decl_make_macro(struct symbol *sym, struct expr *out,
+                struct expr **args_expr, size_t args_count, struct expr *body)
+{
+    struct decl_macro *decl;
+
+    decl = decl_make(sizeof(struct decl_macro), DECL_MACRO);
+    decl->sym = sym;
+    decl->macro.tag = MACRO_INVALID;
+    decl->macro.decl = decl;
+    decl->out_expr = out;
+    decl->body = body;
+    decl->args_count = args_count;
+    decl->args_expr = decl_copy_array(args_expr, args_count,
+                                      sizeof(*args_expr));
+    return &decl->decl;
+}
+
+struct decl *
 decl_make_struct(struct symbol *sym, struct expr *block)
 {
     struct decl_struct *decl;

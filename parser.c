@@ -1251,6 +1251,63 @@ fail:
 }
 
 static bool
+parser_decl_macro(struct parser *state, struct decl **decl)
+{
+    struct symbol *sym;
+    struct expr *out;
+    struct expr *body;
+    struct scratch_frame scratch;
+    size_t args_count;
+    struct span start;
+    int flags;
+
+    start = parser_prev(state)->span;
+
+    if (!parser_check_sym(state, &sym, "Expected macro name"))
+        return false;
+
+    if (!parser_check(state, TOKEN_LPAREN, "Expected '(' after macro name"))
+        return false;
+
+    args_count = 0;
+    scratch_begin(&scratch);
+
+    flags = parser_push_flags(state, PARSER_PARENS);
+    if (!parser_arguments(state, &scratch, &args_count)) {
+        parser_pop_flags(state, flags);
+        goto fail;
+    }
+    parser_pop_flags(state, flags);
+
+    out = NULL;
+    if (parser_match(state, TOKEN_COLON)) {
+        if (!parser_expr_strict(state, &out, 2))
+            goto fail;
+    }
+
+    body = NULL;
+    if (parser_match(state, TOKEN_LBRACE)) {
+        if (!parser_expr_block(state, &body))
+            goto fail;
+
+        if (!parser_check_end(state, "Expected newline or ';' after declaration"))
+            goto fail;
+    } else {
+        if (!parser_check_end(state, "Expected '{' or termination after macro signature"))
+            goto fail;
+    }
+
+    *decl = decl_make_macro(sym, out, scratch_data(&scratch), args_count, body);
+    decl_set_span(*decl, span_merge(start, parser_prev(state)->span));
+    scratch_end(&scratch);
+    return true;
+
+fail:
+    scratch_end(&scratch);
+    return false;
+}
+
+static bool
 parser_decl_struct(struct parser *state, struct decl **decl)
 {
     struct symbol *sym;
@@ -1475,6 +1532,9 @@ parser_decl(struct parser *state, struct decl **decl)
         if (sym == symbol_proc) {
             parser_advance(state);
             ok = parser_decl_proc(state, decl);
+        } else if (sym == symbol_macro) {
+            parser_advance(state);
+            ok = parser_decl_macro(state, decl);
         } else if (sym == symbol_struct &&
                    parser_peek_two(state) != TOKEN_LBRACE) {
             /*

@@ -15,6 +15,7 @@
     X(break, break) \
     X(continue, continue) \
     X(proc, proc) \
+    X(macro, macro) \
     X(struct, struct) \
     X(type, type) \
     X(module, module) \
