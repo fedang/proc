@@ -36,6 +36,7 @@ struct checker {
     size_t loop_depth;
     size_t locals_base;
     size_t next_slot;
+    size_t ct_depth;
     struct binding **links;
     size_t links_count;
     size_t links_size;

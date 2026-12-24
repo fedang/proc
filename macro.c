@@ -7,6 +7,7 @@
 
 MACRO_MAKE(invalid, MACRO_INVALID)
 MACRO_MAKE(typeof, MACRO_TYPEOF)
+MACRO_MAKE(quote, MACRO_QUOTE)
 MACRO_MAKE(scope, MACRO_SCOPE)
 MACRO_MAKE(sizeof, MACRO_SIZEOF)
 MACRO_MAKE(alignof, MACRO_ALIGNOF)
@@ -31,6 +32,9 @@ macro_get_builtin(enum macro_tag tag)
     switch (tag) {
         case MACRO_TYPEOF:
             return &macro_typeof;
+
+        case MACRO_QUOTE:
+            return &macro_quote;
 
         case MACRO_SCOPE:
             return &macro_scope;
@@ -79,6 +83,7 @@ void macro_push_builtin(struct scope *scope)
     } while (false)
 
     PUSH(type_of, macro_get_builtin(MACRO_TYPEOF));
+    PUSH(quote, macro_get_builtin(MACRO_QUOTE));
     PUSH(scope, macro_get_builtin(MACRO_SCOPE));
     PUSH(size_of, macro_get_builtin(MACRO_SIZEOF));
     PUSH(align_of, macro_get_builtin(MACRO_ALIGNOF));

@@ -114,6 +114,7 @@ checker_init(struct checker *state, struct modcache *cache)
     state->locals_size = 0;
     state->locals_base = 0;
     state->next_slot = 0;
+    state->ct_depth = 0;
     state->links = NULL;
     state->links_count = 0;
     state->links_size = 0;
@@ -806,6 +807,30 @@ checker_resolve_member(struct checker *state, struct binding *bind,
 
     return checker_resolve_member_local(state, bind->module->scope,
                                         member, span, out);
+}
+
+static struct binding *
+checker_try_resolve_binding(struct checker *state, struct expr *expr)
+{
+    struct expr_access *access;
+    struct binding *bind;
+
+    if (!expr)
+        return NULL;
+
+    if (EXPR_IS_IDENT(expr))
+        return scope_lookup(state->curr_scope, EXPR_AS_IDENT(expr)->sym);
+
+    if (!EXPR_IS_ACCESS(expr))
+        return NULL;
+
+    access = EXPR_AS_ACCESS(expr);
+    bind = checker_try_resolve_binding(state, access->op);
+    if (!bind || !bind_is_module(bind) || !bind->module ||
+        !bind->module->scope)
+        return NULL;
+
+    return scope_lookup_local(bind->module->scope, access->field);
 }
 
 /*
@@ -3730,11 +3755,142 @@ checker_offset_path(struct checker *state, struct type *type,
 }
 
 static bool
+checker_check_quote(struct checker *state, struct expr *expr)
+{
+    struct expr_binop *binop;
+    struct expr_unop *unop;
+    struct expr_call *call;
+    struct expr_index *index;
+    struct expr_access *access;
+    struct expr_array *array;
+    struct expr_struct *strukt;
+    struct expr_sig *e_sig;
+    struct expr_macro *macro;
+    struct expr_block *block;
+    struct expr_if *e_if;
+    struct expr_while *e_while;
+    struct expr_return *e_ret;
+    struct binding *bind;
+    struct decl *item;
+    size_t i;
+
+    if (!expr)
+        return true;
+
+    switch (expr->tag) {
+        case EXPR_LITERAL:
+        case EXPR_IDENT:
+        case EXPR_BREAK:
+        case EXPR_CONTINUE:
+            return true;
+
+        case EXPR_BINOP:
+            binop = EXPR_AS_BINOP(expr);
+            return checker_check_quote(state, binop->op_lhs)
+                && checker_check_quote(state, binop->op_rhs);
+
+        case EXPR_UNOP:
+            unop = EXPR_AS_UNOP(expr);
+            return checker_check_quote(state, unop->op);
+
+        case EXPR_CALL:
+            call = EXPR_AS_CALL(expr);
+            if (!checker_check_quote(state, call->op))
+                return false;
+            for (i = 0; i < call->args_count; i++) {
+                if (!checker_check_quote(state, call->args[i]))
+                    return false;
+            }
+            return true;
+
+        case EXPR_INDEX:
+            index = EXPR_AS_INDEX(expr);
+            return checker_check_quote(state, index->op)
+                && checker_check_quote(state, index->index);
+
+        case EXPR_ACCESS:
+            access = EXPR_AS_ACCESS(expr);
+            return checker_check_quote(state, access->op);
+
+        case EXPR_ARRAY:
+            array = EXPR_AS_ARRAY(expr);
+            for (i = 0; i < array->args_count; i++) {
+                if (!checker_check_quote(state, array->args[i]))
+                    return false;
+            }
+            return true;
+
+        case EXPR_STRUCT:
+            strukt = EXPR_AS_STRUCT(expr);
+            return checker_check_quote(state, strukt->op)
+                && checker_check_quote(state, strukt->block);
+
+        case EXPR_SIG:
+            e_sig = EXPR_AS_SIG(expr);
+            return checker_check_quote(state, e_sig->block);
+
+        case EXPR_BLOCK:
+            block = EXPR_AS_BLOCK(expr);
+            for (i = 0; i < block->items_count; i++) {
+                item = block->items[i];
+                if (DECL_IS_EXPR(item)) {
+                    if (!checker_check_quote(state, DECL_AS_EXPR(item)->expr))
+                        return false;
+                } else if (DECL_IS_VAR(item)) {
+                    if (!checker_check_quote(state, DECL_AS_VAR(item)->type_expr) ||
+                        !checker_check_quote(state, DECL_AS_VAR(item)->value))
+                        return false;
+                }
+            }
+            return true;
+
+        case EXPR_IF:
+            e_if = EXPR_AS_IF(expr);
+            return checker_check_quote(state, e_if->cond)
+                && checker_check_quote(state, e_if->b_true)
+                && checker_check_quote(state, e_if->b_false);
+
+        case EXPR_WHILE:
+            e_while = EXPR_AS_WHILE(expr);
+            return checker_check_quote(state, e_while->cond)
+                && checker_check_quote(state, e_while->body);
+
+        case EXPR_RETURN:
+            e_ret = EXPR_AS_RETURN(expr);
+            return checker_check_quote(state, e_ret->value);
+
+        case EXPR_MACRO:
+            macro = EXPR_AS_MACRO(expr);
+            if (macro->expand)
+                return checker_check_quote(state, macro->expand);
+
+            if (!macro->macro) {
+                bind = checker_try_resolve_binding(state, macro->callee);
+                if (bind && bind_is_macro(bind) && bind->macro) {
+                    macro->bind = bind;
+                    macro->macro = bind->macro;
+                }
+            }
+
+            if (macro->macro && macro->macro->tag == MACRO_QUOTE) {
+                report_error(&expr->span,
+                             "Nested @quote is not supported");
+                return false;
+            }
+            return true;
+
+        default:
+            return true;
+    }
+}
+
+static bool
 checker_expr_macro(struct checker *state, struct expr_macro *expr,
                    struct type *target)
 {
     struct macro *macro;
     struct symbol *name;
+    struct expr *quote_target;
     struct type *arg, *op_target, *type;
     size_t offset;
     int64_t count;
@@ -3764,6 +3920,34 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
                      "Macro '@%pS' produces a type and cannot be used as a value",
                      name);
         return false;
+    }
+
+    if (macro->tag == MACRO_QUOTE) {
+        if (!state->ct_depth) {
+            report_error(&expr->expr.span,
+                         "Macro '@quote' can only be used in compile-time code");
+            expr->expr.type = type_get_invalid();
+            return false;
+        }
+
+        if (expr->body && expr->args_count == 0) {
+            quote_target = expr->body;
+        } else if (!expr->body && expr->args_count == 1) {
+            quote_target = expr->args[0];
+        } else {
+            report_error(&expr->expr.span,
+                         "Expected 1 argument or a block for @quote()");
+            expr->expr.type = type_get_invalid();
+            return false;
+        }
+
+        if (!checker_check_quote(state, quote_target)) {
+            expr->expr.type = type_get_invalid();
+            return false;
+        }
+
+        expr->expr.type = type_get_expr(NULL);
+        return true;
     }
 
     if (macro->tag == MACRO_SIZEOF || macro->tag == MACRO_ALIGNOF) {
