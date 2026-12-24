@@ -1,0 +1,23 @@
+macro ignore(x: i32): expr {
+    return @quote(1)
+}
+
+macro id(x: expr): expr {
+    return x
+}
+
+macro value(): i32 {
+    return 7
+}
+
+proc main(): i32 {
+    var n: i32 = 2
+    var a = @ignore(true)
+    var b = @ignore(n)
+    var c = @ignore({ return 1 })
+    var d = @ignore(1 -> 2)
+    var e = @id(1 -> 2)
+    var f = @ignore(1) { 2 }
+    var g = @value()
+    return 0
+}

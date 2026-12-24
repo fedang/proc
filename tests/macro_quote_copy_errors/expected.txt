@@ -1,0 +1,74 @@
+=== COMPILE EXIT: 1 ===
+main.lang:98: error: Macro '@copy_decl_expr' could not be evaluated at compile time
+   98 |     var a = @copy_decl_expr()
+      |             ^~~~~~~~~~~~~~~~~
+main.lang:99: error: Macro '@copy_decl_var_type' could not be evaluated at compile time
+   99 |     var b = @copy_decl_var_type()
+      |             ^~~~~~~~~~~~~~~~~~~~~
+main.lang:100: error: Macro '@copy_decl_var_value' could not be evaluated at compile time
+  100 |     var c = @copy_decl_var_value()
+      |             ^~~~~~~~~~~~~~~~~~~~~~
+main.lang:101: error: Macro '@copy_binop_lhs' could not be evaluated at compile time
+  101 |     var d = @copy_binop_lhs()
+      |             ^~~~~~~~~~~~~~~~~
+main.lang:102: error: Macro '@copy_binop_rhs' could not be evaluated at compile time
+  102 |     var e = @copy_binop_rhs()
+      |             ^~~~~~~~~~~~~~~~~
+main.lang:103: error: Macro '@copy_unop' could not be evaluated at compile time
+  103 |     var f = @copy_unop()
+      |             ^~~~~~~~~~~~
+main.lang:104: error: Macro '@copy_call_callee' could not be evaluated at compile time
+  104 |     var g = @copy_call_callee()
+      |             ^~~~~~~~~~~~~~~~~~~
+main.lang:105: error: Macro '@copy_call_arg' could not be evaluated at compile time
+  105 |     var h = @copy_call_arg()
+      |             ^~~~~~~~~~~~~~~~
+main.lang:106: error: Macro '@copy_index_op' could not be evaluated at compile time
+  106 |     var i = @copy_index_op()
+      |             ^~~~~~~~~~~~~~~~
+main.lang:107: error: Macro '@copy_index_idx' could not be evaluated at compile time
+  107 |     var j = @copy_index_idx()
+      |             ^~~~~~~~~~~~~~~~~
+main.lang:108: error: Macro '@copy_access' could not be evaluated at compile time
+  108 |     var k = @copy_access()
+      |             ^~~~~~~~~~~~~~
+main.lang:109: error: Macro '@copy_array' could not be evaluated at compile time
+  109 |     var l = @copy_array()
+      |             ^~~~~~~~~~~~~
+main.lang:110: error: Macro '@copy_struct_op' could not be evaluated at compile time
+  110 |     var m = @copy_struct_op()
+      |             ^~~~~~~~~~~~~~~~~
+main.lang:111: error: Macro '@copy_struct_block' could not be evaluated at compile time
+  111 |     var n = @copy_struct_block()
+      |             ^~~~~~~~~~~~~~~~~~~~
+main.lang:112: error: Macro '@copy_sig' could not be evaluated at compile time
+  112 |     var o = @copy_sig()
+      |             ^~~~~~~~~~~
+main.lang:113: error: Macro '@copy_macro_callee' could not be evaluated at compile time
+  113 |     var p = @copy_macro_callee()
+      |             ^~~~~~~~~~~~~~~~~~~~
+main.lang:114: error: Macro '@copy_macro_body' could not be evaluated at compile time
+  114 |     var q = @copy_macro_body()
+      |             ^~~~~~~~~~~~~~~~~~
+main.lang:115: error: Macro '@copy_macro_arg' could not be evaluated at compile time
+  115 |     var r = @copy_macro_arg()
+      |             ^~~~~~~~~~~~~~~~~
+main.lang:116: error: Macro '@copy_if_cond' could not be evaluated at compile time
+  116 |     var s = @copy_if_cond()
+      |             ^~~~~~~~~~~~~~~
+main.lang:117: error: Macro '@copy_if_true' could not be evaluated at compile time
+  117 |     var t = @copy_if_true()
+      |             ^~~~~~~~~~~~~~~
+main.lang:118: error: Macro '@copy_if_false' could not be evaluated at compile time
+  118 |     var u = @copy_if_false()
+      |             ^~~~~~~~~~~~~~~~
+main.lang:119: error: Macro '@copy_while_cond' could not be evaluated at compile time
+  119 |     var v = @copy_while_cond()
+      |             ^~~~~~~~~~~~~~~~~~
+main.lang:120: error: Macro '@copy_while_body' could not be evaluated at compile time
+  120 |     var w = @copy_while_body()
+      |             ^~~~~~~~~~~~~~~~~~
+main.lang:121: error: Macro '@copy_return' could not be evaluated at compile time
+  121 |     var x = @copy_return()
+      |             ^~~~~~~~~~~~~~
+info: Failed semantic analysis

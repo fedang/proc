@@ -1,0 +1,83 @@
+macro bad_shape(a): expr {
+    return @quote(a, 1)
+}
+
+macro bad_unquote(): expr {
+    return @quote(-@unquote(1))
+}
+
+macro bad_call(): expr {
+    return @quote(f(@unquote(1)))
+}
+
+macro bad_call_op(): expr {
+    return @quote(@unquote(1)(2))
+}
+
+macro bad_index(): expr {
+    return @quote(arr[@unquote(1)])
+}
+
+macro bad_access(): expr {
+    return @quote((@unquote(1)).field)
+}
+
+macro bad_array(): expr {
+    return @quote([@unquote(1)])
+}
+
+macro bad_block_var(): expr {
+    return @quote() { var x: i32 = @unquote(1) }
+}
+
+macro bad_block_type(): expr {
+    return @quote() { var x: [i32, @unquote(1)] = @zero() }
+}
+
+macro bad_if(): expr {
+    return @quote(if @unquote(1) { })
+}
+
+macro bad_if_true(): expr {
+    return @quote(if true { @unquote(1) })
+}
+
+macro bad_if_else(): expr {
+    return @quote(if true { } else { @unquote(1) })
+}
+
+macro bad_while(): expr {
+    return @quote(while @unquote(1) { })
+}
+
+macro bad_while_body(): expr {
+    return @quote(while true { @unquote(1) })
+}
+
+macro bad_return(): expr {
+    return @quote(return @unquote(1))
+}
+
+macro bad_shaper(): expr {
+    return @quote(@unquote(1 -> 2))
+}
+
+macro bad_checker(): expr {
+    return @quote(@unquote(missing))
+}
+
+macro bad_struct(): expr {
+    return @quote(struct { @unquote(1) })
+}
+
+macro bad_sig(): expr {
+    return @quote(sig { @unquote(1) })
+}
+
+macro bad_named_struct(): expr {
+    return @quote((@unquote(1)) { x = 1 })
+}
+
+proc main(): i32 {
+    return 0
+}

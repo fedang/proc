@@ -1,0 +1,54 @@
+struct Pair {
+    a: i32
+    b: i32
+}
+
+var total: i32 = 0
+
+proc add(x: i32, y: i32): i32 {
+    return x + y
+}
+
+macro quote_ops(): expr {
+    return @quote() {
+        var arr: [i32, 3] = [1, 2, 3]
+        var p = Pair { a = 4; b = 5 }
+        var idx: i32 = 1
+        var v: i32 = -arr[idx] + p.a + add(arr[0], p.b)
+        total = v
+        var i: i32 = 0
+        while i < 3 {
+            i = i + 1
+            if i == 1 {
+                continue
+            }
+            if i == 3 {
+                break
+            }
+            total = total + i
+        }
+        if total == 10 {
+            total = total + 10
+        } else {
+            total = total + 20
+        }
+    }
+}
+
+macro early_return(): expr {
+    return @quote() {
+        return 7
+    }
+}
+
+proc test_early(): i32 {
+    @early_return()
+    return 1
+}
+
+proc main(): i32 {
+    @quote_ops()
+    if total != 20 { return 1 }
+    if test_early() != 7 { return 2 }
+    return 0
+}

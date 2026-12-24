@@ -1,0 +1,123 @@
+macro copy_decl_expr(): expr {
+    return @quote() { ({ proc p() {} }) }
+}
+
+macro copy_decl_var_type(): expr {
+    return @quote() { var x: [i32, ({ proc p() {} })] = @zero() }
+}
+
+macro copy_decl_var_value(): expr {
+    return @quote() { var x = ({ proc p() {} }) }
+}
+
+macro copy_binop_lhs(): expr {
+    return @quote(({ proc p() {} }) + 1)
+}
+
+macro copy_binop_rhs(): expr {
+    return @quote(1 + ({ proc p() {} }))
+}
+
+macro copy_unop(): expr {
+    return @quote(-({ proc p() {} }))
+}
+
+macro copy_call_callee(): expr {
+    return @quote(({ proc p() {} })(1))
+}
+
+macro copy_call_arg(): expr {
+    return @quote(f(({ proc p() {} })))
+}
+
+macro copy_index_op(): expr {
+    return @quote(({ proc p() {} })[0])
+}
+
+macro copy_index_idx(): expr {
+    return @quote(arr[({ proc p() {} })])
+}
+
+macro copy_access(): expr {
+    return @quote(({ proc p() {} }).field)
+}
+
+macro copy_array(): expr {
+    return @quote([({ proc p() {} })])
+}
+
+macro copy_struct_op(): expr {
+    return @quote(({ proc p() {} }) { f = 1 })
+}
+
+macro copy_struct_block(): expr {
+    return @quote(struct { f = ({ proc p() {} }) })
+}
+
+macro copy_sig(): expr {
+    return @quote(sig { proc p() {} })
+}
+
+macro copy_macro_callee(): expr {
+    return @quote(@(({ proc p() {} }))())
+}
+
+macro copy_macro_body(): expr {
+    return @quote(@foo() { ({ proc p() {} }) })
+}
+
+macro copy_macro_arg(): expr {
+    return @quote(@foo(({ proc p() {} })))
+}
+
+macro copy_if_cond(): expr {
+    return @quote(if (({ proc p() {} })) { } else { })
+}
+
+macro copy_if_true(): expr {
+    return @quote(if true { ({ proc p() {} }) } else { })
+}
+
+macro copy_if_false(): expr {
+    return @quote(if true { } else { ({ proc p() {} }) })
+}
+
+macro copy_while_cond(): expr {
+    return @quote(while (({ proc p() {} })) { })
+}
+
+macro copy_while_body(): expr {
+    return @quote(while true { ({ proc p() {} }) })
+}
+
+macro copy_return(): expr {
+    return @quote(return ({ proc p() {} }))
+}
+
+proc main(): i32 {
+    var a = @copy_decl_expr()
+    var b = @copy_decl_var_type()
+    var c = @copy_decl_var_value()
+    var d = @copy_binop_lhs()
+    var e = @copy_binop_rhs()
+    var f = @copy_unop()
+    var g = @copy_call_callee()
+    var h = @copy_call_arg()
+    var i = @copy_index_op()
+    var j = @copy_index_idx()
+    var k = @copy_access()
+    var l = @copy_array()
+    var m = @copy_struct_op()
+    var n = @copy_struct_block()
+    var o = @copy_sig()
+    var p = @copy_macro_callee()
+    var q = @copy_macro_body()
+    var r = @copy_macro_arg()
+    var s = @copy_if_cond()
+    var t = @copy_if_true()
+    var u = @copy_if_false()
+    var v = @copy_while_cond()
+    var w = @copy_while_body()
+    var x = @copy_return()
+    return 0
+}

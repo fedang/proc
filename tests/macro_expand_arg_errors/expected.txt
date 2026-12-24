@@ -1,0 +1,23 @@
+=== COMPILE EXIT: 1 ===
+main.lang:15: error: Macro argument has type 'bool', expected 'i32'
+   15 |     var a = @ignore(true)
+      |                     ^~~~
+main.lang:16: error: Macro argument must be a compile-time constant
+   16 |     var b = @ignore(n)
+      |                     ^
+main.lang:17: error: Unexpected control flow in macro argument
+   17 |     var c = @ignore({ return 1 })
+      |                     ^~~~~~~~~~~~
+main.lang:18: error: Operator '->' can only be used in procedure types
+   18 |     var d = @ignore(1 -> 2)
+      |                     ^~~~~~
+main.lang:19: error: Operator '->' can only be used in procedure types
+   19 |     var e = @id(1 -> 2)
+      |                 ^~~~~~
+main.lang:20: error: Macro '@ignore' expects 1 arguments, but 2 were provided
+   20 |     var f = @ignore(1) { 2 }
+      |             ^~~~~~~~~~~~~~~~
+main.lang:21: error: Macro '@value' has non-expression return type 'i32'
+   21 |     var g = @value()
+      |             ^~~~~~~~
+info: Failed semantic analysis

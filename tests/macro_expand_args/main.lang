@@ -1,0 +1,38 @@
+var total: i32 = 0
+
+macro ignore(x: i32): expr {
+    return @quote(1)
+}
+
+macro identity(x: expr): expr {
+    return x
+}
+
+macro quote_const(): expr {
+    return @quote(5)
+}
+
+macro run_after_call(): expr {
+    @quote_const()
+    return @quote(6)
+}
+
+macro run_pair(a: expr, b: expr): expr {
+    return @quote() {
+        @unquote(a)
+        @unquote(b)
+    }
+}
+
+proc main(): i32 {
+    if @ignore(1 + 2) != 1 { return 1 }
+    if @ignore(@cast(i32, 3)) != 1 { return 2 }
+    if @run_after_call() != 6 { return 3 }
+    if @identity(@quote_const()) != 5 { return 4 }
+    @identity() { 1 + 2 }
+    @run_pair(1) {
+        total = total + 7
+    }
+    if total != 7 { return 5 }
+    return 0
+}
