@@ -1,0 +1,19 @@
+struct BadName {
+    1: i32
+}
+
+struct BadType {
+    x: i32 + i64
+}
+
+proc use_bad(x: BadType): i32 {
+    return x.x
+}
+
+proc main(): i32 {
+    var a = BadName { 1 = 2 }
+    var b = BadType { x = 1 -> 2 }
+    var c = struct { 1 = 2 }
+    var d = struct { a = 1 -> 2; a = 3 }
+    return 0
+}

@@ -1,0 +1,29 @@
+module M {
+    var v: int = 1
+}
+
+struct BadDecl {
+    var x: int = 1
+    1 + 2
+    { a: int }
+    a: int
+}
+
+proc main(): int {
+    // Bad expression inside struct literal
+    var s = struct {
+        var y = 2
+        1 + 2
+        { a = 1 }
+    }
+
+    // Bad item inside anonymous struct type
+    var t: struct {
+        123
+    } = @undef()
+
+    // Stray ':' outside struct
+    var z = 1 : int
+
+    return 0
+}

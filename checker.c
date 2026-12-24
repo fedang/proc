@@ -1112,21 +1112,23 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
 
         case EXPR_STRUCT:
             strukt = EXPR_AS_STRUCT(expr);
+            if (!strukt->fields)
+                return NULL;
+
             if (strukt->op != NULL)
                 return NULL;
 
             for (i = 0; i < strukt->fields_count; i++) {
-                if (!strukt->fields[i].value)
+                INVARIANT(strukt->fields[i].name &&
+                          strukt->fields[i].name_expr,
+                          "Anonymous struct field was not validated by shaper");
+
+                if (!strukt->fields[i].value ||
+                    strukt->fields[i].tag != TOKEN_COLON)
                     return NULL;
 
-                if (!strukt->fields[i].colon)
-                    return NULL;
-
-                /*
-                 * Iterate fields to prevent invalid duplicates
-                 */
                 for (j = 0; j < i; j++) {
-                    if (strukt->fields[j].field->sym == strukt->fields[i].field->sym)
+                    if (strukt->fields[j].name == strukt->fields[i].name)
                         return NULL;
                 }
             }
@@ -1142,7 +1144,7 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
                 if (!type_is_sized(type)) {
                     report_error(&strukt->fields[i].value->span,
                                  "Anonymous struct field '%pS' has unsized type '%pT'",
-                                 strukt->fields[i].field->sym, type);
+                                 strukt->fields[i].name, type);
                     scratch_end(&scratch);
                     return NULL;
                 }
@@ -1153,7 +1155,8 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
                 }
 
                 slot = scratch_append(&scratch, sizeof(struct struct_field));
-                slot->name = strukt->fields[i].field->sym;
+                slot->name = strukt->fields[i].name;
+                slot->name_expr = NULL;
                 slot->type_expr = NULL;
                 slot->type = type;
                 slot->index = i;
@@ -1739,6 +1742,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                              const struct span *span)
 {
     struct decl_proc *proc;
+    struct decl_struct *strukt;
     struct decl_type *d_type;
     struct decl_module *mod;
     struct decl_var *var;
@@ -1826,9 +1830,19 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
             break;
 
         case DECL_STRUCT:
+            strukt = DECL_AS_STRUCT(bind->decl);
+            if (!strukt->fields) {
+                ok = false;
+                bind->type = type_get_invalid();
+                break;
+            }
+
             type = bind->type;
 
             for (i = 0; i < type->strukt.fields_count; i++) {
+                INVARIANT(type->strukt.fields[i].name,
+                          "Struct field name was not validated by shaper");
+
                 for (j = 0; j < i; j++) {
                     if (type->strukt.fields[j].name == type->strukt.fields[i].name) {
                         report_error(&bind->decl->span,
@@ -1837,6 +1851,12 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                         ok = false;
                         break;
                     }
+                }
+
+                if (!type->strukt.fields[i].type_expr) {
+                    ok = false;
+                    type->strukt.fields[i].type = type_get_invalid();
+                    continue;
                 }
 
                 if (!checker_resolve_type(state, type->strukt.fields[i].type_expr,
@@ -2249,7 +2269,7 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
                     break;
 
                 for (i = 0; i < strukt->fields_count; i++) {
-                    if (!type_field_lookup(target, strukt->fields[i].field->sym,
+                    if (!type_field_lookup(target, strukt->fields[i].name,
                                            NULL, NULL))
                         return false;
                 }
@@ -2258,7 +2278,7 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
             for (i = 0; i < strukt->fields_count; i++) {
                 coerce = NULL;
                 if (target) {
-                    type_field_lookup(target, strukt->fields[i].field->sym,
+                    type_field_lookup(target, strukt->fields[i].name,
                                       &coerce, NULL);
                 }
 
@@ -2271,7 +2291,8 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
                 scratch_begin(&scratch);
                 for (i = 0; i < strukt->fields_count; i++) {
                     slot = scratch_append(&scratch, sizeof(struct struct_field));
-                    slot->name  = strukt->fields[i].field->sym;
+                    slot->name  = strukt->fields[i].name;
+                    slot->name_expr = NULL;
                     slot->type_expr = NULL;
                     slot->type  = strukt->fields[i].value->type;
                     slot->index = i;
@@ -3415,6 +3436,11 @@ checker_expr_struct(struct checker *state, struct expr_struct *expr,
     size_t i, j;
     bool ok = true;
 
+    if (!expr->fields) {
+        expr->expr.type = type_get_invalid();
+        return false;
+    }
+
     /*
      * Anonymous struct literals
      */
@@ -3422,8 +3448,10 @@ checker_expr_struct(struct checker *state, struct expr_struct *expr,
         if (target && TYPE_IS_STRUCT(target) && !target->strukt.decl &&
             target->strukt.fields_count == expr->fields_count) {
             for (i = 0; i < expr->fields_count; i++) {
-                if (!type_field_lookup(target, expr->fields[i].field->sym,
-                                       NULL, NULL)) {
+                INVARIANT(expr->fields[i].name,
+                          "Struct literal field was not validated by shaper");
+
+                if (!type_field_lookup(target, expr->fields[i].name, NULL, NULL)) {
                     target = NULL;
                     break;
                 }
@@ -3433,33 +3461,46 @@ checker_expr_struct(struct checker *state, struct expr_struct *expr,
         }
 
         for (i = 0; i < expr->fields_count; i++) {
-            if (expr->fields[i].colon && expr->fields[i].value) {
+            INVARIANT(expr->fields[i].name,
+                      "Struct literal field was not validated by shaper");
+
+            if (expr->fields[i].tag == TOKEN_COLON) {
                 report_error(&expr->expr.span,
                              "Struct literals use '=', not ':'");
                 ok = false;
-                continue;
             }
 
             /*
              * Iterate fields to prevent invalid duplicates
              */
             for (j = 0; j < i; j++) {
-                if (expr->fields[j].field->sym == expr->fields[i].field->sym) {
-                    report_error(&expr->fields[i].field->expr.span,
+                if (expr->fields[j].name == expr->fields[i].name) {
+                    report_error(&expr->fields[i].name_expr->span,
                                  "Field '%pS' initialized more than once",
-                                 expr->fields[i].field->sym);
+                                 expr->fields[i].name);
                     ok = false;
                     break;
                 }
             }
 
             if (!expr->fields[i].value) {
-                expr->fields[i].value = &expr->fields[i].field->expr;
+                /*
+                 * If the value is missing despite a valid delimiter,
+                 * the shaper did not validate the rhs
+                 */
+                if (expr->fields[i].tag != TOKEN_INVALID) {
+                    ok = false;
+                    continue;
+                }
+                expr->fields[i].value = expr->fields[i].name_expr;
             }
+
+            if (expr->fields[i].tag == TOKEN_COLON)
+                continue;
 
             field_target = NULL;
             if (target) {
-                type_field_lookup(target, expr->fields[i].field->sym,
+                type_field_lookup(target, expr->fields[i].name,
                                   &field_target, NULL);
             }
 
@@ -3474,7 +3515,7 @@ checker_expr_struct(struct checker *state, struct expr_struct *expr,
                        !type_is_sized(expr->fields[i].value->type)) {
                 report_error(&expr->fields[i].value->span,
                              "Anonymous struct field '%pS' has unsized type '%pT'",
-                             expr->fields[i].field->sym,
+                             expr->fields[i].name,
                              expr->fields[i].value->type);
                 expr->fields[i].value->type = type_get_invalid();
                 ok = false;
@@ -3485,7 +3526,8 @@ checker_expr_struct(struct checker *state, struct expr_struct *expr,
             scratch_begin(&scratch);
             for (i = 0; i < expr->fields_count; i++) {
                 slot = scratch_append(&scratch, sizeof(struct struct_field));
-                slot->name = expr->fields[i].field->sym;
+                slot->name = expr->fields[i].name;
+                slot->name_expr = NULL;
                 slot->type_expr = NULL;
                 slot->type = expr->fields[i].value->type;
                 slot->index = i;
@@ -3535,36 +3577,37 @@ checker_expr_struct(struct checker *state, struct expr_struct *expr,
     }
 
     for (i = 0; i < expr->fields_count; i++) {
-        field = NULL;
+        INVARIANT(expr->fields[i].name,
+                  "Struct literal field was not validated by shaper");
 
-        if (expr->fields[i].colon && expr->fields[i].value) {
+        field = NULL;
+        if (expr->fields[i].tag == TOKEN_COLON) {
             report_error(&expr->expr.span,
                          "Struct literals use '=', not ':'");
             ok = false;
-            continue;
         }
 
         for (j = 0; j < i; j++) {
-            if (expr->fields[j].field->sym == expr->fields[i].field->sym) {
-                report_error(&expr->fields[i].field->expr.span,
+            if (expr->fields[j].name == expr->fields[i].name) {
+                report_error(&expr->fields[i].name_expr->span,
                              "Field '%pS' initialized more than once",
-                             expr->fields[i].field->sym);
+                             expr->fields[i].name);
                 ok = false;
                 break;
             }
         }
 
         for (j = 0; j < type->strukt.fields_count; j++) {
-            if (type->strukt.fields[j].name == expr->fields[i].field->sym) {
+            if (type->strukt.fields[j].name == expr->fields[i].name) {
                 field = &type->strukt.fields[j];
                 break;
             }
         }
 
         if (!field) {
-            report_error(&expr->fields[i].field->expr.span,
+            report_error(&expr->fields[i].name_expr->span,
                          "Struct '%pT' has no field named '%pS'",
-                         type, expr->fields[i].field->sym);
+                         type, expr->fields[i].name);
 
             if (type->strukt.decl) {
                 report_info(&type->strukt.decl->decl.span,
@@ -3575,19 +3618,25 @@ checker_expr_struct(struct checker *state, struct expr_struct *expr,
             continue;
         }
 
-        // XXX: Maybe customize the error for this?
         if (!expr->fields[i].value) {
+            if (expr->fields[i].tag != TOKEN_INVALID) {
+                ok = false;
+                continue;
+            }
             /*
              * Synthesize value if we don't get an explicit expression
              */
-            expr->fields[i].value = &expr->fields[i].field->expr;
+            expr->fields[i].value = expr->fields[i].name_expr;
         }
+
+        if (expr->fields[i].tag == TOKEN_COLON)
+            continue;
 
         if (!checker_expr_typed(state, expr->fields[i].value, field->type, NULL)) {
             if (!type_is_invalid(expr->fields[i].value->type)) {
                 report_error(&expr->fields[i].value->span,
                              "Field '%pS' type mismatch, got '%pT' instead of '%pT'",
-                             expr->fields[i].field->sym,
+                             expr->fields[i].name,
                              expr->fields[i].value->type,
                              field->type);
                 expr->fields[i].value->type = type_get_invalid();
@@ -3604,7 +3653,7 @@ checker_expr_struct(struct checker *state, struct expr_struct *expr,
 
             field = NULL;
             for (i = 0; i < expr->fields_count; i++) {
-                if (expr->fields[i].field->sym == type->strukt.fields[j].name) {
+                if (expr->fields[i].name == type->strukt.fields[j].name) {
                     field = &type->strukt.fields[j];
                     break;
                 }
@@ -4483,11 +4532,14 @@ checker_decl_import(struct checker *state, struct decl_import *decl)
      * we need to register everything with the respective import_sym
      */
     for (i = 0; i < extract->fields_count; i++) {
+        INVARIANT(extract->fields[i].name,
+                  "Import field was not validated by shaper");
+
         value = extract->fields[i].value;
-        local = extract->fields[i].field->sym;
+        local = extract->fields[i].name;
         orig = local;
 
-        if (extract->fields[i].colon) {
+        if (extract->fields[i].tag == TOKEN_COLON) {
             ok = false;
             continue;
         }
@@ -4501,7 +4553,7 @@ checker_decl_import(struct checker *state, struct decl_import *decl)
                 ok = false;
                 continue;
             }
-            orig = EXPR_AS_IDENT(extract->fields[i].value)->sym;
+            orig = EXPR_AS_IDENT(value)->sym;
         }
 
         if (!checker_register_binding(state, &decl->decl, local)) {
@@ -4509,7 +4561,8 @@ checker_decl_import(struct checker *state, struct decl_import *decl)
             continue;
         }
 
-        bind = scope_push(state->curr_scope, local, kind_get_invalid(), &decl->decl, 0);
+        bind = scope_push(state->curr_scope, local, kind_get_invalid(),
+                          &decl->decl, 0);
         bind->import_sym = orig;
     }
 
@@ -4814,9 +4867,10 @@ checker_register_decl(struct checker *state, struct decl *decl)
             }
 
             if (!strukt->type) {
-                strukt->type = type_get_struct(NULL, decl, strukt->sym,
-                                               strukt->fields,
-                                               strukt->fields_count);
+                strukt->type = strukt->fields
+                             ? type_get_struct(NULL, decl, strukt->sym,
+                                               strukt->fields, strukt->fields_count)
+                             : type_get_invalid();
             }
 
             bind = scope_push(state->curr_scope, strukt->sym,

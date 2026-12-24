@@ -1,14 +1,181 @@
 #include <stdbool.h>
 #include <stddef.h>
+#include <string.h>
 
 #include "shaper.h"
 #include "arena.h"
 #include "decl.h"
 #include "expr.h"
 #include "report.h"
+#include "scratch.h"
 #include "symbol.h"
 
 static bool shaper_block(struct expr *expr);
+
+static bool
+shaper_lower_decl_struct(struct decl_struct *strukt)
+{
+    struct expr_block *block;
+    struct scratch_frame scratch;
+    struct decl *item;
+    struct expr *expr;
+    struct expr_binop *binop;
+    struct struct_field *slot, *fields;
+    size_t i, count;
+    bool ok = true;
+
+    if (strukt->fields)
+        return true;
+
+    if (!strukt->block || !EXPR_IS_BLOCK(strukt->block)) {
+        report_error(&strukt->decl.span,
+                     "Struct '%pS' has a malformed body",
+                     strukt->sym);
+        return false;
+    }
+
+    block = EXPR_AS_BLOCK(strukt->block);
+    count = 0;
+    scratch_begin(&scratch);
+
+    for (i = 0; i < block->items_count; i++) {
+        item = block->items[i];
+        if (!DECL_IS_EXPR(item)) {
+            report_error(&item->span,
+                         "Expected field declaration 'name: type' in struct '%pS'",
+                         strukt->sym);
+            ok = false;
+            continue;
+        }
+
+        expr = DECL_AS_EXPR(item)->expr;
+        if (!EXPR_IS_BINOP(expr) ||
+            EXPR_AS_BINOP(expr)->binop != BINOP_COLON) {
+            report_error(&expr->span,
+                         "Expected field declaration 'name: type' in struct '%pS'",
+                         strukt->sym);
+            ok = false;
+            continue;
+        }
+
+        binop = EXPR_AS_BINOP(expr);
+        if (!binop->op_lhs || !EXPR_IS_IDENT(binop->op_lhs)) {
+            report_error(&expr->span,
+                         "Expected field declaration 'name: type' in struct '%pS'",
+                         strukt->sym);
+            if (binop->op_rhs)
+                shaper_type(binop->op_rhs);
+            ok = false;
+            continue;
+        }
+
+        slot = scratch_append(&scratch, sizeof(struct struct_field));
+        slot->name = EXPR_AS_IDENT(binop->op_lhs)->sym;
+        slot->name_expr = binop->op_lhs;
+        slot->type = NULL;
+
+        if (binop->op_rhs && shaper_type(binop->op_rhs)) {
+            slot->type_expr = binop->op_rhs;
+        } else {
+            slot->type_expr = NULL;
+            ok = false;
+        }
+
+        slot->index = count++;
+    }
+
+    fields = arena_alloc(&arena_ast,
+                         (count + 1) * sizeof(struct struct_field));
+    if (count > 0) {
+        memcpy(fields, scratch_data(&scratch),
+               count * sizeof(struct struct_field));
+    }
+    scratch_end(&scratch);
+
+    strukt->fields = fields;
+    strukt->fields_count = count;
+    return ok;
+}
+
+static bool
+shaper_lower_expr_struct(struct expr_struct *strukt)
+{
+    struct expr_block *block;
+    struct scratch_frame scratch;
+    struct decl *item;
+    struct expr *expr;
+    struct expr_binop *binop;
+    struct struct_init *slot, *fields;
+    size_t i, count;
+    bool ok = true;
+
+    if (strukt->fields)
+        return true;
+
+    if (!strukt->block || !EXPR_IS_BLOCK(strukt->block)) {
+        report_error(&strukt->expr.span, "Malformed struct body");
+        return false;
+    }
+
+    block = EXPR_AS_BLOCK(strukt->block);
+    count = 0;
+    scratch_begin(&scratch);
+
+    for (i = 0; i < block->items_count; i++) {
+        item = block->items[i];
+        if (!DECL_IS_EXPR(item)) {
+            report_error(&item->span,
+                         "Declarations are not allowed inside struct body");
+            ok = false;
+            continue;
+        }
+
+        expr = DECL_AS_EXPR(item)->expr;
+        slot = scratch_append(&scratch, sizeof(struct struct_init));
+        slot->name = NULL;
+        slot->name_expr = expr;
+        slot->value = NULL;
+        slot->tag = TOKEN_INVALID;
+
+        if (EXPR_IS_IDENT(expr)) {
+            slot->name = EXPR_AS_IDENT(expr)->sym;
+            count++;
+            continue;
+        }
+
+        if (EXPR_IS_BINOP(expr)) {
+            binop = EXPR_AS_BINOP(expr);
+            INVARIANT(binop->op_lhs != NULL);
+
+            if ((binop->binop == BINOP_SET || binop->binop == BINOP_COLON) &&
+                EXPR_IS_IDENT(binop->op_lhs)) {
+                slot->name = EXPR_AS_IDENT(binop->op_lhs)->sym;
+                slot->name_expr = binop->op_lhs;
+                slot->value = binop->op_rhs;
+                slot->tag = binop->binop == BINOP_COLON
+                          ? TOKEN_COLON : TOKEN_EQ;
+                count++;
+                continue;
+            }
+        }
+
+        report_error(&expr->span,
+                     "Expected field initializer or declaration in struct body");
+        ok = false;
+    }
+
+    fields = arena_alloc(&arena_ast,
+                         (count + 1) * sizeof(struct struct_init));
+    if (count > 0) {
+        memcpy(fields, scratch_data(&scratch),
+               count * sizeof(struct struct_init));
+    }
+    scratch_end(&scratch);
+
+    strukt->fields = fields;
+    strukt->fields_count = count;
+    return ok;
+}
 
 static bool
 shaper_type_arrow(struct expr *lhs, struct expr *rhs)
@@ -49,6 +216,7 @@ shaper_type(struct expr *expr)
     struct expr_array *array;
     struct expr_struct *strukt;
     struct expr_sig *e_sig;
+    struct struct_init *fields;
     size_t i, j;
     bool ok = true;
 
@@ -111,40 +279,48 @@ shaper_type(struct expr *expr)
 
         case EXPR_STRUCT:
             strukt = EXPR_AS_STRUCT(expr);
+            if (strukt->fields)
+                return true;
+
+            ok = shaper_lower_expr_struct(strukt);
+            if (!strukt->fields)
+                return false;
+
             if (strukt->op != NULL) {
                 report_error(&expr->span,
                              "Named struct literal is not a type");
                 return false;
             }
 
+            fields = strukt->fields;
             for (i = 0; i < strukt->fields_count; i++) {
-                if (!strukt->fields[i].value) {
-                    report_error(&strukt->fields[i].field->expr.span,
+                if (!fields[i].value) {
+                    report_error(&fields[i].name_expr->span,
                                  "Field '%pS' of anonymous struct type has no type",
-                                 strukt->fields[i].field->sym);
+                                 fields[i].name);
                     return false;
                 }
 
-                if (!strukt->fields[i].colon) {
+                if (fields[i].tag != TOKEN_COLON) {
                     report_error(&expr->span,
                                  "Struct type must use ':' instead of '='");
                     return false;
                 }
 
                 for (j = 0; j < i; j++) {
-                    if (strukt->fields[j].field->sym ==
-                        strukt->fields[i].field->sym) {
-                        report_error(&strukt->fields[i].field->expr.span,
+                    if (fields[j].name == fields[i].name) {
+                        report_error(&fields[i].name_expr->span,
                                      "Field '%pS' declared more than once",
-                                     strukt->fields[i].field->sym);
+                                     fields[i].name);
                         return false;
                     }
                 }
             }
 
             for (i = 0; i < strukt->fields_count; i++) {
-                if (!shaper_type(strukt->fields[i].value)) {
+                if (!shaper_type(fields[i].value)) {
                     ok = false;
+                    fields[i].value = NULL;
                 }
             }
             return ok;
@@ -254,6 +430,13 @@ shaper_expr(struct expr *expr)
 
         case EXPR_STRUCT:
             strukt = EXPR_AS_STRUCT(expr);
+            if (strukt->fields)
+                return true;
+
+            ok = shaper_lower_expr_struct(strukt);
+            if (!strukt->fields)
+                return false;
+
             if (strukt->op && !shaper_type(strukt->op)) {
                 ok = false;
             }
@@ -261,6 +444,7 @@ shaper_expr(struct expr *expr)
                 if (strukt->fields[i].value &&
                     !shaper_expr(strukt->fields[i].value)) {
                     ok = false;
+                    strukt->fields[i].value = NULL;
                 }
             }
             return ok;
@@ -464,6 +648,12 @@ shaper_import(struct decl_import *decl)
             ? EXPR_AS_STRUCT(decl->expr)
             : NULL;
 
+    if (extract) {
+        ok = shaper_lower_expr_struct(extract);
+        if (!extract->fields)
+            return false;
+    }
+
     path = extract ? extract->op : decl->expr;
     if (!path) {
         report_error(&decl->decl.span,
@@ -479,7 +669,7 @@ shaper_import(struct decl_import *decl)
         return ok;
 
     for (i = 0; i < extract->fields_count; i++) {
-        if (extract->fields[i].colon) {
+        if (extract->fields[i].tag == TOKEN_COLON) {
             report_error(&extract->expr.span,
                          "Import extraction uses '=', not ':'");
             ok = false;
@@ -512,7 +702,6 @@ shaper_decl(struct decl *decl)
     struct decl_var *var;
     struct decl_attr *attr;
     struct decl_macro *macro;
-    size_t i;
     bool ok = true;
 
     if (!decl)
@@ -553,13 +742,7 @@ shaper_decl(struct decl *decl)
 
         case DECL_STRUCT:
             strukt = DECL_AS_STRUCT(decl);
-            for (i = 0; i < strukt->fields_count; i++) {
-                if (strukt->fields[i].type_expr &&
-                    !shaper_type(strukt->fields[i].type_expr)) {
-                    ok = false;
-                }
-            }
-            return ok;
+            return shaper_lower_decl_struct(strukt);
 
         case DECL_TYPE:
             d_type = DECL_AS_TYPE(decl);

@@ -1,0 +1,23 @@
+=== COMPILE EXIT: 1 ===
+main.lang:2: error: Expected field declaration 'name: type' in struct 'BadName'
+    2 |     1: i32
+      |     ^~~~~~
+main.lang:6: error: Invalid binary operator in type
+    6 |     x: i32 + i64
+      |        ^~~~~~~~~
+main.lang:14: error: Expected field initializer or declaration in struct body
+   14 |     var a = BadName { 1 = 2 }
+      |                       ^~~~~
+main.lang:15: error: Operator '->' can only be used in procedure types
+   15 |     var b = BadType { x = 1 -> 2 }
+      |                           ^~~~~~
+main.lang:16: error: Expected field initializer or declaration in struct body
+   16 |     var c = struct { 1 = 2 }
+      |                      ^~~~~
+main.lang:17: error: Operator '->' can only be used in procedure types
+   17 |     var d = struct { a = 1 -> 2; a = 3 }
+      |                          ^~~~~~
+main.lang:17: error: Field 'a' initialized more than once
+   17 |     var d = struct { a = 1 -> 2; a = 3 }
+      |                                  ^
+info: Failed semantic analysis

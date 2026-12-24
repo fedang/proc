@@ -47,6 +47,7 @@ enum type_tag {
 
 struct struct_field {
     struct symbol *name;
+    struct expr *name_expr;
     struct expr *type_expr;
     struct type *type;
     unsigned index;

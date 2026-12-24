@@ -20,16 +20,13 @@ main.lang:6: error: Expected '{' after 'struct'
 main.lang:7: error: Expected '{' after 'sig'
     7 | proc e7() { var x = sig ; }
       |                         ^
-main.lang:8: error: Expected field name
-    8 | proc e8() { var x = Foo { 1 = 2 } }
-      |                           ^
 main.lang:9: error: Expected expression
     9 | proc e9() { var x = Foo { a = ; } }
       |                               ^
-main.lang:10: error: Expected newline or ';' after field assignment
+main.lang:10: error: Expected newline or ';' after expression
    10 | proc e10() { var x = Foo { a = 1 junk } }
       |                                  ^~~~
-main.lang:11: error: Expected separator or terminator after field name
+main.lang:11: error: Expected newline or ';' after expression
    11 | proc e11() { var x = Foo { a junk } }
       |                              ^~~~
 main.lang:13: error: Expected ']' after array

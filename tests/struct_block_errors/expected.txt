@@ -1,0 +1,26 @@
+=== COMPILE EXIT: 1 ===
+main.lang:6: error: Expected field declaration 'name: type' in struct 'BadDecl'
+    6 |     var x: int = 1
+      |     ^~~~~~~~~~~~~~
+main.lang:7: error: Expected field declaration 'name: type' in struct 'BadDecl'
+    7 |     1 + 2
+      |     ^~~~~
+main.lang:8: error: Expected field declaration 'name: type' in struct 'BadDecl'
+    8 |     { a: int }
+      |     ^~~~~~~~~~
+main.lang:15: error: Declarations are not allowed inside struct body
+   15 |         var y = 2
+      |         ^~~~~~~~~
+main.lang:16: error: Expected field initializer or declaration in struct body
+   16 |         1 + 2
+      |         ^~~~~
+main.lang:17: error: Expected field initializer or declaration in struct body
+   17 |         { a = 1 }
+      |         ^~~~~~~~~
+main.lang:22: error: Expected field initializer or declaration in struct body
+   22 |         123
+      |         ^~~
+main.lang:26: error: Operator ':' can only be used in parameter lists
+   26 |     var z = 1 : int
+      |             ^~~~~~~
+info: Failed semantic analysis

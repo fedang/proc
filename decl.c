@@ -44,15 +44,13 @@ decl_make_proc(struct symbol *sym, struct expr *out,
 }
 
 struct decl *
-decl_make_struct(struct symbol *sym, struct struct_field *fields,
-                 size_t fields_count)
+decl_make_struct(struct symbol *sym, struct expr *block)
 {
     struct decl_struct *decl;
 
     decl = decl_make(sizeof(struct decl_struct), DECL_STRUCT);
     decl->sym = sym;
-    decl->fields_count = fields_count;
-    decl->fields = decl_copy_array(fields, fields_count, sizeof(*fields));
+    decl->block = block;
     return &decl->decl;
 }
 

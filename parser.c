@@ -644,57 +644,13 @@ parser_escape_string(struct parser *state, struct value_string *string)
 static bool
 parser_expr_struct(struct parser *state, struct expr *op, struct expr **expr)
 {
-    struct expr *lhs, *rhs;
-    struct scratch_frame scratch;
-    struct struct_init *slot;
-    struct symbol *field;
-    size_t fields_count;
-    bool colon;
-    int flags;
+    struct expr *block;
 
-    flags = parser_push_flags(state, PARSER_PARENS);
+    if (!parser_expr_block(state, &block))
+        return false;
 
-    fields_count = 0;
-    scratch_begin(&scratch);
-
-    while (!parser_match(state, TOKEN_RBRACE)) {
-        if (!parser_check_sym(state, &field, "Expected field name"))
-            goto fail;
-
-        lhs = expr_make_ident(field);
-        expr_set_span(lhs, parser_prev(state)->span);
-
-        rhs = NULL;
-        colon = parser_peek(state, TOKEN_COLON);
-
-        if (parser_match(state, TOKEN_EQ) || parser_match(state, TOKEN_COLON)) {
-            if (!parser_expr(state, &rhs))
-                goto fail;
-
-            if (!parser_check_end(state, "Expected newline or ';' after field assignment"))
-                goto fail;
-        } else {
-            if (!parser_check_end(state, "Expected separator or terminator after field name"))
-                goto fail;
-        }
-
-        slot = scratch_append(&scratch, sizeof(struct struct_init));
-        slot->field = EXPR_AS_IDENT(lhs);
-        slot->value = rhs;
-        slot->colon = colon;
-        fields_count++;
-    }
-
-    parser_pop_flags(state, flags);
-
-    *expr = expr_make_struct(op, scratch_data(&scratch), fields_count);
-    scratch_end(&scratch);
+    *expr = expr_make_struct(op, block);
     return true;
-
-fail:
-    parser_pop_flags(state, flags);
-    scratch_end(&scratch);
-    return false;
 }
 
 static bool
@@ -1297,11 +1253,8 @@ fail:
 static bool
 parser_decl_struct(struct parser *state, struct decl **decl)
 {
-    struct symbol *sym, *field_sym;
-    struct expr *field_type;
-    struct scratch_frame scratch;
-    struct struct_field *slot;
-    size_t fields_count;
+    struct symbol *sym;
+    struct expr *block;
     struct span start;
 
     start = parser_prev(state)->span;
@@ -1312,41 +1265,15 @@ parser_decl_struct(struct parser *state, struct decl **decl)
     if (!parser_check(state, TOKEN_LBRACE, "Expected '{' after structure"))
         return false;
 
-    fields_count = 0;
-    scratch_begin(&scratch);
-
-    while (!parser_match(state, TOKEN_RBRACE)) {
-        if (!parser_check_sym(state, &field_sym, "Expected field name"))
-            goto fail;
-
-        if (!parser_check(state, TOKEN_COLON, "Expected ':' after field name"))
-            goto fail;
-
-        field_type = NULL;
-        if (!parser_expr_strict(state, &field_type, 2))
-            goto fail;
-
-        slot = scratch_append(&scratch, sizeof(struct struct_field));
-        slot->name = field_sym;
-        slot->type_expr = field_type;
-        slot->type = NULL;
-        slot->index = fields_count++;
-
-        if (!parser_check_end(state, "Expected newline or ';' after field"))
-            goto fail;
-    }
+    if (!parser_expr_block(state, &block))
+        return false;
 
     if (!parser_check_end(state, "Expected newline or ';' after declaration"))
-        goto fail;
+        return false;
 
-    *decl = decl_make_struct(sym, scratch_data(&scratch), fields_count);
+    *decl = decl_make_struct(sym, block);
     decl_set_span(*decl, span_merge(start, parser_prev(state)->span));
-    scratch_end(&scratch);
     return true;
-
-fail:
-    scratch_end(&scratch);
-    return false;
 }
 
 static bool

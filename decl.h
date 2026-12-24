@@ -91,6 +91,7 @@ struct decl_struct {
     struct decl decl;
     struct symbol *sym;
     struct type *type;
+    struct expr *block;
     size_t fields_count;
     struct struct_field *fields;
 };
@@ -163,8 +164,7 @@ struct decl *decl_make_proc(struct symbol *sym, struct expr *out,
                             struct expr **args, size_t args_count,
                             struct expr *body);
 
-struct decl *decl_make_struct(struct symbol *sym, struct struct_field *fields,
-                              size_t fields_count);
+struct decl *decl_make_struct(struct symbol *sym, struct expr *block);
 
 struct decl *decl_make_type(struct symbol *sym, struct expr *type);
 

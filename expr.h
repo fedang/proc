@@ -11,6 +11,7 @@
 #include "attr.h"
 #include "span.h"
 #include "value.h"
+#include "token.h"
 
 #define EXPR_IS_T(x, t)     (((const struct expr *)(x))->tag == (t))
 #define EXPR_AS_T(x, t)     ((struct t *)(x))
@@ -122,9 +123,10 @@ enum unop_tag {
 };
 
 struct struct_init {
-    struct expr_ident *field;
+    struct symbol *name;
+    struct expr *name_expr;
     struct expr *value;
-    bool colon;
+    enum token_tag tag;
 };
 
 struct expr {
@@ -188,6 +190,7 @@ struct expr_array {
 struct expr_struct {
     struct expr expr;
     struct expr *op;
+    struct expr *block;
     unsigned slot;
     size_t fields_count;
     struct struct_init *fields;
@@ -283,8 +286,7 @@ struct expr *expr_make_access(struct expr *op, struct symbol *field);
 
 struct expr *expr_make_array(struct expr **args, size_t args_count);
 
-struct expr *expr_make_struct(struct expr *op, struct struct_init *fields,
-                              size_t fields_count);
+struct expr *expr_make_struct(struct expr *op, struct expr *block);
 
 struct expr *expr_make_sig(struct expr *block);
 

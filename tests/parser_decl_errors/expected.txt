@@ -65,16 +65,13 @@ main.lang:32: error: Expected structure name
 main.lang:33: error: Expected '{' after structure
    33 | struct S ;
       |          ^
-main.lang:34: error: Expected field name
+main.lang:34: error: Expected expression
    34 | struct S { ;
       |            ^
-main.lang:35: error: Expected ':' after field name
-   35 | struct S { a }
-      |              ^
 main.lang:36: error: Expected expression
    36 | struct S { a: }
       |               ^
-main.lang:37: error: Expected newline or ';' after field
+main.lang:37: error: Expected newline or ';' after expression
    37 | struct S { a: i32 junk }
       |                   ^~~~
 main.lang:38: error: Expected newline or ';' after declaration

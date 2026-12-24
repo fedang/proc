@@ -115,15 +115,13 @@ expr_make_array(struct expr **args, size_t args_count)
 }
 
 struct expr *
-expr_make_struct(struct expr *op, struct struct_init *fields,
-                 size_t fields_count)
+expr_make_struct(struct expr *op, struct expr *block)
 {
     struct expr_struct *expr;
 
     expr = expr_make(sizeof(struct expr_struct), EXPR_STRUCT);
     expr->op = op;
-    expr->fields_count = fields_count;
-    expr->fields = expr_copy_array(fields, fields_count, sizeof(*fields));
+    expr->block = block;
     return &expr->expr;
 }
 

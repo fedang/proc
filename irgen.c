@@ -595,6 +595,8 @@ irgen_expr_addr(struct irgen *state, struct expr *expr)
 
         case EXPR_STRUCT:
             strukt = EXPR_AS_STRUCT(expr);
+            INVARIANT(strukt->fields,
+                      "Struct literal has unlowered fields");
             ptr = IRVAL_REG(strukt->slot);
 
             /*
@@ -605,7 +607,7 @@ irgen_expr_addr(struct irgen *state, struct expr *expr)
             for (i = 0; i < strukt->fields_count; i++) {
                 for (j = 0; j < strukt->expr.type->strukt.fields_count; j++) {
                     if (strukt->expr.type->strukt.fields[j].name
-                            == strukt->fields[i].field->sym) {
+                            == strukt->fields[i].name) {
                         field_index = strukt->expr.type->strukt.fields[j].index;
                         break;
                     }
@@ -1564,6 +1566,8 @@ irgen_hoist_expr(struct irgen *state, struct expr *expr)
 
         case EXPR_STRUCT:
             strukt = EXPR_AS_STRUCT(expr);
+            INVARIANT(strukt->fields,
+                      "Struct literal has unlowered fields");
             strukt->slot = irgen_emit_simple0(state, "alloca", expr->type).reg;
             for (i = 0; i < strukt->fields_count; i++) {
                 irgen_hoist_expr(state, strukt->fields[i].value);
@@ -1731,6 +1735,7 @@ irgen_decl_struct(struct irgen *state, struct decl_struct *decl)
     if (!BIND_IS_EMIT(decl->decl.bind))
         return;
 
+    INVARIANT(decl->fields, "Struct '%pS' has unlowered fields", decl->sym);
     link_sym = irgen_link_sym(state, &decl->decl);
     IR_EMITF(state, "\n%%\"%s\" = type { ", link_sym->str);
 
@@ -1830,6 +1835,8 @@ irgen_const_value(struct irgen *state, struct type *type, struct expr *expr)
             return;
         }
         strukt = EXPR_AS_STRUCT(expr);
+        INVARIANT(strukt->fields,
+                  "Struct literal has unlowered fields");
         IR_EMITF(state, "{ ");
         for (i = 0; i < type->strukt.fields_count; i++) {
             if (i != 0)
@@ -1840,7 +1847,7 @@ irgen_const_value(struct irgen *state, struct type *type, struct expr *expr)
 
             field_val = NULL;
             for (j = 0; j < strukt->fields_count; j++) {
-                if (strukt->fields[j].field->sym == type->strukt.fields[i].name) {
+                if (strukt->fields[j].name == type->strukt.fields[i].name) {
                     field_val = strukt->fields[j].value;
                     break;
                 }
