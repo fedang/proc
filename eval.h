@@ -40,6 +40,11 @@ void eval_env_pop(struct eval *state);
 
 void eval_env_bind(struct eval *state, struct named var);
 
+struct value *eval_env_lookup(struct eval *state, struct symbol *sym);
+
+enum eval_status eval_run(struct eval *state, struct expr *expr,
+                          struct value *out);
+
 enum eval_status eval_try_ctval(struct eval *state, struct expr *expr);
 
 #endif

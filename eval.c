@@ -5,9 +5,6 @@
 
 #define DEFAULT_FUEL    1000
 
-#define EVAL_REPORT(state, span, ...) \
-    report_error(&(span), __VA_ARGS__)
-
 #define EVAL_BURN(state) \
     do { \
         if ((state)->fuel == 0) \
@@ -61,6 +58,22 @@ eval_env_bind(struct eval *state, struct named var)
     env->vars_count++;
 }
 
+struct value *
+eval_env_lookup(struct eval *state, struct symbol *sym)
+{
+    struct environ *env;
+    size_t i;
+
+    for (env = state->env; env; env = env->parent) {
+        for (i = env->vars_count; i > 0; i--) {
+            if (env->vars[i - 1].sym == sym)
+                return &env->vars[i - 1].value;
+        }
+    }
+
+    return NULL;
+}
+
 static struct value
 eval_normalize_bits(struct type *type, uint64_t bits)
 {
@@ -112,7 +125,7 @@ eval_expr_unop(struct eval *state, struct expr_unop *expr, struct value *out)
             }
             if (TYPE_IS_INT(expr->expr.type) &&
                 !value_fits_type(value_negate(*out), expr->expr.type)) {
-                EVAL_REPORT(state, expr->expr.span,
+                report_error(&expr->expr.span,
                             "Integer overflow in constant expression");
                 return EVAL_ERROR;
             }
@@ -132,7 +145,7 @@ eval_expr_unop(struct eval *state, struct expr_unop *expr, struct value *out)
                     return EVAL_OK;
                 }
                 if (value_magnitude(*out) == UINT64_MAX) {
-                    EVAL_REPORT(state, expr->expr.span,
+                    report_error(&expr->expr.span,
                                 "Integer overflow in constant expression");
                     return EVAL_ERROR;
                 }
@@ -168,7 +181,7 @@ eval_untyped_arith(struct eval *state, struct expr_binop *expr,
         case BINOP_ADD:
             if (lhs_neg == rhs_neg) {
                 if (lhs_mag > UINT64_MAX - rhs_mag) {
-                    EVAL_REPORT(state, expr->expr.span,
+                    report_error(&expr->expr.span,
                                 "Integer overflow in constant expression");
                     return EVAL_ERROR;
                 }
@@ -182,7 +195,7 @@ eval_untyped_arith(struct eval *state, struct expr_binop *expr,
 
         case BINOP_MUL:
             if (lhs_mag != 0 && rhs_mag > UINT64_MAX / lhs_mag) {
-                EVAL_REPORT(state, expr->expr.span,
+                report_error(&expr->expr.span,
                             "Integer overflow in constant expression");
                 return EVAL_ERROR;
             }
@@ -191,7 +204,7 @@ eval_untyped_arith(struct eval *state, struct expr_binop *expr,
 
         case BINOP_DIV:
             if (rhs_mag == 0) {
-                EVAL_REPORT(state, expr->expr.span,
+                report_error(&expr->expr.span,
                             "Division by zero in constant expression");
                 return EVAL_ERROR;
             }
@@ -200,7 +213,7 @@ eval_untyped_arith(struct eval *state, struct expr_binop *expr,
 
         case BINOP_MOD:
             if (rhs_mag == 0) {
-                EVAL_REPORT(state, expr->expr.span,
+                report_error(&expr->expr.span,
                             "Modulo by zero in constant expression");
                 return EVAL_ERROR;
             }
@@ -209,12 +222,12 @@ eval_untyped_arith(struct eval *state, struct expr_binop *expr,
 
         case BINOP_SHL:
             if (rhs_neg || rhs_mag >= 64) {
-                EVAL_REPORT(state, expr->expr.span,
+                report_error(&expr->expr.span,
                             "Shift amount out of bounds in constant expression");
                 return EVAL_ERROR;
             }
             if (rhs_mag > 0 && lhs_mag > (UINT64_MAX >> rhs_mag)) {
-                EVAL_REPORT(state, expr->expr.span,
+                report_error(&expr->expr.span,
                             "Integer overflow in constant expression");
                 return EVAL_ERROR;
             }
@@ -223,7 +236,7 @@ eval_untyped_arith(struct eval *state, struct expr_binop *expr,
 
         case BINOP_SHR:
             if (rhs_neg || rhs_mag >= 64) {
-                EVAL_REPORT(state, expr->expr.span,
+                report_error(&expr->expr.span,
                             "Shift amount out of bounds in constant expression");
                 return EVAL_ERROR;
             }
@@ -253,7 +266,7 @@ eval_untyped_arith(struct eval *state, struct expr_binop *expr,
 
     if (neg) {
         if (result == 0) {
-            EVAL_REPORT(state, expr->expr.span,
+            report_error(&expr->expr.span,
                         "Integer overflow in constant expression");
             return EVAL_ERROR;
         }
@@ -297,14 +310,14 @@ eval_binop_arith(struct eval *state, struct expr_binop *expr,
 
         case BINOP_DIV:
             if (value_is_zero(rhs)) {
-                EVAL_REPORT(state, expr->expr.span,
+                report_error(&expr->expr.span,
                             "Division by zero in constant expression");
                 return EVAL_ERROR;
             }
             if (!unsigned_op) {
                 if (value_is_negative(lhs) && value_magnitude(lhs) == (1ULL << (width - 1)) &&
                     value_is_negative(rhs) && value_magnitude(rhs) == 1) {
-                    EVAL_REPORT(state, expr->expr.span,
+                    report_error(&expr->expr.span,
                                 "Integer overflow in constant expression");
                     return EVAL_ERROR;
                 }
@@ -318,14 +331,14 @@ eval_binop_arith(struct eval *state, struct expr_binop *expr,
 
         case BINOP_MOD:
             if (value_is_zero(rhs)) {
-                EVAL_REPORT(state, expr->expr.span,
+                report_error(&expr->expr.span,
                             "Modulo by zero in constant expression");
                 return EVAL_ERROR;
             }
             if (!unsigned_op) {
                 if (value_is_negative(lhs) && value_magnitude(lhs) == (1ULL << (width - 1)) &&
                     value_is_negative(rhs) && value_magnitude(rhs) == 1) {
-                    EVAL_REPORT(state, expr->expr.span,
+                    report_error(&expr->expr.span,
                                 "Integer overflow in constant expression");
                     return EVAL_ERROR;
                 }
@@ -339,7 +352,7 @@ eval_binop_arith(struct eval *state, struct expr_binop *expr,
 
         case BINOP_SHL:
             if (value_is_negative(rhs) || value_magnitude(rhs) >= width) {
-                EVAL_REPORT(state, expr->expr.span,
+                report_error(&expr->expr.span,
                             "Shift amount out of bounds in constant expression");
                 return EVAL_ERROR;
             }
@@ -348,7 +361,7 @@ eval_binop_arith(struct eval *state, struct expr_binop *expr,
 
         case BINOP_SHR:
             if (value_is_negative(rhs) || value_magnitude(rhs) >= width) {
-                EVAL_REPORT(state, expr->expr.span,
+                report_error(&expr->expr.span,
                             "Shift amount out of bounds in constant expression");
                 return EVAL_ERROR;
             }
@@ -486,6 +499,60 @@ eval_expr_binop(struct eval *state, struct expr_binop *expr, struct value *out)
 }
 
 static enum eval_status
+eval_expr_ident(struct eval *state, struct expr_ident *expr,
+                struct value *out)
+{
+    struct value *slot;
+
+    slot = eval_env_lookup(state, expr->sym);
+    if (!slot)
+        return EVAL_NOT_CONST;
+
+    *out = *slot;
+    return EVAL_OK;
+}
+
+static enum eval_status
+eval_expr_return(struct eval *state, struct expr_return *expr,
+                 struct value *out)
+{
+    enum eval_status status;
+
+    if (!expr->value) {
+        *out = value_make_void();
+        return EVAL_RETURN;
+    }
+
+    status = eval_expr(state, expr->value, out);
+    if (status != EVAL_OK)
+        return status;
+
+    return EVAL_RETURN;
+}
+
+static enum eval_status
+eval_expr_block(struct eval *state, struct expr_block *expr,
+                struct value *out)
+{
+    struct decl *item;
+    enum eval_status status;
+    size_t i;
+
+    for (i = 0; i < expr->items_count; i++) {
+        item = expr->items[i];
+        if (!DECL_IS_EXPR(item))
+            return EVAL_NOT_CONST;
+
+        status = eval_expr(state, DECL_AS_EXPR(item)->expr, out);
+        if (status != EVAL_OK)
+            return status;
+    }
+
+    *out = value_make_void();
+    return EVAL_OK;
+}
+
+static enum eval_status
 eval_expr_macro(struct eval *state, struct expr_macro *expr, struct value *out)
 {
     enum eval_status status;
@@ -567,6 +634,9 @@ eval_expr(struct eval *state, struct expr *expr, struct value *out)
             *out = expr->ctval;
             return EVAL_OK;
 
+        case EXPR_IDENT:
+            return eval_expr_ident(state, EXPR_AS_IDENT(expr), out);
+
         case EXPR_UNOP:
             return eval_expr_unop(state, EXPR_AS_UNOP(expr), out);
 
@@ -577,15 +647,34 @@ eval_expr(struct eval *state, struct expr *expr, struct value *out)
             return eval_expr_macro(state, EXPR_AS_MACRO(expr), out);
 
         case EXPR_BLOCK:
-            if (EXPR_AS_BLOCK(expr)->items_count == 0) {
-                *out = value_make_void();
-                return EVAL_OK;
-            }
-            return EVAL_NOT_CONST;
+            return eval_expr_block(state, EXPR_AS_BLOCK(expr), out);
+
+        case EXPR_RETURN:
+            return eval_expr_return(state, EXPR_AS_RETURN(expr), out);
 
         default:
             return EVAL_NOT_CONST;
     }
+}
+
+enum eval_status
+eval_run(struct eval *state, struct expr *expr, struct value *out)
+{
+    enum eval_status status;
+
+    /*
+     * Refill the steps limit. In the future this should be tweakable
+     */
+    state->fuel = DEFAULT_FUEL;
+
+    status = eval_expr(state, expr, out);
+    if (status == EVAL_EXHAUSTED) {
+        report_error(&expr->span,
+                    "Expression exceeded constant evaluation steps limit");
+        return EVAL_ERROR;
+    }
+
+    return status;
 }
 
 enum eval_status
@@ -603,18 +692,7 @@ eval_try_ctval(struct eval *state, struct expr *expr)
     if (!expr->type || type_is_invalid(expr->type))
         return EVAL_ERROR;
 
-    /*
-     * Refill the steps limit. In the future this should be tweakable
-     */
-    state->fuel = DEFAULT_FUEL;
-
-    status = eval_expr(state, expr, &ctval);
-    if (status == EVAL_EXHAUSTED) {
-        EVAL_REPORT(state, expr->span,
-                    "Expression exceeded constant evaluation steps limit");
-        return EVAL_ERROR;
-    }
-
+    status = eval_run(state, expr, &ctval);
     if (status == EVAL_OK)
         expr->ctval = ctval;
 
