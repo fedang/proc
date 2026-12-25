@@ -659,24 +659,6 @@ checker_check_params(struct checker *state, struct decl *decl, const char *what,
                          what, ptr->sym);
             ok = false;
         }
-
-        if (ptr->type && type_is_invalid(ptr->type))
-            continue;
-
-        if (!ptr->type_expr && !ptr->type) {
-            if (rest_arg && *rest_arg == ptr)
-                ptr->type = type_get_slice(NULL, type_get_expr(NULL));
-            else
-                ptr->type = type_get_expr(NULL);
-        } else if (!checker_resolve_type(state, ptr->type_expr, &ptr->type)) {
-            ok = false;
-        } else if (!type_is_sized(ptr->type)) {
-            report_error(&decl->span,
-                         "Parameter '%pS' has unsized type '%pT', consider using a pointer instead",
-                         ptr->sym, ptr->type);
-            ok = false;
-            ptr->type = type_get_invalid();
-        }
     }
     return ok;
 }
@@ -2200,6 +2182,35 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
             if (!checker_check_params(state, bind->decl, "attribute", d_attr->args,
                                       d_attr->args_count, NULL, &rest_arg)) {
                 ok = false;
+            }
+
+            for (i = 0; i < d_attr->args_count; i++) {
+                ptr = &d_attr->args[i];
+                if (ptr->type && type_is_invalid(ptr->type))
+                    continue;
+
+                if (!ptr->type_expr && !ptr->type) {
+                    if (ptr == rest_arg)
+                        ptr->type = type_get_slice(NULL, type_get_expr(NULL));
+                    else
+                        ptr->type = type_get_expr(NULL);
+                } else if (!checker_resolve_type(state, ptr->type_expr, &ptr->type)) {
+                    ok = false;
+                } else if (ptr == rest_arg &&
+                           !(TYPE_IS_SLICE(ptr->type) &&
+                             TYPE_IS_EXPR(ptr->type->slice.item))) {
+                    report_error(&d_attr->decl.span,
+                                 "'#rest' parameter '%pS' must have type '[expr]', but got '%pT'",
+                                 ptr->sym, ptr->type);
+                    ok = false;
+                    ptr->type = type_get_invalid();
+                } else if (!type_is_sized(ptr->type)) {
+                    report_error(&d_attr->decl.span,
+                                 "Parameter '%pS' has unsized type '%pT', consider using a pointer instead",
+                                 ptr->sym, ptr->type);
+                    ok = false;
+                    ptr->type = type_get_invalid();
+                }
             }
             break;
 

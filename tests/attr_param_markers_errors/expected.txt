@@ -1,2 +1,23 @@
-=== COMPILE EXIT: 0 ===
-=== RUN EXIT: 0 ===
+=== COMPILE EXIT: 1 ===
+main.lang:1: error: Invalid or duplicate '#rest' parameter on attribute
+    1 | attr DuplicateRest(a, #rest b, #rest c)
+      |                                ^~~~~
+main.lang:2: error: Attribute '#body' is not allowed on attribute parameters
+    2 | attr TrailingBody(a, #body b, c)
+      |                      ^~~~~
+main.lang:3: error: Positional attribute parameter 'c' cannot follow '#rest' or '#body'
+    3 | attr PositionalAfterRest(a, #rest b, c)
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:4: error: Attribute '#rest' does not take arguments
+    4 | attr RestArgs(a, #rest(1) b)
+      |                  ^~~~~~~~
+main.lang:5: error: Attribute '#body' is not allowed on attribute parameters
+    5 | attr BodyDisallowed(a, #body b)
+      |                        ^~~~~
+main.lang:6: error: Attribute '#body' is not allowed on attribute parameters
+    6 | attr BodyArgs(a, #body(1) b)
+      |                  ^~~~~~~~
+main.lang:7: error: Duplicate parameter 'a' in attribute 'DupParams'
+    7 | attr DupParams(a, a)
+      | ^~~~~~~~~~~~~~~~~~~~
+info: Failed semantic analysis
