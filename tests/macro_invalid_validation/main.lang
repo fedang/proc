@@ -1,0 +1,15 @@
+macro early(): expr {
+    return 1
+}
+
+proc main(): i32 {
+    var a: i32 = @early()
+    var b: i32 = @early()
+    var c: i32 = @late()
+    var d: i32 = @late()
+    return 0
+}
+
+macro late(): expr {
+    return 2
+}

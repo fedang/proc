@@ -3983,24 +3983,17 @@ checker_expand_macro(struct checker *state, struct expr_macro *expr,
     struct expr *raw;
     struct value val, out;
     size_t i, total;
-    bool ok, pending;
+    bool ok;
     enum eval_status status;
 
+    name = expr_path_leaf(expr->callee);
     decl = macro->decl;
     INVARIANT(decl, "User macro is missing its declaration");
     INVARIANT(decl->decl.bind, "Macro declaration is missing its binding");
 
-    name = expr_path_leaf(expr->callee);
-    pending = decl->decl.bind->validate == VALIDATE_PENDING;
-
     if (!checker_validate_binding_span(state, decl->decl.bind,
-                                       &expr->expr.span)) {
-        if (!pending) {
-            report_info(&expr->expr.span,
-                        "Macro '@%pS' was called here", name);
-        }
+                                       &expr->expr.span))
         return false;
-    }
 
     if (!decl->body) {
         report_error(&expr->expr.span,
@@ -4011,13 +4004,6 @@ checker_expand_macro(struct checker *state, struct expr_macro *expr,
 
     INVARIANT(!type_is_invalid(decl->out),
               "Macro has invalid return type after validation");
-
-    if (!TYPE_IS_EXPR(decl->out)) {
-        report_error(&expr->expr.span,
-                     "Macro '@%pS' has non-expression return type '%pT'",
-                     name, decl->out);
-        return false;
-    }
 
     total = expr->args_count + (expr->body ? 1 : 0);
     if (total != decl->args_count) {
@@ -5764,6 +5750,14 @@ checker_validate_decl(struct checker *state, struct decl *decl)
                     return true;
             }
 
+
+            if (!type_is_invalid(macro->out) && !TYPE_IS_EXPR(macro->out)) {
+                report_error(&decl->span,
+                             "Macro '@%pS' has non-expression return type '%pT'",
+                             macro->sym, macro->out);
+                ok = false;
+            }
+
             checker_local_begin(state, &frame, macro->out);
             for (i = 0; i < macro->args_count; i++) {
                 ptr = &macro->args[i];
@@ -5774,7 +5768,9 @@ checker_validate_decl(struct checker *state, struct decl *decl)
             }
 
             state->ct_depth++;
-            ok = checker_expr(state, macro->body, NULL);
+            if (!checker_expr(state, macro->body, NULL)) {
+                ok = false;
+            }
             state->ct_depth--;
             checker_local_end(state, &frame);
 

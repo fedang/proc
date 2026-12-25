@@ -1,0 +1,8 @@
+=== COMPILE EXIT: 1 ===
+main.lang:2: error: Cannot return type '<integer>' from procedure expecting 'expr'
+    2 |     return 1
+      |     ^~~~~~~~
+main.lang:14: error: Cannot return type '<integer>' from procedure expecting 'expr'
+   14 |     return 2
+      |     ^~~~~~~~
+info: Failed semantic analysis

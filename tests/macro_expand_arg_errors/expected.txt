@@ -1,4 +1,10 @@
 === COMPILE EXIT: 1 ===
+main.lang:9: error: Macro '@value' has non-expression return type 'i32'
+    9 | macro value(): i32 {
+      | ^~~~~~~~~~~~~~~~~~~~~
+   10 |     return 7
+   11 | }
+      |
 main.lang:15: error: Macro argument has type 'bool', expected 'i32'
    15 |     var a = @ignore(true)
       |                     ^~~~
@@ -17,7 +23,4 @@ main.lang:19: error: Operator '->' can only be used in procedure types
 main.lang:20: error: Macro '@ignore' expects 1 arguments, but 2 were provided
    20 |     var f = @ignore(1) { 2 }
       |             ^~~~~~~~~~~~~~~~
-main.lang:21: error: Macro '@value' has non-expression return type 'i32'
-   21 |     var g = @value()
-      |             ^~~~~~~~
 info: Failed semantic analysis

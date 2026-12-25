@@ -11,4 +11,16 @@ main.lang:8: error: Operator '->' can only be used in procedure types
 main.lang:12: error: Operator ':' can only be used in parameter lists
    12 |     return 1 : 2
       |            ^~~~~
+main.lang:7: error: Macro '@BadBody' has non-expression return type 'i32'
+    7 | macro BadBody(): i32 {
+      | ^~~~~~~~~~~~~~~~~~~~~~~
+    8 |     1 -> 2
+    9 | }
+      |
+main.lang:11: error: Macro '@BadExpr' has non-expression return type 'i32'
+   11 | macro BadExpr(): i32 {
+      | ^~~~~~~~~~~~~~~~~~~~~~~
+   12 |     return 1 : 2
+   13 | }
+      |
 info: Failed semantic analysis

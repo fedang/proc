@@ -1,2 +1,8 @@
-=== COMPILE EXIT: 0 ===
-=== RUN EXIT: 0 ===
+=== COMPILE EXIT: 1 ===
+main.lang:1: error: Macro '@twice' has non-expression return type 'i32'
+    1 | macro twice(x: i32): i32 {
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~
+    2 |     return x + x
+    3 | }
+      |
+info: Failed semantic analysis
