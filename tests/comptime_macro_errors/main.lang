@@ -1,0 +1,20 @@
+type O
+
+macro bad_out(): O {
+    return @quote(1)
+}
+
+macro anon_param(s: struct { a: expr }): expr {
+    return @quote(1)
+}
+
+macro leak(): expr {
+    return @quote(@zero(*expr))
+}
+
+proc main(): i32 {
+    var x = @bad_out()
+    var y = @anon_param(1)
+    @leak()
+    return 0
+}

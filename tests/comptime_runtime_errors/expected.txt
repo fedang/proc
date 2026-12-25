@@ -1,0 +1,8 @@
+=== COMPILE EXIT: 1 ===
+main.lang:6: error: Cannot apply binary operator to 'i32' and '*expr'
+    6 |     v = @zero(*expr)
+      |     ^~~~~~~~~~~~~~~~
+main.lang:12: error: Anonymous struct field 'a' has compile-time type 'expr'
+   12 |     _ = struct { a = @zero(expr) }
+      |                      ^~~~~~~~~~~
+info: Failed semantic analysis

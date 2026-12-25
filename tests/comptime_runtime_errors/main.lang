@@ -1,0 +1,14 @@
+proc main(): i32 {
+    @zero(expr)
+    _ = @zero(*expr)
+    var v: i32 = 0
+    *@zero(*expr) = @zero(expr)
+    v = @zero(*expr)
+    if @zero(*expr) == @zero(*expr) { return 1 }
+    @zero(*proc(expr) -> i32)(@zero(expr))
+    _ = @zero([expr]).len
+    _ = @cast(*i32, @zero(*expr))
+    _ = @cast(*expr, &v)
+    _ = struct { a = @zero(expr) }
+    return 0
+}

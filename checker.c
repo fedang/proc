@@ -1413,11 +1413,12 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
                 if (!shaper_expr(macro->args[0]))
                     return NULL;
 
-                if (!checker_expr_typed(state, macro->args[0], NULL,
-                                        "@type_of argument"))
-                    return NULL;
+                state->ct_depth++;
+                ok = checker_expr_typed(state, macro->args[0], NULL,
+                                        "@type_of argument");
+                state->ct_depth--;
 
-                return macro->args[0]->type;
+                return ok ? macro->args[0]->type : NULL;
             }
 
             report_error(&expr->span,

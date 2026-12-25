@@ -1,0 +1,11 @@
+=== COMPILE EXIT: 1 ===
+main.lang:3: error: Macro 'bad_out' has unsized return type 'O'
+    3 | macro bad_out(): O {
+      | ^~~~~~~~~~~~~~~~~~~~~
+    4 |     return @quote(1)
+    5 | }
+      |
+main.lang:17: error: Macro argument has type '<integer>', expected 'struct { a: expr }'
+   17 |     var y = @anon_param(1)
+      |                         ^
+info: Failed semantic analysis

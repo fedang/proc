@@ -13,6 +13,14 @@ macro keep_slice(xs: [expr]): expr {
     return @quote(1)
 }
 
+macro keep_anon(s: struct { a: expr }): expr {
+    return @quote(1)
+}
+
+macro keep_ptr(p: *expr): expr {
+    return @quote(1)
+}
+
 proc check_node(n: *Node): i32 {
     return 0
 }
@@ -20,5 +28,7 @@ proc check_node(n: *Node): i32 {
 proc main(): i32 {
     if @size_of(expr) != 0 { return 1 }
     if @keep_expr(1) != 1 { return 2 }
+    if @count_of([expr, 2]) != 2 { return 3 }
+    if @count_of(*[expr, 2]) != 2 { return 4 }
     return 0
 }
