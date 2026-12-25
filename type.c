@@ -415,12 +415,40 @@ type_get_uint(struct attr_list *attrs, size_t bit_width)
     return type_intern(&key);
 }
 
+static bool
+type_fields_comptime(const struct struct_field *fields, size_t fields_count)
+{
+    size_t i;
+
+    for (i = 0; fields && i < fields_count; i++) {
+        if (fields[i].type && fields[i].type->comptime)
+            return true;
+    }
+    return false;
+}
+
+static bool
+type_proc_comptime(struct type *out, struct type **args, size_t args_count)
+{
+    size_t i;
+
+    if (out && out->comptime)
+        return true;
+
+    for (i = 0; args && i < args_count; i++) {
+        if (args[i] && args[i]->comptime)
+            return true;
+    }
+    return false;
+}
+
 struct type *
 type_get_ptr(struct attr_list *attrs, struct type *pointer)
 {
     struct type key = {
         .tag = TYPE_PTR,
         .attrs = attrs,
+        .comptime = pointer && pointer->comptime,
         .pointer = pointer,
     };
 
@@ -433,6 +461,7 @@ type_get_array(struct attr_list *attrs, struct type *item, size_t count)
     struct type key = {
         .tag = TYPE_ARRAY,
         .attrs = attrs,
+        .comptime = item && item->comptime,
         .array = {
             .item = item,
             .count = count
@@ -448,6 +477,7 @@ type_get_slice(struct attr_list *attrs, struct type *item)
     struct type key = {
         .tag = TYPE_SLICE,
         .attrs = attrs,
+        .comptime = item && item->comptime,
         .slice = {
             .item = item
         },
@@ -463,6 +493,7 @@ type_get_struct(struct attr_list *attrs, struct decl *decl, struct symbol *name,
     struct type key = {
         .tag = TYPE_STRUCT,
         .attrs = attrs,
+        .comptime = type_fields_comptime(fields, fields_count),
         .strukt = {
             .decl = DECL_AS_STRUCT(decl),
             .name = name,
@@ -482,6 +513,7 @@ type_get_proc(struct attr_list *attrs, struct type *out,
     struct type key = {
         .tag = TYPE_PROC,
         .attrs = attrs,
+        .comptime = type_proc_comptime(out, args, args_count),
         .proc = {
             .out = out,
             .args = args,
@@ -822,9 +854,6 @@ type_format(FILE *out, const struct type *type)
     size_t i;
 
     INVARIANT(type, "Expected a valid type");
-    if (type->comptime && !TYPE_IS_EXPR(type))
-        fprintf(out, "#comptime ");
-
     switch (type->tag) {
         case TYPE_INVALID:
             fprintf(out, "<invalid>");
