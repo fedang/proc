@@ -1,0 +1,25 @@
+var g: expr = @zero()
+var s: [expr] = @zero()
+var arr: [expr, 2] = @zero()
+
+type Anon = struct { a: expr }
+
+proc bad(a: expr, p: *expr, xs: [expr]): expr {
+    return @zero()
+}
+
+proc takes_cb(cb: *proc(expr) -> i32): i32 {
+    return 0
+}
+
+struct S {
+    field: expr
+    field2: [expr]
+}
+
+proc main(): i32 {
+    var x: expr = @zero()
+    var y: [expr] = @zero()
+    var inferred = @zero(expr)
+    return 0
+}

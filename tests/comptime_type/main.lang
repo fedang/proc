@@ -1,0 +1,24 @@
+struct Node {
+    next: *Node
+    value: i32
+}
+
+macro keep_expr(x: expr): expr {
+    var local: expr = x
+    return local
+}
+
+macro keep_slice(xs: [expr]): expr {
+    var copy: [expr] = xs
+    return @quote(1)
+}
+
+proc check_node(n: *Node): i32 {
+    return 0
+}
+
+proc main(): i32 {
+    if @size_of(expr) != 0 { return 1 }
+    if @keep_expr(1) != 1 { return 2 }
+    return 0
+}

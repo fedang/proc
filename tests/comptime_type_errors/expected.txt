@@ -1,0 +1,67 @@
+=== COMPILE EXIT: 1 ===
+main.lang:1: error: Global variable 'g' has compile-time type 'expr'
+    1 | var g: expr = @zero()
+      | ^~~~~~~~~~~~~~~~~~~~~
+main.lang:2: error: Global variable 's' has compile-time type '[expr]'
+    2 | var s: [expr] = @zero()
+      | ^~~~~~~~~~~~~~~~~~~~~~~
+main.lang:3: error: Global variable 'arr' has compile-time type '[expr, 2]'
+    3 | var arr: [expr, 2] = @zero()
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:5: error: Anonymous struct field 'a' has compile-time type 'expr'
+    5 | type Anon = struct { a: expr }
+      |                         ^~~~
+main.lang:7: error: Procedure 'bad' has compile-time return type 'expr'
+    7 | proc bad(a: expr, p: *expr, xs: [expr]): expr {
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    8 |     return @zero()
+    9 | }
+      |
+main.lang:7: error: Parameter 'a' has compile-time type 'expr'
+    7 | proc bad(a: expr, p: *expr, xs: [expr]): expr {
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    8 |     return @zero()
+    9 | }
+      |
+main.lang:7: error: Parameter 'p' has compile-time type '*expr'
+    7 | proc bad(a: expr, p: *expr, xs: [expr]): expr {
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    8 |     return @zero()
+    9 | }
+      |
+main.lang:7: error: Parameter 'xs' has compile-time type '[expr]'
+    7 | proc bad(a: expr, p: *expr, xs: [expr]): expr {
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    8 |     return @zero()
+    9 | }
+      |
+main.lang:11: error: Parameter 'cb' has compile-time type '*proc(expr) -> i32'
+   11 | proc takes_cb(cb: *proc(expr) -> i32): i32 {
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   12 |     return 0
+   13 | }
+      |
+main.lang:15: error: Struct field 'field' has compile-time type 'expr'
+   15 | struct S {
+      | ^~~~~~~~~~~
+   16 |     field: expr
+   17 |     field2: [expr]
+   18 | }
+      |
+main.lang:15: error: Struct field 'field2' has compile-time type '[expr]'
+   15 | struct S {
+      | ^~~~~~~~~~~
+   16 |     field: expr
+   17 |     field2: [expr]
+   18 | }
+      |
+main.lang:21: error: Variable 'x' has compile-time type 'expr'
+   21 |     var x: expr = @zero()
+      |     ^~~~~~~~~~~~~~~~~~~~~
+main.lang:22: error: Variable 'y' has compile-time type '[expr]'
+   22 |     var y: [expr] = @zero()
+      |     ^~~~~~~~~~~~~~~~~~~~~~~
+main.lang:23: error: Variable 'inferred' has compile-time type 'expr'
+   23 |     var inferred = @zero(expr)
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~
+info: Failed semantic analysis

@@ -1121,7 +1121,7 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
                 return type;
 
             if (array->args_count == 1) {
-                if (!TYPE_IS_EXPR(type) && !type_is_sized(type)) {
+                if (!type_is_sized(type)) {
                     report_error(&array->args[0]->span,
                                  "Array element type '%pT' is unsized",
                                  type);
@@ -1181,6 +1181,14 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
             for (i = 0; i < strukt->fields_count; i++) {
                 type = checker_resolve_raw(state, strukt->fields[i].value);
                 if (!type || type_is_invalid(type)) {
+                    scratch_end(&scratch);
+                    return NULL;
+                }
+
+                if (type_is_comptime(type) && !state->ct_depth) {
+                    report_error(&strukt->fields[i].value->span,
+                                 "Anonymous struct field '%pS' has compile-time type '%pT'",
+                                 strukt->fields[i].name, type);
                     scratch_end(&scratch);
                     return NULL;
                 }
@@ -1907,6 +1915,13 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                 if (!checker_resolve_type(state, type->strukt.fields[i].type_expr,
                                           &type->strukt.fields[i].type)) {
                     ok = false;
+                } else if (type_is_comptime(type->strukt.fields[i].type)) {
+                    report_error(&bind->decl->span,
+                                 "Struct field '%pS' has compile-time type '%pT'",
+                                 type->strukt.fields[i].name,
+                                 type->strukt.fields[i].type);
+                    ok = false;
+                    type->strukt.fields[i].type = type_get_invalid();
                 } else if (!type_is_sized(type->strukt.fields[i].type)) {
                     report_error(&bind->decl->span,
                                  "Struct field '%pS' has unsized type '%pT'",
@@ -1949,6 +1964,12 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
 
             if (!checker_resolve_type(state, proc->out_expr, &proc->out)) {
                 ok = false;
+            } else if (type_is_comptime(proc->out)) {
+                report_error(&proc->decl.span,
+                             "Procedure '%pS' has compile-time return type '%pT'",
+                             proc->sym, proc->out);
+                ok = false;
+                proc->out = type_get_invalid();
             } else if (!type_is_sized(proc->out)) {
                 report_error(&proc->decl.span,
                              "Procedure '%pS' has unsized return type '%pT'",
@@ -1978,6 +1999,12 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
 
                 if (!checker_resolve_type(state, ptr->type_expr, &ptr->type)) {
                     ok = false;
+                } else if (type_is_comptime(ptr->type)) {
+                    report_error(&proc->decl.span,
+                                 "Parameter '%pS' has compile-time type '%pT'",
+                                 ptr->sym, ptr->type);
+                    ok = false;
+                    ptr->type = type_get_invalid();
                 } else if (!type_is_sized(ptr->type)) {
                     report_error(&proc->decl.span,
                                  "Parameter '%pS' has unsized type '%pT', consider using a pointer instead",
@@ -2035,7 +2062,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
 
             if (!checker_resolve_type(state, macro->out_expr, &macro->out)) {
                 ok = false;
-            } else if (!TYPE_IS_EXPR(macro->out) && !type_is_sized(macro->out)) {
+            } else if (!type_is_sized(macro->out)) {
                 report_error(&macro->decl.span,
                              "Macro '%pS' has unsized return type '%pT'",
                              macro->sym, macro->out);
@@ -2072,7 +2099,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                     ptr->type = type_get_expr(NULL);
                 } else if (!checker_resolve_type(state, ptr->type_expr, &ptr->type)) {
                     ok = false;
-                } else if (!TYPE_IS_EXPR(ptr->type) && !type_is_sized(ptr->type)) {
+                } else if (!type_is_sized(ptr->type)) {
                     report_error(&macro->decl.span,
                                  "Parameter '%pS' has unsized type '%pT', consider using a pointer instead",
                                  ptr->sym, ptr->type);
@@ -2101,6 +2128,12 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                  */
                 if (!checker_resolve_type(state, var->type_expr, &var->type)) {
                     ok = false;
+                } else if (type_is_comptime(var->type)) {
+                    report_error(&var->decl.span,
+                                 "Global variable '%pS' has compile-time type '%pT'",
+                                 var->sym, var->type);
+                    ok = false;
+                    var->type = type_get_invalid();
                 } else if (!type_is_sized(var->type)) {
                     report_error(&var->decl.span,
                                  "Global variable '%pS' has unsized type '%pT'",
@@ -2759,8 +2792,7 @@ checker_expr_assign(struct checker *state, struct expr_binop *expr)
     }
 
     if (!type_is_untyped(expr->op_lhs->type) &&
-        !type_is_sized(expr->op_lhs->type) &&
-        !(state->ct_depth && TYPE_IS_EXPR(expr->op_lhs->type))) {
+        !type_is_sized(expr->op_lhs->type)) {
         report_error(&expr->expr.span,
                      "Assignments disallowed on unsized type '%pT'",
                      expr->op_lhs->type);
@@ -5037,8 +5069,14 @@ checker_decl_var(struct checker *state, struct decl_var *decl)
     if (!checker_resolve_type(state, decl->type_expr, &decl->type)) {
         ok = false;
     } else if (decl->type && !type_is_invalid(decl->type) &&
-               !type_is_sized(decl->type) &&
-               !(state->ct_depth && TYPE_IS_EXPR(decl->type))) {
+               type_is_comptime(decl->type) && !state->ct_depth) {
+        report_error(&decl->decl.span,
+                     "Variable '%pS' has compile-time type '%pT'",
+                     decl->sym, decl->type);
+        ok = false;
+        decl->type = type_get_invalid();
+    } else if (decl->type && !type_is_invalid(decl->type) &&
+               !type_is_sized(decl->type)) {
         report_error(&decl->decl.span,
                      "Variable '%pS' has unsized type '%pT', consider using a pointer instead",
                      decl->sym, decl->type);
@@ -5063,6 +5101,9 @@ checker_decl_var(struct checker *state, struct decl_var *decl)
                 decl->type = decl->value->type;
             }
         } else {
+            /*
+             * When type annotation are provided, use bidirectional checking
+             */
             if (!checker_expr_typed(state, decl->value, decl->type, NULL)) {
                 if (!type_is_invalid(decl->type) &&
                     !type_is_invalid(decl->value->type)) {
@@ -5086,13 +5127,20 @@ checker_decl_var(struct checker *state, struct decl_var *decl)
         }
     }
 
-    if (!type_is_invalid(decl->type) && !type_is_sized(decl->type) &&
-        !(state->ct_depth && TYPE_IS_EXPR(decl->type))) {
-        report_error(&decl->decl.span,
-                     "Variable '%pS' has unsized type '%pT', consider using a pointer instead",
-                     decl->sym, decl->type);
-        ok = false;
-        decl->type = type_get_invalid();
+    if (!type_is_invalid(decl->type)) {
+        if (!type_is_sized(decl->type)) {
+            report_error(&decl->decl.span,
+                         "Variable '%pS' has unsized type '%pT', consider using a pointer instead",
+                         decl->sym, decl->type);
+            ok = false;
+            decl->type = type_get_invalid();
+        } else if (!state->ct_depth && type_is_comptime(decl->type)) {
+            report_error(&decl->decl.span,
+                         "Variable '%pS' has compile-time type '%pT'",
+                         decl->sym, decl->type);
+            ok = false;
+            decl->type = type_get_invalid();
+        }
     }
 
     // TODO: Allow underscore redefinition? (var _ = ...)
