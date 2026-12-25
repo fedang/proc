@@ -4180,11 +4180,11 @@ checker_expand_macro(struct checker *state, struct expr_macro *expr,
     struct symbol *name;
     struct param *ptr;
     struct environ env;
-    struct expr *raw;
+    struct expr *arg;
     struct value val, out;
-    size_t i, total;
-    bool ok;
+    size_t i, pos, idx;
     enum eval_status status;
+    bool ok = true;
 
     name = expr_path_leaf(expr->callee);
     decl = macro->decl;
@@ -4205,51 +4205,82 @@ checker_expand_macro(struct checker *state, struct expr_macro *expr,
     INVARIANT(!type_is_invalid(decl->out),
               "Macro has invalid return type after validation");
 
-    total = expr->args_count + (expr->body ? 1 : 0);
-    if (total != decl->args_count) {
+    if (decl->rest_arg) {
+        report_error(&expr->expr.span,
+                     "Macro '@%pS' has unsupported '#rest' parameters",
+                     name);
+        return false;
+    }
+
+    if (expr->body && !decl->body_arg) {
+        report_error(&expr->expr.span,
+                     "Macro '@%pS' does not accept a trailing block",
+                     name);
+        return false;
+    }
+
+    if (!expr->body && decl->body_arg) {
+        report_error(&expr->expr.span,
+                     "Macro '@%pS' expects a trailing block",
+                     name);
+        return false;
+    }
+
+    pos = decl->args_count - (decl->body_arg ? 1 : 0) - (decl->rest_arg ? 1 : 0);
+    if (expr->args_count != pos) {
         report_error(&expr->expr.span,
                      "Macro '@%pS' expects %zu arguments, but %zu were provided",
-                     name, decl->args_count, total);
+                     name, pos, expr->args_count);
         return false;
     }
 
     scratch_begin(&scratch);
+    idx = 0;
     args = decl->args_count
          ? scratch_alloc(&scratch, decl->args_count * sizeof(*args))
          : NULL;
-    ok = true;
 
     for (i = 0; i < decl->args_count; i++) {
         ptr = &decl->args[i];
-        raw = i < expr->args_count ? expr->args[i] : expr->body;
 
-        if (!shaper_expr(raw)) {
+        if (ptr == decl->body_arg) {
+            INVARIANT(expr->body != NULL);
+            arg = expr->body;
+        } else if (ptr == decl->rest_arg) {
+            // TODO
+            continue;
+        } else {
+            INVARIANT(ptr->tag == PARAM_NORMAL);
+            arg = expr->args[idx++];
+        }
+
+        if (!shaper_expr(arg)) {
             ok = false;
-            break;
+            continue;
         }
 
         if (TYPE_IS_EXPR(ptr->type)) {
-            val = value_make_expr(raw);
+            val = value_make_expr(arg);
         } else {
-            if (!checker_expr_typed(state, raw, ptr->type, NULL)) {
-                if (!type_is_invalid(raw->type)) {
-                    report_error(&raw->span,
+            if (!checker_expr_typed(state, arg, ptr->type, NULL)) {
+                if (!type_is_invalid(arg->type)) {
+                    report_error(&arg->span,
                                  "Macro argument has type '%pT', expected '%pT'",
-                                 raw->type, ptr->type);
+                                 arg->type, ptr->type);
                 }
                 ok = false;
                 break;
             }
 
-            status = eval_try_ctval(&state->eval, raw);
+            status = eval_try_ctval(&state->eval, arg);
             if (status == EVAL_OK) {
-                val = raw->ctval;
+                val = arg->ctval;
             } else {
                 if (status == EVAL_NOT_CONST) {
-                    report_error(&raw->span,
+                    report_error(&arg->span,
                                  "Macro argument must be a compile-time constant");
                 } else if (status != EVAL_ERROR) {
-                    report_error(&raw->span,
+                    report_error(&arg->span,
                                  "Unexpected control flow in macro argument");
                 }
                 ok = false;

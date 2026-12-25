@@ -8,6 +8,10 @@ macro identity(x: expr): expr {
     return x
 }
 
+macro identity_body(#body blk): expr {
+    return blk
+}
+
 macro quote_const(): expr {
     return @quote(5)
 }
@@ -17,7 +21,7 @@ macro run_after_call(): expr {
     return @quote(6)
 }
 
-macro run_pair(a: expr, b: expr): expr {
+macro run_pair(a: expr, #body b: expr): expr {
     return @quote() {
         @unquote(a)
         @unquote(b)
@@ -29,7 +33,7 @@ proc main(): i32 {
     if @ignore(@cast(i32, 3)) != 1 { return 2 }
     if @run_after_call() != 6 { return 3 }
     if @identity(@quote_const()) != 5 { return 4 }
-    @identity() { 1 + 2 }
+    @identity_body() { 1 + 2 }
     @run_pair(1) {
         total = total + 7
     }

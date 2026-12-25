@@ -1,0 +1,26 @@
+var total: i32 = 0
+
+macro with_body(#body() blk): expr {
+    return blk
+}
+
+macro add_and_body(amount: expr, #body blk: expr): expr {
+    return @quote() {
+        @unquote(blk)
+        total = total + @unquote(amount)
+    }
+}
+
+proc main(): i32 {
+    @with_body {
+        total = total + 5
+    }
+    if total != 5 { return 1 }
+
+    @add_and_body(3) {
+        var local: i32 = 2
+        total = total + local
+    }
+    if total != 10 { return 2 }
+    return 0
+}

@@ -1,0 +1,8 @@
+=== COMPILE EXIT: 1 ===
+main.lang:10: error: Macro '@body_missing' expects a trailing block
+   10 |     @body_missing()
+      |     ^~~~~~~~~~~~~~~
+main.lang:11: error: Macro '@rest_unsupported' has unsupported '#rest' parameters
+   11 |     @rest_unsupported(1)
+      |     ^~~~~~~~~~~~~~~~~~~~
+info: Failed semantic analysis

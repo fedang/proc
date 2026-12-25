@@ -1,0 +1,13 @@
+macro body_missing(#body blk): expr {
+    return blk
+}
+
+macro rest_unsupported(#rest args): expr {
+    return @quote(1)
+}
+
+proc main(): i32 {
+    @body_missing()
+    @rest_unsupported(1)
+    return 0
+}
