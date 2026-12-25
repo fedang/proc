@@ -169,6 +169,8 @@ value_negate(struct value val)
                               !value_is_negative(val));
 }
 
+struct value value_make_aggregate(size_t count, const struct value *items);
+
 bool value_fits_type(struct value val, const struct type *type);
 
 void value_format(FILE *out, const struct value *val);

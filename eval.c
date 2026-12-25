@@ -1,3 +1,4 @@
+#include <inttypes.h>
 #include <stdlib.h>
 
 #include "eval.h"
@@ -630,6 +631,77 @@ eval_expr_ident(struct eval *state, struct expr_ident *expr,
 }
 
 static enum eval_status
+eval_expr_index(struct eval *state, struct expr_index *expr,
+                struct value *out)
+{
+    struct value op, idx;
+    enum eval_status status;
+    int64_t index;
+
+    status = eval_expr(state, expr->op, &op);
+    if (status != EVAL_OK)
+        return status;
+
+    if (!VALUE_IS_AGGREGATE(op))
+        return EVAL_NOT_CONST;
+
+    status = eval_expr(state, expr->index, &idx);
+    if (status != EVAL_OK)
+        return status;
+
+    if (!VALUE_IS_INTEGER(idx))
+        return EVAL_NOT_CONST;
+
+    index = value_to_i64(idx);
+    if (index < 0 || (size_t)index >= op.agg.count) {
+        report_error(&expr->expr.span,
+                     "Index %" PRId64 " out of bounds in compile-time evaluation",
+                     index);
+        return EVAL_ERROR;
+    }
+
+    *out = op.agg.items[index];
+    return EVAL_OK;
+}
+
+static enum eval_status
+eval_expr_access(struct eval *state, struct expr_access *expr,
+                 struct value *out)
+{
+    struct value op;
+    enum eval_status status;
+
+    status = eval_expr(state, expr->op, &op);
+    if (status != EVAL_OK)
+        return status;
+
+    if (TYPE_IS_SLICE(expr->op->type) && expr->field == symbol_len) {
+        INVARIANT(VALUE_IS_AGGREGATE(op));
+        *out = value_from_u64(op.agg.count);
+        return EVAL_OK;
+    }
+
+    return EVAL_NOT_CONST;
+}
+
+static enum eval_status
+eval_expr_array(struct eval *state, struct expr_array *expr,
+                struct value *out)
+{
+    enum eval_status status;
+    size_t i;
+
+    *out = value_make_aggregate(expr->args_count, NULL);
+    for (i = 0; i < expr->args_count; i++) {
+        status = eval_expr(state, expr->args[i], &out->agg.items[i]);
+        if (status != EVAL_OK)
+            return status;
+    }
+
+    return EVAL_OK;
+}
+
+static enum eval_status
 eval_expr_return(struct eval *state, struct expr_return *expr,
                  struct value *out)
 {
@@ -1061,6 +1133,10 @@ eval_expr_macro(struct eval *state, struct expr_macro *expr,
                     *out = value_make_void();
                     return EVAL_OK;
 
+                case TYPE_SLICE:
+                    *out = value_make_aggregate(0, NULL);
+                    return EVAL_OK;
+
                 default:
                     return EVAL_NOT_CONST;
             }
@@ -1174,6 +1250,15 @@ eval_expr(struct eval *state, struct expr *expr, struct value *out)
 
         case EXPR_BINOP:
             return eval_expr_binop(state, EXPR_AS_BINOP(expr), out);
+
+        case EXPR_INDEX:
+            return eval_expr_index(state, EXPR_AS_INDEX(expr), out);
+
+        case EXPR_ACCESS:
+            return eval_expr_access(state, EXPR_AS_ACCESS(expr), out);
+
+        case EXPR_ARRAY:
+            return eval_expr_array(state, EXPR_AS_ARRAY(expr), out);
 
         case EXPR_MACRO:
             return eval_expr_macro(state, EXPR_AS_MACRO(expr), out);
