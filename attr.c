@@ -12,6 +12,9 @@ ATTR_MAKE(invalid, ATTR_INVALID)
 ATTR_MAKE(align, ATTR_ALIGN)
 ATTR_MAKE(packed, ATTR_PACKED)
 ATTR_MAKE(noinline, ATTR_NOINLINE)
+ATTR_MAKE(comptime, ATTR_COMPTIME)
+ATTR_MAKE(rest, ATTR_REST)
+ATTR_MAKE(body, ATTR_BODY)
 
 struct attr *
 attr_get_invalid(void)
@@ -31,6 +34,15 @@ attr_get_builtin(enum attr_tag tag)
 
         case ATTR_NOINLINE:
             return &attr_noinline;
+
+        case ATTR_COMPTIME:
+            return &attr_comptime;
+
+        case ATTR_REST:
+            return &attr_rest;
+
+        case ATTR_BODY:
+            return &attr_body;
 
         default:
             IMPOSSIBLE("Unexpected attribute tag: %d", tag);
@@ -52,6 +64,9 @@ attr_push_builtin(struct scope *scope)
     PUSH(align, attr_get_builtin(ATTR_ALIGN));
     PUSH(packed, attr_get_builtin(ATTR_PACKED));
     PUSH(noinline, attr_get_builtin(ATTR_NOINLINE));
+    PUSH(comptime, attr_get_builtin(ATTR_COMPTIME));
+    PUSH(rest, attr_get_builtin(ATTR_REST));
+    PUSH(body, attr_get_builtin(ATTR_BODY));
 
 #undef PUSH
 }

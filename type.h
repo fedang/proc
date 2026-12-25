@@ -68,6 +68,7 @@ struct decl;
 struct type {
     struct attr_list *attrs;
     enum type_tag tag;
+    bool comptime;
     uint32_t hash;
     union {
         size_t bit_width;
@@ -138,6 +139,12 @@ type_is_invalid(const struct type *type)
 }
 
 static inline bool
+type_is_comptime(const struct type *type)
+{
+    return type->comptime;
+}
+
+static inline bool
 type_is_integer(const struct type *type)
 {
     return TYPE_IS_INT(type)
@@ -166,9 +173,8 @@ type_is_sized(const struct type *type)
     return !type_is_invalid(type)
         && !type_is_untyped(type)
         && !TYPE_IS_PROC(type)
-        && !TYPE_IS_OPAQUE(type)
-        && !TYPE_IS_SIG(type)
-        && !TYPE_IS_EXPR(type);
+        && (!TYPE_IS_OPAQUE(type) || type->comptime)
+        && !TYPE_IS_SIG(type);
 }
 
 static inline bool

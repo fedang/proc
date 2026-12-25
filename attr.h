@@ -20,6 +20,9 @@ enum attr_tag {
     ATTR_ALIGN,
     ATTR_PACKED,
     ATTR_NOINLINE,
+    ATTR_COMPTIME,
+    ATTR_REST,
+    ATTR_BODY,
 };
 
 struct attr {

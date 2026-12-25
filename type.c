@@ -17,7 +17,7 @@ TYPE_MAKE(any_int, TYPE_ANY_INT)
 TYPE_MAKE(void, TYPE_VOID)
 TYPE_MAKE(never, TYPE_NEVER)
 TYPE_MAKE(bool, TYPE_BOOL)
-TYPE_MAKE(expr, TYPE_EXPR)
+TYPE_MAKE(expr, TYPE_EXPR, .comptime = true)
 TYPE_MAKE(range, TYPE_RANGE)
 TYPE_MAKE(int, TYPE_INT, .bit_width = 0)
 TYPE_MAKE(i8, TYPE_INT, .bit_width = 8)
@@ -33,6 +33,19 @@ TYPE_MAKE(u64, TYPE_UINT, .bit_width = 64)
 static struct type **type_table;
 static size_t type_count;
 static size_t type_size;
+
+static void *
+type_copy_array(const void *items, size_t count, size_t size)
+{
+    void *copy;
+
+    if (count == 0)
+        return NULL;
+
+    copy = arena_alloc(&arena_type, count * size);
+    memcpy(copy, items, count * size);
+    return copy;
+}
 
 /*
  * FNV-1A hash algorithm
@@ -53,6 +66,7 @@ type_hash(const struct type *type)
 
     hash = hash_mix(hash, (uint64_t)type->tag);
     hash = hash_mix(hash, (uintptr_t)type->attrs);
+    hash = hash_mix(hash, (uint64_t)type->comptime);
 
     switch (type->tag) {
         case TYPE_VOID:
@@ -118,7 +132,8 @@ type_equal(const struct type *t1, const struct type *t2)
 {
     size_t i;
 
-    if (t1->tag != t2->tag || t1->attrs != t2->attrs)
+    if (t1->tag != t2->tag || t1->attrs != t2->attrs ||
+        t1->comptime != t2->comptime)
         return false;
 
     switch (t1->tag) {
@@ -244,23 +259,13 @@ type_intern(const struct type *key)
     type->hash = hash;
 
     if (TYPE_IS_PROC(type)) {
-        if (type->proc.args_count > 0) {
-            type->proc.args = arena_alloc(&arena_type,
-                                          type->proc.args_count * sizeof(struct type *));
-            memcpy(type->proc.args, key->proc.args,
-                   type->proc.args_count * sizeof(struct type *));
-        } else {
-            type->proc.args = NULL;
-        }
+        type->proc.args = type_copy_array(key->proc.args,
+                                          type->proc.args_count,
+                                          sizeof(struct type *));
     } else if (TYPE_IS_STRUCT(type) && !type->strukt.decl) {
-        if (type->strukt.fields_count > 0) {
-            type->strukt.fields = arena_alloc(&arena_type,
-                                              type->strukt.fields_count * sizeof(struct struct_field));
-            memcpy(type->strukt.fields, key->strukt.fields,
-                   type->strukt.fields_count * sizeof(struct struct_field));
-        } else {
-            type->strukt.fields = NULL;
-        }
+        type->strukt.fields = type_copy_array(type->strukt.fields,
+                                              type->strukt.fields_count,
+                                              sizeof(struct struct_field));
     }
 
     type_table[idx] = type;
@@ -304,6 +309,7 @@ type_get_expr(struct attr_list *attrs)
 {
     struct type key = {
         .tag = TYPE_EXPR,
+        .comptime = true,
         .attrs = attrs
     };
 
@@ -548,16 +554,15 @@ type_struct_layout(const struct type *type, size_t index, size_t *out)
             return false;
 
         offset += pad;
-        if (i == index) {
-            if (out)
-                *out = offset;
-            return true;
-        }
+        if (i == index)
+            goto done;
 
         if (!type_try_sizeof(type->strukt.fields[i].type, &fsize))
             return false;
+
         if (fsize > (size_t)INT64_MAX - offset)
             return false;
+
         offset += fsize;
     }
 
@@ -567,8 +572,11 @@ type_struct_layout(const struct type *type, size_t index, size_t *out)
         return false;
 
     offset += pad;
-    if (out)
+
+done:
+    if (out) {
         *out = offset;
+    }
     return true;
 }
 
@@ -623,6 +631,12 @@ type_try_sizeof(const struct type *type, size_t *out)
         case TYPE_STRUCT:
             return type_struct_layout(type, type->strukt.fields_count, out);
 
+        case TYPE_OPAQUE:
+            if (!type->comptime)
+                return false;
+            size = 0;
+            break;
+
         default:
             IMPOSSIBLE("Unexpected type tag: %d", type->tag);
     }
@@ -656,6 +670,7 @@ type_alignof(const struct type *type)
         case TYPE_NEVER:
         case TYPE_BOOL:
         case TYPE_EXPR:
+        case TYPE_OPAQUE:
             return 1;
 
         case TYPE_INT:
@@ -807,6 +822,9 @@ type_format(FILE *out, const struct type *type)
     size_t i;
 
     INVARIANT(type, "Expected a valid type");
+    if (type->comptime && !TYPE_IS_EXPR(type))
+        fprintf(out, "#comptime ");
+
     switch (type->tag) {
         case TYPE_INVALID:
             fprintf(out, "<invalid>");
