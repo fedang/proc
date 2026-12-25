@@ -1,0 +1,20 @@
+macro local_expr(): expr {
+    var value: expr = @quote(1)
+    var inferred = @quote(2)
+    value = inferred
+    return value
+}
+
+macro local_scalar(): expr {
+    var x: i32 = 1
+    x += 2
+    x = x * 3
+    _ = x
+    return @quote(7)
+}
+
+proc main(): i32 {
+    if @local_expr() != 2 { return 1 }
+    if @local_scalar() != 7 { return 2 }
+    return 0
+}

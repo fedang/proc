@@ -35,7 +35,7 @@ eval_env_pop(struct eval *state)
 {
     struct environ *env;
 
-    INVARIANT(state->env != NULL, "Evaluation environment is not initialized");
+    INVARIANT(state->env != NULL, "Missing environment to pop");
     env = state->env;
     state->env = env->parent;
     free(env->vars);
@@ -46,7 +46,7 @@ eval_env_bind(struct eval *state, struct named var)
 {
     struct environ *env;
 
-    INVARIANT(state->env != NULL, "Evaluation environment is not initialized");
+    INVARIANT(state->env != NULL, "Missing environment to bind");
     env = state->env;
 
     if (env->vars_count >= env->vars_size) {
@@ -103,6 +103,22 @@ eval_normalize_bits(struct type *type, uint64_t bits)
         default:
             IMPOSSIBLE("Unexpected type tag: %d", type->tag);
     }
+}
+
+static enum eval_status
+eval_lvalue(struct eval *state, struct expr *expr, struct value **out)
+{
+    struct value *slot;
+
+    if (!EXPR_IS_IDENT(expr))
+        return EVAL_NOT_CONST;
+
+    slot = eval_env_lookup(state, EXPR_AS_IDENT(expr)->sym);
+    if (!slot)
+        return EVAL_NOT_CONST;
+
+    *out = slot;
+    return EVAL_OK;
 }
 
 static enum eval_status eval_expr(struct eval *state, struct expr *expr,
@@ -442,6 +458,102 @@ eval_binop_compare(struct eval *state, struct expr_binop *expr,
 }
 
 static enum eval_status
+eval_expr_assign(struct eval *state, struct expr_binop *expr,
+                 struct value *out)
+{
+    struct value *slot, rhs, lhs, result;
+    struct expr_binop op;
+    enum eval_status status;
+
+    if (!state->env)
+        return EVAL_NOT_CONST;
+
+    if (EXPR_IS_IDENT(expr->op_lhs) &&
+        EXPR_AS_IDENT(expr->op_lhs)->sym == symbol_underscore) {
+        status = eval_expr(state, expr->op_rhs, &rhs);
+        if (status != EVAL_OK)
+            return status;
+
+        *out = value_make_void();
+        return EVAL_OK;
+    }
+
+    status = eval_lvalue(state, expr->op_lhs, &slot);
+    if (status != EVAL_OK)
+        return status;
+
+    status = eval_expr(state, expr->op_rhs, &rhs);
+    if (status != EVAL_OK)
+        return status;
+
+    if (expr->binop == BINOP_SET) {
+        *slot = rhs;
+        *out = value_make_void();
+        return EVAL_OK;
+    }
+
+    lhs = *slot;
+    if (lhs.tag != VALUE_INTEGER || rhs.tag != VALUE_INTEGER)
+        return EVAL_NOT_CONST;
+
+    op = *expr;
+    op.expr.type = expr->op_lhs->type;
+
+    switch (expr->binop) {
+        case BINOP_OR_SET:
+            op.binop = BINOP_OR;
+            break;
+
+        case BINOP_AND_SET:
+            op.binop = BINOP_AND;
+            break;
+
+        case BINOP_XOR_SET:
+            op.binop = BINOP_XOR;
+            break;
+
+        case BINOP_SHL_SET:
+            op.binop = BINOP_SHL;
+            break;
+
+        case BINOP_SHR_SET:
+            op.binop = BINOP_SHR;
+            break;
+
+        case BINOP_ADD_SET:
+            op.binop = BINOP_ADD;
+            break;
+
+        case BINOP_SUB_SET:
+            op.binop = BINOP_SUB;
+            break;
+
+        case BINOP_MUL_SET:
+            op.binop = BINOP_MUL;
+            break;
+
+        case BINOP_DIV_SET:
+            op.binop = BINOP_DIV;
+            break;
+
+        case BINOP_MOD_SET:
+            op.binop = BINOP_MOD;
+            break;
+
+        default:
+            IMPOSSIBLE();
+    }
+
+    status = eval_binop_arith(state, &op, lhs, rhs, &result);
+    if (status != EVAL_OK)
+        return status;
+
+    *slot = result;
+    *out = value_make_void();
+    return EVAL_OK;
+}
+
+static enum eval_status
 eval_expr_binop(struct eval *state, struct expr_binop *expr, struct value *out)
 {
     enum eval_status status;
@@ -488,9 +600,10 @@ eval_expr_binop(struct eval *state, struct expr_binop *expr, struct value *out)
         return eval_binop_compare(state, expr, lhs, rhs, out);
     }
 
-    if (expr->binop == BINOP_COLON ||
-        expr->binop == BINOP_RANGE ||
-        expr->binop == BINOP_ARROW)
+    if (expr->binop >= BINOP_SET && expr->binop <= BINOP_MOD_SET)
+        return eval_expr_assign(state, expr, out);
+
+    if (expr->binop == BINOP_RANGE)
         return EVAL_NOT_CONST;
 
     if (lhs.tag != VALUE_INTEGER || rhs.tag != VALUE_INTEGER)
@@ -537,7 +650,13 @@ eval_expr_block(struct eval *state, struct expr_block *expr,
 {
     struct decl *item;
     enum eval_status status;
+    struct decl_var *var;
+    struct environ env;
+    struct named named;
+    struct value val;
     size_t i;
+
+    eval_env_push(state, &env);
 
     for (i = 0; i < expr->items_count; i++) {
         item = expr->items[i];
@@ -547,10 +666,43 @@ eval_expr_block(struct eval *state, struct expr_block *expr,
         status = eval_expr(state, DECL_AS_EXPR(item)->expr, out);
         if (status != EVAL_OK)
             return status;
+
+
+
+        if (DECL_IS_EXPR(item)) {
+            status = eval_expr(state, DECL_AS_EXPR(item)->expr, &val);
+            if (status != EVAL_OK)
+                goto done;
+        } else if (DECL_IS_VAR(item)) {
+            var = DECL_AS_VAR(item);
+            if (!var->value) {
+                status = EVAL_NOT_CONST;
+                goto done;
+            }
+
+            status = eval_expr(state, var->value, &val);
+            if (status != EVAL_OK)
+                goto done;
+
+            if (var->sym != symbol_underscore) {
+                named.sym = var->sym;
+                named.value = val;
+                eval_env_bind(state, named);
+            }
+        } else {
+            status = EVAL_NOT_CONST;
+            goto done;
+        }
     }
 
     *out = value_make_void();
-    return EVAL_OK;
+
+done:
+    if (status == EVAL_RETURN) {
+        *out = val;
+    }
+    eval_env_pop(state);
+    return status;
 }
 
 static enum eval_status eval_quote_expr(struct eval *state, struct expr *expr,
@@ -998,6 +1150,7 @@ eval_run(struct eval *state, struct expr *expr, struct value *out)
      * Refill the steps limit. In the future this should be tweakable
      */
     state->fuel = DEFAULT_FUEL;
+    INVARIANT(state->env != NULL, "Missing top-level environment");
 
     status = eval_expr(state, expr, out);
     if (status == EVAL_EXHAUSTED) {
@@ -1013,6 +1166,7 @@ enum eval_status
 eval_try_ctval(struct eval *state, struct expr *expr)
 {
     struct value ctval;
+    struct environ env;
     enum eval_status status;
 
     /*
@@ -1024,9 +1178,11 @@ eval_try_ctval(struct eval *state, struct expr *expr)
     if (!expr->type || type_is_invalid(expr->type))
         return EVAL_ERROR;
 
+    eval_env_push(state, &env);
     status = eval_run(state, expr, &ctval);
-    if (status == EVAL_OK)
+    if (status == EVAL_OK) {
         expr->ctval = ctval;
-
+    }
+    eval_env_pop(state);
     return status;
 }

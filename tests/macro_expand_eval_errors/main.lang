@@ -3,10 +3,6 @@ macro divide(): expr {
     return @quote(1)
 }
 
-macro local_var(): expr {
-    var x: i32 = 1
-    return @quote(x)
-}
 
 macro bad_syntax(): expr {
     return @quote(1 -> 2)
@@ -26,10 +22,9 @@ macro bad_unquote_eval(): expr {
 
 proc main(): i32 {
     var a = @divide()
-    var b = @local_var()
-    var c = @bad_syntax()
-    var d = @quote_sig()
-    var e = @bad_block_decl()
-    var f = @bad_unquote_eval()
+    var b = @bad_syntax()
+    var c = @quote_sig()
+    var d = @bad_block_decl()
+    var e = @bad_unquote_eval()
     return 0
 }

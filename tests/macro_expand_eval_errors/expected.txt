@@ -2,28 +2,25 @@
 main.lang:2: error: Division by zero in constant expression
     2 |     1 / 0
       |     ^~~~~
-main.lang:28: info: Macro '@divide' was called here
-   28 |     var a = @divide()
+main.lang:24: info: Macro '@divide' was called here
+   24 |     var a = @divide()
       |             ^~~~~~~~~
-main.lang:29: error: Macro '@local_var' could not be evaluated at compile time
-   29 |     var b = @local_var()
-      |             ^~~~~~~~~~~~
-main.lang:12: error: Operator '->' can only be used in procedure types
-   12 |     return @quote(1 -> 2)
+main.lang:8: error: Operator '->' can only be used in procedure types
+    8 |     return @quote(1 -> 2)
       |                   ^~~~~~
-main.lang:30: info: Macro '@bad_syntax' was called here
-   30 |     var c = @bad_syntax()
+main.lang:25: info: Macro '@bad_syntax' was called here
+   25 |     var b = @bad_syntax()
       |             ^~~~~~~~~~~~~
-main.lang:16: error: Anonymous signature cannot be used as a value
-   16 |     return @quote(sig { })
+main.lang:12: error: Anonymous signature cannot be used as a value
+   12 |     return @quote(sig { })
       |                   ^~~~~~~
-main.lang:31: info: Macro '@quote_sig' was called here
-   31 |     var d = @quote_sig()
+main.lang:26: info: Macro '@quote_sig' was called here
+   26 |     var c = @quote_sig()
       |             ^~~~~~~~~~~~
-main.lang:32: error: Macro '@bad_block_decl' could not be evaluated at compile time
-   32 |     var e = @bad_block_decl()
+main.lang:27: error: Macro '@bad_block_decl' could not be evaluated at compile time
+   27 |     var d = @bad_block_decl()
       |             ^~~~~~~~~~~~~~~~~
-main.lang:33: error: Macro '@bad_unquote_eval' could not be evaluated at compile time
-   33 |     var f = @bad_unquote_eval()
+main.lang:28: error: Macro '@bad_unquote_eval' could not be evaluated at compile time
+   28 |     var e = @bad_unquote_eval()
       |             ^~~~~~~~~~~~~~~~~~~
 info: Failed semantic analysis
