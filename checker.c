@@ -4159,6 +4159,9 @@ checker_check_quote(struct checker *state, struct expr *expr)
                 }
             }
 
+            if (macro->macro && macro->macro->tag == MACRO_QUOTE)
+                return true;
+
             if (macro->macro && macro->macro->tag == MACRO_UNQUOTE) {
                 if (macro->body || macro->args_count != 1) {
                     report_error(&expr->span,
@@ -4175,12 +4178,24 @@ checker_check_quote(struct checker *state, struct expr *expr)
                 if (type_is_invalid(macro->args[0]->type))
                     return false;
 
-                if (!TYPE_IS_EXPR(macro->args[0]->type)) {
+                if (!type_is_scalar(macro->args[0]->type) &&
+                    !TYPE_IS_EXPR(macro->args[0]->type)) {
                     report_error(&macro->args[0]->span,
                                  "Expected argument of type 'expr' for @unquote, but got '%pT'",
                                  macro->args[0]->type);
                     return false;
                 }
+
+                return true;
+            }
+
+            if (!checker_check_quote(state, macro->callee) ||
+                !checker_check_quote(state, macro->body))
+                return false;
+
+            for (i = 0; i < macro->args_count; i++) {
+                if (!checker_check_quote(state, macro->args[i]))
+                    return false;
             }
             return true;
 

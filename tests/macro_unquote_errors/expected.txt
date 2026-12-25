@@ -1,7 +1,4 @@
 === COMPILE EXIT: 1 ===
-main.lang:2: error: Expected argument of type 'expr' for @unquote, but got '<integer>'
-    2 |     return @quote() { @unquote(1) }
-      |                                ^
 main.lang:6: error: Expected 1 argument and no block for @unquote()
     6 |     return @quote() { @unquote() }
       |                       ^~~~~~~~~~

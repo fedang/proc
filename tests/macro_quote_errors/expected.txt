@@ -2,61 +2,10 @@
 main.lang:2: error: Expected 1 argument or a block for @quote()
     2 |     return @quote(a, 1)
       |            ^~~~~~~~~~~~
-main.lang:6: error: Expected argument of type 'expr' for @unquote, but got '<integer>'
-    6 |     return @quote(-@unquote(1))
-      |                             ^
-main.lang:10: error: Expected argument of type 'expr' for @unquote, but got '<integer>'
-   10 |     return @quote(f(@unquote(1)))
-      |                              ^
-main.lang:14: error: Expected argument of type 'expr' for @unquote, but got '<integer>'
-   14 |     return @quote(@unquote(1)(2))
-      |                            ^
-main.lang:18: error: Expected argument of type 'expr' for @unquote, but got '<integer>'
-   18 |     return @quote(arr[@unquote(1)])
-      |                                ^
-main.lang:22: error: Expected argument of type 'expr' for @unquote, but got '<integer>'
-   22 |     return @quote((@unquote(1)).field)
-      |                             ^
-main.lang:26: error: Expected argument of type 'expr' for @unquote, but got '<integer>'
-   26 |     return @quote([@unquote(1)])
-      |                             ^
-main.lang:30: error: Expected argument of type 'expr' for @unquote, but got '<integer>'
-   30 |     return @quote() { var x: i32 = @unquote(1) }
-      |                                             ^
-main.lang:34: error: Expected argument of type 'expr' for @unquote, but got '<integer>'
-   34 |     return @quote() { var x: [i32, @unquote(1)] = @zero() }
-      |                                             ^
-main.lang:38: error: Expected argument of type 'expr' for @unquote, but got '<integer>'
-   38 |     return @quote(if @unquote(1) { })
-      |                               ^
-main.lang:42: error: Expected argument of type 'expr' for @unquote, but got '<integer>'
-   42 |     return @quote(if true { @unquote(1) })
-      |                                      ^
-main.lang:46: error: Expected argument of type 'expr' for @unquote, but got '<integer>'
-   46 |     return @quote(if true { } else { @unquote(1) })
-      |                                               ^
-main.lang:50: error: Expected argument of type 'expr' for @unquote, but got '<integer>'
-   50 |     return @quote(while @unquote(1) { })
-      |                                  ^
-main.lang:54: error: Expected argument of type 'expr' for @unquote, but got '<integer>'
-   54 |     return @quote(while true { @unquote(1) })
-      |                                         ^
-main.lang:58: error: Expected argument of type 'expr' for @unquote, but got '<integer>'
-   58 |     return @quote(return @unquote(1))
-      |                                   ^
 main.lang:62: error: Operator '->' can only be used in procedure types
    62 |     return @quote(@unquote(1 -> 2))
       |                            ^~~~~~
 main.lang:66: error: Undefined variable 'missing'
    66 |     return @quote(@unquote(missing))
       |                            ^~~~~~~
-main.lang:70: error: Expected argument of type 'expr' for @unquote, but got '<integer>'
-   70 |     return @quote(struct { @unquote(1) })
-      |                                     ^
-main.lang:74: error: Expected argument of type 'expr' for @unquote, but got '<integer>'
-   74 |     return @quote(sig { @unquote(1) })
-      |                                  ^
-main.lang:78: error: Expected argument of type 'expr' for @unquote, but got '<integer>'
-   78 |     return @quote((@unquote(1)) { x = 1 })
-      |                             ^
 info: Failed semantic analysis

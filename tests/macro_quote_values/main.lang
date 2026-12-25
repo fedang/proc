@@ -1,0 +1,28 @@
+macro literal(value: int): expr {
+    return @quote(@unquote(value))
+}
+
+macro truth(flag: bool): expr {
+    return @quote(@unquote(flag))
+}
+
+macro add_one(value: int): expr {
+    return @quote(@unquote(value + 1))
+}
+
+macro identity(x: expr): expr {
+    return x
+}
+
+macro forward(x: expr): expr {
+    return @quote(@identity(@unquote(x)))
+}
+
+proc main(): i32 {
+    if @literal(7) != 7 { return 1 }
+    if @add_one(41) != 42 { return 2 }
+    if !@truth(true) { return 3 }
+    if @truth(false) { return 4 }
+    if @forward(9) != 9 { return 5 }
+    return 0
+}

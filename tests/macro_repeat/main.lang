@@ -1,0 +1,27 @@
+var total: i32 = 0
+
+macro repeat(count: int, #body body) {
+    if count <= 0 {
+        return @quote() { }
+    }
+    return @quote {
+        @unquote(body)
+        @repeat(@unquote(count - 1)) {
+            @unquote(body)
+        }
+    }
+}
+
+proc main(): i32 {
+    @repeat(3) {
+        total = total + 1
+    }
+    if total != 3 { return 1 }
+
+    @repeat(0) {
+        total = total + 100
+    }
+    if total != 3 { return 2 }
+
+    return 0
+}

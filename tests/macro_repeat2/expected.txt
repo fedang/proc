@@ -1,0 +1,7 @@
+=== COMPILE EXIT: 0 ===
+=== RUN EXIT: 0 ===
+Hello
+Hello
+Hello
+Hello
+Hello

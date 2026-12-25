@@ -1,0 +1,21 @@
+macro repeat(count: int, #body body) {
+    if count <= 0 {
+        return @quote() { }
+    }
+    return @quote {
+        @unquote(body)
+        @repeat(@unquote(count - 1)) {
+            @unquote(body)
+        }
+    }
+}
+
+proc puts(_: *u8)
+
+proc main(): i32 {
+    @repeat(5) {
+        puts("Hello")
+    }
+
+    return 0
+}

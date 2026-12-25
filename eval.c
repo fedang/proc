@@ -775,6 +775,39 @@ static enum eval_status eval_quote_expr(struct eval *state, struct expr *expr,
                                         struct expr **out, bool splice);
 
 static enum eval_status
+eval_quote_unquote(struct eval *state, struct expr_macro *macro,
+                   struct expr *expr, struct expr **out)
+{
+    struct expr *copy;
+    struct value val;
+    enum eval_status status;
+
+    status = eval_expr(state, macro->args[0], &val);
+    if (status != EVAL_OK)
+        return status;
+
+    if (VALUE_IS_EXPR(val) && val.expr)
+        return eval_quote_expr(state, val.expr, out, false);
+
+    switch (val.tag) {
+        case VALUE_INTEGER:
+        case VALUE_BOOL:
+        case VALUE_STRING:
+            copy = expr_make_literal();
+            copy->ctval = val;
+            expr_set_span(copy, expr->span);
+            expr_set_attrs(copy, expr->attrs);
+            *out = copy;
+            return EVAL_OK;
+
+        default:
+            report_error(&expr->span,
+                         "Cannot unquote this value in @quote");
+            return EVAL_ERROR;
+    }
+}
+
+static enum eval_status
 eval_quote_decl(struct eval *state, struct decl *decl,
                 struct decl **out, bool splice)
 {
@@ -842,7 +875,6 @@ eval_quote_expr(struct eval *state, struct expr *expr,
     struct expr_while *e_while;
     struct expr_return *e_ret;
     struct decl **items;
-    struct value val;
     enum eval_status status;
     size_t i;
 
@@ -966,32 +998,28 @@ eval_quote_expr(struct eval *state, struct expr *expr,
             macro = EXPR_AS_MACRO(expr);
 
             /*
-             * The @unquote builtin splices the argument expr in its location.
-             * Nested macro syntax stays opaque, so its inner unquotes are
-             * not spliced by the enclosing quote
+             * The @unquote builtin splices its value in place. Nested @quote
+             * stays opaque so its inner unquotes belong to that quote, while
+             * other macro calls remain part of the current template
              */
             if (splice && macro->macro &&
                 macro->macro->tag == MACRO_UNQUOTE) {
                 INVARIANT(!macro->body && macro->args_count == 1,
                           "Unquote call has invalid shape");
-
-                status = eval_expr(state, macro->args[0], &val);
-                if (status != EVAL_OK)
-                    return status;
-
-                INVARIANT(VALUE_IS_EXPR(val) && val.expr,
-                          "Unquoted argument did not evaluate to an expression");
-                return eval_quote_expr(state, val.expr, out, false);
+                return eval_quote_unquote(state, macro, expr, out);
             }
 
             if (macro->expand)
                 return eval_quote_expr(state, macro->expand, out, splice);
 
-            status = eval_quote_expr(state, macro->callee, &lhs, false);
+            if (macro->macro && macro->macro->tag == MACRO_QUOTE)
+                splice = false;
+
+            status = eval_quote_expr(state, macro->callee, &lhs, splice);
             if (status != EVAL_OK)
                 return status;
 
-            status = eval_quote_expr(state, macro->body, &rhs, false);
+            status = eval_quote_expr(state, macro->body, &rhs, splice);
             if (status != EVAL_OK)
                 return status;
 
@@ -999,7 +1027,7 @@ eval_quote_expr(struct eval *state, struct expr *expr,
             args = scratch_alloc(&scratch, macro->args_count * sizeof(*args));
             for (i = 0; i < macro->args_count; i++) {
                 status = eval_quote_expr(state, macro->args[i],
-                                         &args[i], false);
+                                         &args[i], splice);
                 if (status != EVAL_OK) {
                     scratch_end(&scratch);
                     return status;
