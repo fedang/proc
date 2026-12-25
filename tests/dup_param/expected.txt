@@ -1,5 +1,5 @@
 === COMPILE EXIT: 1 ===
-main.lang:1: error: Procedure 'bad' has duplicate parameter 'x'
+main.lang:1: error: Duplicate parameter 'x' in procedure 'bad'
     1 | proc bad(x: i32, y: i32, x: i32): i32 {
       | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
     2 |     return x + y

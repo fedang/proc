@@ -38,7 +38,15 @@ struct scope;
 
 struct binding;
 
+enum param_tag {
+    PARAM_NORMAL,
+    PARAM_DISCARD,
+    PARAM_BODY,
+    PARAM_REST,
+};
+
 struct param {
+    enum param_tag tag;
     struct attr_list *attrs;
     struct expr *type_expr;
     struct type *type;
@@ -150,6 +158,28 @@ struct decl_attr {
     struct expr **args_expr;
     struct param *args;
 };
+
+static inline struct symbol *
+decl_get_symbol(const struct decl *decl)
+{
+    if (DECL_IS_PROC(decl))
+        return DECL_AS_PROC(decl)->sym;
+    if (DECL_IS_MACRO(decl))
+        return DECL_AS_MACRO(decl)->sym;
+    if (DECL_IS_STRUCT(decl))
+        return DECL_AS_STRUCT(decl)->sym;
+    if (DECL_IS_TYPE(decl))
+        return DECL_AS_TYPE(decl)->sym;
+    if (DECL_IS_MODULE(decl))
+        return DECL_AS_MODULE(decl)->sym;
+    if (DECL_IS_SIG(decl))
+        return DECL_AS_SIG(decl)->sym;
+    if (DECL_IS_VAR(decl))
+        return DECL_AS_VAR(decl)->sym;
+    if (DECL_IS_ATTR(decl))
+        return DECL_AS_ATTR(decl)->sym;
+    return NULL;
+}
 
 static inline void
 decl_set_span(struct decl *decl, struct span span)

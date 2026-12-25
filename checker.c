@@ -528,6 +528,160 @@ checker_resolve_sized(struct checker *state, struct span span,
 }
 
 static bool
+checker_check_params(struct checker *state, struct decl *decl, const char *what,
+                     struct param *args, size_t args_count,
+                     struct param **body_arg, struct param **rest_arg)
+{
+    struct param *ptr, *prev;
+    struct attr *attr;
+    struct attr_list *node;
+    struct symbol *attr_name;
+    size_t i, j;
+    bool ok = true;
+
+    if (body_arg)
+        *body_arg = NULL;
+
+    if (rest_arg)
+        *rest_arg = NULL;
+
+    for (i = 0; i < args_count; i++) {
+        ptr = &args[i];
+
+        if (ptr->sym != symbol_underscore && ptr->sym) {
+            for (j = 0; j < i; j++) {
+                prev = &args[j];
+                if (prev->sym == ptr->sym) {
+                    report_error(&decl->span,
+                                 "Duplicate parameter '%pS' in %s '%pS'",
+                                 ptr->sym, what, decl_get_symbol(decl));
+                    ok = false;
+                    break;
+                }
+            }
+        }
+
+        for (node = ptr->attrs; node != NULL; node = node->next) {
+            attr = checker_resolve_attr(state, node);
+            if (attr_is_invalid(attr)) {
+                ok = false;
+                continue;
+            }
+
+            attr_name = expr_path_leaf(node->callee);
+
+            if (attr->tag == ATTR_REST) {
+                ptr->tag = PARAM_REST;
+                if (!rest_arg) {
+                    report_error(&node->span,
+                                 "Attribute '#%pS' is not allowed on %s parameters",
+                                 attr_name, what);
+                    ok = false;
+                    continue;
+                }
+                if (node->args_count > 0) {
+                    report_error(&node->span,
+                                 "Attribute '#rest' does not take arguments");
+                    ok = false;
+                    continue;
+                }
+                if (*rest_arg) {
+                    report_error(&node->span,
+                                 "Invalid or duplicate '#rest' parameter on %s",
+                                 what);
+                    ok = false;
+                    continue;
+                }
+                if (body_arg && *body_arg == ptr) {
+                    report_error(&node->span,
+                                 "Parameter '%pS' cannot be both '#rest' and '#body'",
+                                 ptr->sym);
+                    ptr->type = type_get_invalid();
+                    ok = false;
+                    continue;
+                }
+                *rest_arg = ptr;
+            } else if (attr->tag == ATTR_BODY) {
+                ptr->tag = PARAM_BODY;
+                if (!body_arg) {
+                    report_error(&node->span,
+                                 "Attribute '#%pS' is not allowed on %s parameters",
+                                 attr_name, what);
+                    ok = false;
+                    continue;
+                }
+                if (node->args_count > 0) {
+                    report_error(&node->span,
+                                 "Attribute '#body' does not take arguments");
+                    ok = false;
+                    continue;
+                }
+                if (*body_arg) {
+                    if (*body_arg == ptr) {
+                        report_error(&node->span,
+                                     "Duplicate '#body' attribute");
+                    } else {
+                        report_error(&node->span,
+                                     "Invalid or duplicate '#body' parameter on %s",
+                                     what);
+                    }
+                    ok = false;
+                    continue;
+                }
+                if (rest_arg && *rest_arg == ptr) {
+                    report_error(&node->span,
+                                 "Parameter '%pS' cannot be both '#rest' and '#body'",
+                                 ptr->sym);
+                    ptr->type = type_get_invalid();
+                    ok = false;
+                    continue;
+                }
+                if (i + 1 != args_count) {
+                    report_error(&node->span,
+                                 "'#body' must be the final parameter of %s",
+                                 what);
+                    ok = false;
+                    continue;
+                }
+                *body_arg = ptr;
+            } else {
+                report_error(&node->span,
+                             "Attribute '#%pS' is not allowed on %s parameters",
+                             attr_name, what);
+                ok = false;
+            }
+        }
+
+        if (ptr->tag == PARAM_NORMAL &&
+            ((body_arg && *body_arg) || (rest_arg && *rest_arg))) {
+            report_error(&decl->span,
+                         "Positional %s parameter '%pS' cannot follow '#rest' or '#body'",
+                         what, ptr->sym);
+            ok = false;
+        }
+
+        if (ptr->type && type_is_invalid(ptr->type))
+            continue;
+
+        if (!ptr->type_expr && !ptr->type) {
+            if (rest_arg && *rest_arg == ptr)
+                ptr->type = type_get_slice(NULL, type_get_expr(NULL));
+            else
+                ptr->type = type_get_expr(NULL);
+        } else if (!checker_resolve_type(state, ptr->type_expr, &ptr->type)) {
+            ok = false;
+        } else if (!type_is_sized(ptr->type)) {
+            report_error(&decl->span,
+                         "Parameter '%pS' has unsized type '%pT', consider using a pointer instead",
+                         ptr->sym, ptr->type);
+            ok = false;
+            ptr->type = type_get_invalid();
+        }
+    }
+    return ok;
+}
+
+static bool
 checker_check_pointer(struct checker *state, struct span span,
                       struct type *pointee, const char *what)
 {
@@ -1796,12 +1950,13 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
     struct decl_proc *proc;
     struct decl_macro *macro;
     struct decl_struct *strukt;
+    struct decl_attr *d_attr;
     struct decl_type *d_type;
     struct decl_module *mod;
     struct decl_var *var;
     struct type *type, **slot;
     struct scratch_frame scratch;
-    struct param *ptr, *prev;
+    struct param *ptr, *prev, *rest_arg;
     struct scope *saved, *scope;
     struct binding *inner, **deps;
     size_t i, j, count;
@@ -1978,22 +2133,13 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                 proc->out = type_get_invalid();
             }
 
+            if (!checker_check_params(state, bind->decl, "procedure", proc->args,
+                                      proc->args_count, NULL, NULL)) {
+                ok = false;
+            }
+
             for (i = 0; i < proc->args_count; i++) {
                 ptr = &proc->args[i];
-
-                if (ptr->sym != symbol_underscore && ptr->sym) {
-                    for (j = 0; j < i; j++) {
-                        prev = &proc->args[j];
-                        if (prev->sym == ptr->sym) {
-                            report_error(&proc->decl.span,
-                                         "Procedure '%pS' has duplicate parameter '%pS'",
-                                         proc->sym, ptr->sym);
-                            ok = false;
-                            break;
-                        }
-                    }
-                }
-
                 if (ptr->type && type_is_invalid(ptr->type))
                     continue;
 
@@ -2050,6 +2196,11 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
             break;
 
         case DECL_ATTR:
+            d_attr = DECL_AS_ATTR(bind->decl);
+            if (!checker_check_params(state, bind->decl, "attribute", d_attr->args,
+                                      d_attr->args_count, NULL, &rest_arg)) {
+                ok = false;
+            }
             break;
 
         case DECL_MACRO:
