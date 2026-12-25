@@ -2222,6 +2222,12 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                 ok = false;
             }
 
+            /*
+             * Macro signatures are compile-time interfaces, so aggregate
+             * types with compile-time fields are valid parameter types
+             */
+            state->ct_depth++;
+
             if (!checker_resolve_type(state, macro->out_expr, &macro->out)) {
                 ok = false;
             } else if (!type_is_sized(macro->out)) {
@@ -2275,6 +2281,8 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                     ptr->type = type_get_invalid();
                 }
             }
+
+            state->ct_depth--;
             break;
 
         case DECL_VAR:
@@ -3815,6 +3823,16 @@ checker_expr_struct(struct checker *state, struct expr_struct *expr,
             if (!checker_expr(state, expr->fields[i].value, field_target)) {
                 expr->fields[i].value->type = type_get_invalid();
                 ok = false;
+            } else if (!state->ct_depth &&
+                       !type_is_untyped(expr->fields[i].value->type) &&
+                       !type_is_invalid(expr->fields[i].value->type) &&
+                       type_is_comptime(expr->fields[i].value->type)) {
+                report_error(&expr->fields[i].value->span,
+                             "Anonymous struct field '%pS' has compile-time type '%pT'",
+                             expr->fields[i].name,
+                             expr->fields[i].value->type);
+                expr->fields[i].value->type = type_get_invalid();
+                ok = false;
             } else if (!type_is_untyped(expr->fields[i].value->type) &&
                        !type_is_invalid(expr->fields[i].value->type) &&
                        !type_is_sized(expr->fields[i].value->type)) {
@@ -4262,7 +4280,9 @@ checker_expand_macro(struct checker *state, struct expr_macro *expr,
         if (TYPE_IS_EXPR(ptr->type)) {
             val = value_make_expr(arg);
         } else {
+            state->ct_depth++;
             if (!checker_expr_typed(state, arg, ptr->type, NULL)) {
+                state->ct_depth--;
                 if (!type_is_invalid(arg->type)) {
                     report_error(&arg->span,
                                  "Macro argument has type '%pT', expected '%pT'",
@@ -4271,6 +4291,7 @@ checker_expand_macro(struct checker *state, struct expr_macro *expr,
                 ok = false;
                 break;
             }
+            state->ct_depth--;
 
             status = eval_try_ctval(&state->eval, arg);
             if (status == EVAL_OK) {
@@ -5994,11 +6015,13 @@ checker_validate_decl(struct checker *state, struct decl *decl)
 
             for (i = 0; i < macro->args_count; i++) {
                 if (type_is_invalid(macro->args[i].type))
-                    return true;
+                    return false;
             }
 
+            if (type_is_invalid(macro->out))
+                return false;
 
-            if (!type_is_invalid(macro->out) && !TYPE_IS_EXPR(macro->out)) {
+            if (!TYPE_IS_EXPR(macro->out)) {
                 report_error(&decl->span,
                              "Macro '@%pS' has non-expression return type '%pT'",
                              macro->sym, macro->out);
