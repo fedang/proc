@@ -13,8 +13,58 @@ macro local_scalar(): expr {
     return @quote(7)
 }
 
+macro branch(flag: bool): expr {
+    var res: i32 = 0
+    if flag {
+        res = 1
+    } else {
+        res = 2
+    }
+    if res == 1 {
+        return @quote(1)
+    }
+    return @quote(2)
+}
+
+macro loop_sum(): expr {
+    var acc: i32 = 0
+    var i: i32 = 0
+    while i < 5 {
+        i += 1
+        if i == 2 {
+            continue
+        }
+        if i == 5 {
+            break
+        }
+        acc += i
+    }
+    if acc == 8 {
+        return @quote(8)
+    }
+    return @quote(0)
+}
+
+macro shadow(): expr {
+    var value: i32 = 1
+    {
+        var value: i32 = 2
+        if value != 2 {
+            return @quote(0)
+        }
+    }
+    if value != 1 {
+        return @quote(0)
+    }
+    return @quote(1)
+}
+
 proc main(): i32 {
     if @local_expr() != 2 { return 1 }
     if @local_scalar() != 7 { return 2 }
+    if @branch(true) != 1 { return 3 }
+    if @branch(false) != 2 { return 4 }
+    if @loop_sum() != 8 { return 5 }
+    if @shadow() != 1 { return 6 }
     return 0
 }

@@ -1,2 +1,26 @@
-=== COMPILE EXIT: 0 ===
-=== RUN EXIT: 0 ===
+=== COMPILE EXIT: 1 ===
+main.lang:2: error: Variable 'value' has unsized type 'expr', consider using a pointer instead
+    2 |     var value: expr = @quote(1)
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:3: error: Variable 'inferred' has unsized type 'expr', consider using a pointer instead
+    3 |     var inferred = @quote(2)
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:63: info: Macro '@local_expr' was called here
+   63 |     if @local_expr() != 2 { return 1 }
+      |        ^~~~~~~~~~~~~
+main.lang:64: error: Macro '@local_scalar' could not be evaluated at compile time
+   64 |     if @local_scalar() != 7 { return 2 }
+      |        ^~~~~~~~~~~~~~~
+main.lang:65: error: Macro '@branch' could not be evaluated at compile time
+   65 |     if @branch(true) != 1 { return 3 }
+      |        ^~~~~~~~~~~~~
+main.lang:66: error: Macro '@branch' could not be evaluated at compile time
+   66 |     if @branch(false) != 2 { return 4 }
+      |        ^~~~~~~~~~~~~~
+main.lang:67: error: Macro '@loop_sum' could not be evaluated at compile time
+   67 |     if @loop_sum() != 8 { return 5 }
+      |        ^~~~~~~~~~~
+main.lang:68: error: Macro '@shadow' could not be evaluated at compile time
+   68 |     if @shadow() != 1 { return 6 }
+      |        ^~~~~~~~~
+info: Failed semantic analysis

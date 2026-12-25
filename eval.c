@@ -125,7 +125,8 @@ static enum eval_status eval_expr(struct eval *state, struct expr *expr,
                                   struct value *out);
 
 static enum eval_status
-eval_expr_unop(struct eval *state, struct expr_unop *expr, struct value *out)
+eval_expr_unop(struct eval *state, struct expr_unop *expr,
+               struct value *out)
 {
     enum eval_status status;
 
@@ -554,7 +555,8 @@ eval_expr_assign(struct eval *state, struct expr_binop *expr,
 }
 
 static enum eval_status
-eval_expr_binop(struct eval *state, struct expr_binop *expr, struct value *out)
+eval_expr_binop(struct eval *state, struct expr_binop *expr,
+                struct value *out)
 {
     enum eval_status status;
     struct value lhs, rhs;
@@ -660,15 +662,6 @@ eval_expr_block(struct eval *state, struct expr_block *expr,
 
     for (i = 0; i < expr->items_count; i++) {
         item = expr->items[i];
-        if (!DECL_IS_EXPR(item))
-            return EVAL_NOT_CONST;
-
-        status = eval_expr(state, DECL_AS_EXPR(item)->expr, out);
-        if (status != EVAL_OK)
-            return status;
-
-
-
         if (DECL_IS_EXPR(item)) {
             status = eval_expr(state, DECL_AS_EXPR(item)->expr, &val);
             if (status != EVAL_OK)
@@ -1026,7 +1019,8 @@ eval_quote_expr(struct eval *state, struct expr *expr,
 }
 
 static enum eval_status
-eval_expr_macro(struct eval *state, struct expr_macro *expr, struct value *out)
+eval_expr_macro(struct eval *state, struct expr_macro *expr,
+                struct value *out)
 {
     enum eval_status status;
     struct value op;
@@ -1109,6 +1103,59 @@ eval_expr_macro(struct eval *state, struct expr_macro *expr, struct value *out)
 }
 
 static enum eval_status
+eval_expr_if(struct eval *state, struct expr_if *expr,
+             struct value *out)
+{
+    enum eval_status status;
+    struct value cond;
+
+    status = eval_expr(state, expr->cond, &cond);
+    if (status != EVAL_OK)
+        return status;
+
+    INVARIANT(cond.tag == VALUE_BOOL);
+    if (!value_is_zero(cond)) {
+        status = eval_expr(state, expr->b_true, out);
+    } else if (expr->b_false) {
+        status = eval_expr(state, expr->b_false, out);
+    }
+
+    if (status != EVAL_OK)
+        return status;
+
+    *out = value_make_void();
+    return EVAL_OK;
+}
+
+static enum eval_status
+eval_expr_while(struct eval *state, struct expr_while *expr,
+                struct value *out)
+{
+    enum eval_status status;
+    struct value cond;
+
+    while (true) {
+        status = eval_expr(state, expr->cond, &cond);
+        if (status != EVAL_OK)
+            return status;
+
+        INVARIANT(cond.tag == VALUE_BOOL);
+        if (value_is_zero(cond))
+            break;
+
+        status = eval_expr(state, expr->body, out);
+        if (status == EVAL_OK || status == EVAL_CONTINUE)
+            continue;
+        if (status == EVAL_BREAK)
+            break;
+        return status;
+    }
+
+    *out = value_make_void();
+    return EVAL_OK;
+}
+
+static enum eval_status
 eval_expr(struct eval *state, struct expr *expr, struct value *out)
 {
     EVAL_BURN(state);
@@ -1133,8 +1180,22 @@ eval_expr(struct eval *state, struct expr *expr, struct value *out)
         case EXPR_BLOCK:
             return eval_expr_block(state, EXPR_AS_BLOCK(expr), out);
 
+        case EXPR_IF:
+            return eval_expr_if(state, EXPR_AS_IF(expr), out);
+
+        case EXPR_WHILE:
+            return eval_expr_while(state, EXPR_AS_WHILE(expr), out);
+
         case EXPR_RETURN:
             return eval_expr_return(state, EXPR_AS_RETURN(expr), out);
+
+        case EXPR_BREAK:
+            *out = value_make_void();
+            return EVAL_BREAK;
+
+        case EXPR_CONTINUE:
+            *out = value_make_void();
+            return EVAL_CONTINUE;
 
         default:
             return EVAL_NOT_CONST;
@@ -1155,7 +1216,7 @@ eval_run(struct eval *state, struct expr *expr, struct value *out)
     status = eval_expr(state, expr, out);
     if (status == EVAL_EXHAUSTED) {
         report_error(&expr->span,
-                    "Expression exceeded constant evaluation steps limit");
+                    "Constant evaluation exceeded steps limit");
         return EVAL_ERROR;
     }
 

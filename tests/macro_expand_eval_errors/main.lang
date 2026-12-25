@@ -20,11 +20,17 @@ macro bad_unquote_eval(): expr {
     return @quote(@unquote(@quote() { proc p() {} }))
 }
 
+macro spin(): expr {
+    while true { }
+    return @quote(1)
+}
+
 proc main(): i32 {
     var a = @divide()
     var b = @bad_syntax()
     var c = @quote_sig()
     var d = @bad_block_decl()
     var e = @bad_unquote_eval()
+    var f = @spin()
     return 0
 }
