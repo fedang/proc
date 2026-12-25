@@ -4216,7 +4216,8 @@ checker_expand_macro(struct checker *state, struct expr_macro *expr,
     struct environ env;
     struct expr *arg;
     struct value val, out;
-    size_t i, pos, idx;
+    struct value *items;
+    size_t i, j, idx, normal_count, rest_count;
     enum eval_status status;
     bool ok = true;
 
@@ -4239,13 +4240,6 @@ checker_expand_macro(struct checker *state, struct expr_macro *expr,
     INVARIANT(!type_is_invalid(decl->out),
               "Macro has invalid return type after validation");
 
-    if (decl->rest_arg) {
-        report_error(&expr->expr.span,
-                     "Macro '@%pS' has unsupported '#rest' parameters",
-                     name);
-        return false;
-    }
-
     if (expr->body && !decl->body_arg) {
         report_error(&expr->expr.span,
                      "Macro '@%pS' does not accept a trailing block",
@@ -4260,11 +4254,21 @@ checker_expand_macro(struct checker *state, struct expr_macro *expr,
         return false;
     }
 
-    pos = decl->args_count - (decl->body_arg ? 1 : 0) - (decl->rest_arg ? 1 : 0);
-    if (expr->args_count != pos) {
+    normal_count = decl->args_count
+                 - (decl->body_arg != NULL)
+                 - (decl->rest_arg != NULL);
+
+    if (decl->rest_arg) {
+        if (expr->args_count < normal_count) {
+            report_error(&expr->expr.span,
+                         "Macro '@%pS' expects at least %zu arguments, but %zu were provided",
+                         name, normal_count, expr->args_count);
+            return false;
+        }
+    } else if (expr->args_count != normal_count) {
         report_error(&expr->expr.span,
                      "Macro '@%pS' expects %zu arguments, but %zu were provided",
-                     name, pos, expr->args_count);
+                     name, normal_count, expr->args_count);
         return false;
     }
 
@@ -4281,7 +4285,24 @@ checker_expand_macro(struct checker *state, struct expr_macro *expr,
             INVARIANT(expr->body != NULL);
             arg = expr->body;
         } else if (ptr == decl->rest_arg) {
-            // TODO
+            rest_count = expr->args_count - normal_count;
+            items = rest_count
+                  ? scratch_alloc(&scratch, rest_count * sizeof(*items))
+                  : NULL;
+
+            for (j = 0; j < rest_count; j++) {
+                arg = expr->args[normal_count + j];
+                if (!shaper_expr(arg)) {
+                    ok = false;
+                    break;
+                }
+                items[j] = value_make_expr(arg);
+            }
+            if (!ok)
+                break;
+
+            args[i].sym = ptr->sym;
+            args[i].value = value_make_aggregate(rest_count, items);
             continue;
         } else {
             INVARIANT(ptr->tag == PARAM_NORMAL);

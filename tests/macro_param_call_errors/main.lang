@@ -2,12 +2,12 @@ macro body_missing(#body blk): expr {
     return blk
 }
 
-macro rest_unsupported(#rest args): expr {
-    return @quote(1)
+macro rest_missing(x: expr, #rest args): expr {
+    return x
 }
 
 proc main(): i32 {
     @body_missing()
-    @rest_unsupported(1)
+    @rest_missing()
     return 0
 }

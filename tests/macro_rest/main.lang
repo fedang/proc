@@ -1,0 +1,59 @@
+var total: i32 = 0
+
+macro identity(x): expr {
+    return x
+}
+
+macro first(#rest args): expr {
+    return args[0]
+}
+
+macro second(#rest args): expr {
+    return args[1]
+}
+
+macro pick2(a, b, #rest args): expr {
+    return args[1]
+}
+
+macro count_rest(#rest args): expr {
+    if args.len == 0 { return @quote(0) }
+    if args.len == 1 { return @quote(1) }
+    if args.len == 2 { return @quote(2) }
+    if args.len == 3 { return @quote(3) }
+    return @quote(9)
+}
+
+macro copy_first(#rest args): expr {
+    var copy: [expr] = args
+    return copy[0]
+}
+
+macro forward_second(#rest args): expr {
+    return @second(args[0], args[1])
+}
+
+macro apply_add(#rest args, #body body): expr {
+    return @quote() {
+        @unquote(body)
+        total = total + @unquote(args[0])
+    }
+}
+
+proc main(): i32 {
+    if @first(10, 20) != 10 { return 1 }
+    if @pick2(1, 2, 3, 4) != 4 { return 2 }
+    if @count_rest() != 0 { return 3 }
+    if @count_rest(1) != 1 { return 4 }
+    if @count_rest(1, 2) != 2 { return 5 }
+    if @count_rest(1, 2, 3) != 3 { return 6 }
+    if @count_rest(1, 2, 3, 4) != 9 { return 7 }
+    if @copy_first(5, 6) != 5 { return 8 }
+    if @forward_second(7, 8) != 8 { return 9 }
+    @apply_add(4) { total = total + 6 }
+    if total != 10 { return 10 }
+
+    var pair: [i32, 2] = @identity([3, 4])
+    if pair[0] != 3 || pair[1] != 4 { return 11 }
+    return 0
+}

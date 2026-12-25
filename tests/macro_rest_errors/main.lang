@@ -1,0 +1,8 @@
+macro first(#rest args): expr {
+    return args[0]
+}
+
+proc main(): i32 {
+    @first()
+    return 0
+}
