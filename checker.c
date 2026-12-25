@@ -2759,7 +2759,8 @@ checker_expr_assign(struct checker *state, struct expr_binop *expr)
     }
 
     if (!type_is_untyped(expr->op_lhs->type) &&
-        !type_is_sized(expr->op_lhs->type)) {
+        !type_is_sized(expr->op_lhs->type) &&
+        !(state->ct_depth && TYPE_IS_EXPR(expr->op_lhs->type))) {
         report_error(&expr->expr.span,
                      "Assignments disallowed on unsized type '%pT'",
                      expr->op_lhs->type);
@@ -5050,7 +5051,8 @@ checker_decl_var(struct checker *state, struct decl_var *decl)
     if (!checker_resolve_type(state, decl->type_expr, &decl->type)) {
         ok = false;
     } else if (decl->type && !type_is_invalid(decl->type) &&
-               !type_is_sized(decl->type)) {
+               !type_is_sized(decl->type) &&
+               !(state->ct_depth && TYPE_IS_EXPR(decl->type))) {
         report_error(&decl->decl.span,
                      "Variable '%pS' has unsized type '%pT', consider using a pointer instead",
                      decl->sym, decl->type);
@@ -5098,7 +5100,8 @@ checker_decl_var(struct checker *state, struct decl_var *decl)
         }
     }
 
-    if (!type_is_invalid(decl->type) && !type_is_sized(decl->type)) {
+    if (!type_is_invalid(decl->type) && !type_is_sized(decl->type) &&
+        !(state->ct_depth && TYPE_IS_EXPR(decl->type))) {
         report_error(&decl->decl.span,
                      "Variable '%pS' has unsized type '%pT', consider using a pointer instead",
                      decl->sym, decl->type);

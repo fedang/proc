@@ -561,6 +561,9 @@ eval_expr_binop(struct eval *state, struct expr_binop *expr,
     enum eval_status status;
     struct value lhs, rhs;
 
+    if (expr->binop >= BINOP_SET && expr->binop <= BINOP_MOD_SET)
+        return eval_expr_assign(state, expr, out);
+
     status = eval_expr(state, expr->op_lhs, &lhs);
     if (status != EVAL_OK)
         return status;
@@ -602,9 +605,7 @@ eval_expr_binop(struct eval *state, struct expr_binop *expr,
         return eval_binop_compare(state, expr, lhs, rhs, out);
     }
 
-    if (expr->binop >= BINOP_SET && expr->binop <= BINOP_MOD_SET)
-        return eval_expr_assign(state, expr, out);
-
+    INVARIANT(expr->binop != BINOP_COLON && expr->binop != BINOP_ARROW);
     if (expr->binop == BINOP_RANGE)
         return EVAL_NOT_CONST;
 
