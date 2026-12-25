@@ -1,0 +1,35 @@
+=== COMPILE EXIT: 1 ===
+main.lang:1: error: Unknown type 'Missing'
+    1 | attr MissingType(a: Missing)
+      |                     ^~~~~~~
+main.lang:3: error: Attribute '#noinline' is not allowed on procedure parameters
+    3 | proc bad_proc_param(#noinline x: i32): i32 {
+      |                     ^~~~~~~~~
+main.lang:7: error: Unknown attribute '#bogus'
+    7 | macro bad_attr(#bogus x): expr {
+      |                ^~~~~~
+main.lang:11: error: '#body' must be the final parameter of macro
+   11 | macro body_not_last(#body b: expr, x: expr): expr {
+      |                     ^~~~~
+main.lang:15: error: Duplicate '#body' attribute
+   15 | macro body_twice(#body #body b: expr): expr {
+      |                        ^~~~~
+main.lang:19: error: Attribute '#body' does not take arguments
+   19 | macro body_args(#body(1) b: expr): expr {
+      |                 ^~~~~~~~
+main.lang:23: error: '#body' parameter 'b' must have type 'expr', but got 'i32'
+   23 | macro body_wrong(#body b: i32): expr {
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   24 |     return @quote(1)
+   25 | }
+      |
+main.lang:27: error: '#rest' parameter 'r' must have type '[expr]', but got 'i32'
+   27 | macro rest_wrong(#rest r: i32): expr {
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   28 |     return @quote(1)
+   29 | }
+      |
+main.lang:31: error: Parameter 'b' cannot be both '#rest' and '#body'
+   31 | macro body_rest(#rest #body b): expr {
+      |                       ^~~~~
+info: Failed semantic analysis

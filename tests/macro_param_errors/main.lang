@@ -1,0 +1,37 @@
+attr MissingType(a: Missing)
+
+proc bad_proc_param(#noinline x: i32): i32 {
+    return x
+}
+
+macro bad_attr(#bogus x): expr {
+    return x
+}
+
+macro body_not_last(#body b: expr, x: expr): expr {
+    return b
+}
+
+macro body_twice(#body #body b: expr): expr {
+    return b
+}
+
+macro body_args(#body(1) b: expr): expr {
+    return b
+}
+
+macro body_wrong(#body b: i32): expr {
+    return @quote(1)
+}
+
+macro rest_wrong(#rest r: i32): expr {
+    return @quote(1)
+}
+
+macro body_rest(#rest #body b): expr {
+    return b
+}
+
+proc main(): i32 {
+    return 0
+}

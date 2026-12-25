@@ -96,6 +96,8 @@ struct decl_macro {
     size_t args_count;
     struct expr **args_expr;
     struct param *args;
+    struct param *body_arg;
+    struct param *rest_arg;
 };
 
 struct decl_struct {

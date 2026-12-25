@@ -1938,7 +1938,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
     struct decl_var *var;
     struct type *type, **slot;
     struct scratch_frame scratch;
-    struct param *ptr, *prev, *rest_arg;
+    struct param *ptr, *rest_arg;
     struct scope *saved, *scope;
     struct binding *inner, **deps;
     size_t i, j, count;
@@ -2235,32 +2235,38 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
             INVARIANT(macro->args_count == 0 || macro->args,
                       "Macro parameters were not lowered by shaper");
 
+            if (!checker_check_params(state, bind->decl, "macro",
+                                      macro->args, macro->args_count,
+                                      &macro->body_arg, &macro->rest_arg)) {
+                ok = false;
+            }
+
             for (i = 0; i < macro->args_count; i++) {
                 ptr = &macro->args[i];
-
-                if (ptr->sym != symbol_underscore && ptr->sym) {
-                    for (j = 0; j < i; j++) {
-                        prev = &macro->args[j];
-                        if (prev->sym == ptr->sym) {
-                            report_error(&macro->decl.span,
-                                         "Macro '%pS' has duplicate parameter '%pS'",
-                                         macro->sym, ptr->sym);
-                            ok = false;
-                            break;
-                        }
-                    }
-                }
-
                 if (ptr->type && type_is_invalid(ptr->type))
                     continue;
 
                 if (!ptr->type_expr && !ptr->type) {
-                    /*
-                     * Untyped macro arguments get the default type
-                     */
-                    ptr->type = type_get_expr(NULL);
+                    if (ptr == macro->rest_arg)
+                        ptr->type = type_get_slice(NULL, type_get_expr(NULL));
+                    else
+                        ptr->type = type_get_expr(NULL);
                 } else if (!checker_resolve_type(state, ptr->type_expr, &ptr->type)) {
                     ok = false;
+                } else if (ptr == macro->body_arg && !TYPE_IS_EXPR(ptr->type)) {
+                    report_error(&macro->decl.span,
+                                 "'#body' parameter '%pS' must have type 'expr', but got '%pT'",
+                                 ptr->sym, ptr->type);
+                    ok = false;
+                    ptr->type = type_get_invalid();
+                } else if (ptr == macro->rest_arg &&
+                           !(TYPE_IS_SLICE(ptr->type) &&
+                             TYPE_IS_EXPR(ptr->type->slice.item))) {
+                    report_error(&macro->decl.span,
+                                 "'#rest' parameter '%pS' must have type '[expr]', but got '%pT'",
+                                 ptr->sym, ptr->type);
+                    ok = false;
+                    ptr->type = type_get_invalid();
                 } else if (!type_is_sized(ptr->type)) {
                     report_error(&macro->decl.span,
                                  "Parameter '%pS' has unsized type '%pT', consider using a pointer instead",

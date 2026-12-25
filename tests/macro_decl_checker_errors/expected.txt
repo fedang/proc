@@ -1,5 +1,5 @@
 === COMPILE EXIT: 1 ===
-main.lang:3: error: Macro 'dup' has duplicate parameter 'a'
+main.lang:3: error: Duplicate parameter 'a' in macro 'dup'
     3 | macro dup(a, a): expr {
       | ^~~~~~~~~~~~~~~~~~~~~~~~
     4 |     return a
