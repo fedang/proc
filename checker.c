@@ -5866,75 +5866,25 @@ static bool
 checker_validate_var_init(struct checker *state, struct decl_var *var,
                           struct expr *init)
 {
-    struct expr_macro *macro;
-    struct expr_array *array;
-    struct expr_struct *strukt;
     enum eval_status status;
-    size_t i;
-
-    /*
-     * XXX: This is an hack, eventually we will implement support for
-     * this macros and aggregates directly in the eval!
-     */
-    if (EXPR_IS_MACRO(init)) {
-        macro = EXPR_AS_MACRO(init);
-        if (macro->expand)
-            return checker_validate_var_init(state, var, macro->expand);
-
-        if (macro->macro->tag == MACRO_ZERO ||
-            macro->macro->tag == MACRO_UNDEF)
-            return true;
-
-        if (macro->macro->tag == MACRO_FILL)
-            return checker_validate_var_init(state, var, macro->args[0]);
-    }
-
-    if (EXPR_IS_ARRAY(init)) {
-        array = EXPR_AS_ARRAY(init);
-        for (i = 0; i < array->args_count; i++) {
-            if (!checker_validate_var_init(state, var, array->args[i]))
-                return false;
-        }
-        return true;
-    }
-
-    if (EXPR_IS_STRUCT(init)) {
-        strukt = EXPR_AS_STRUCT(init);
-        for (i = 0; i < strukt->fields_count; i++) {
-            if (!checker_validate_var_init(state, var, strukt->fields[i].value))
-                return false;
-        }
-        return true;
-    }
 
     status = eval_try_ctval(&state->eval, init);
     switch (status) {
         case EVAL_OK:
-            if (init->ctval.tag == VALUE_INTEGER ||
-                init->ctval.tag == VALUE_BOOL ||
-                init->ctval.tag == VALUE_VOID ||
-                init->ctval.tag == VALUE_STRING)
-                return true;
-
-            report_error(&init->span,
-                         "Global variable '%pS' has unsupported constant type '%pT'",
-                         var->sym, init->type);
-            break;
+            return true;
 
         case EVAL_NOT_CONST:
             report_error(&init->span,
                          "Global variable '%pS' does not have a constant initializer",
                          var->sym);
-            break;
+            return false;
 
         case EVAL_ERROR:
-            break;
+            return false;
 
         default:
             IMPOSSIBLE("Unexpected evaluation status: %d", status);
     }
-
-    return false;
 }
 
 static bool

@@ -1744,140 +1744,136 @@ irgen_decl_struct(struct irgen *state, struct decl_struct *decl)
 }
 
 static void
-irgen_const_value(struct irgen *state, struct type *type, struct expr *expr)
+irgen_const_value(struct irgen *state, struct type *type, struct value val)
 {
-    struct expr_macro *macro;
-    struct expr_array *array;
-    struct expr_struct *strukt;
-    struct expr *leaf, *field_val;
-    struct type *leaf_type, *field_type;
-    struct irval val;
-    size_t i, j;
-
-    while (expr && EXPR_IS_MACRO(expr) && EXPR_AS_MACRO(expr)->expand) {
-        expr = EXPR_AS_MACRO(expr)->expand;
-    }
+    struct struct_field *field;
+    struct type *field_type;
+    struct irval str;
+    unsigned index;
+    size_t i;
 
     /*
-     * Unwrap nested @fill to zero, undef, void respectively
+     * Handle aggregate types
      */
-    leaf = expr;
-    leaf_type = type;
+    if (TYPE_IS_ARRAY(type)) {
+        INVARIANT(VALUE_IS_AGGREGATE(val) &&
+                  val.agg.count == type->array.count);
 
-    while (leaf && EXPR_IS_MACRO(leaf) &&
-           EXPR_AS_MACRO(leaf)->macro->tag == MACRO_FILL) {
-        if (leaf_type->array.count == 0) {
+        if (type->array.count == 0) {
             IR_EMITF(state, "zeroinitializer");
             return;
         }
-        leaf_type = leaf_type->array.item;
-        leaf = EXPR_AS_MACRO(leaf)->args[0];
-    }
 
-    if (!leaf || (EXPR_IS_MACRO(leaf) &&
-                  EXPR_AS_MACRO(leaf)->macro->tag == MACRO_ZERO)) {
-        IR_EMITF(state, "zeroinitializer");
-        return;
-    }
-
-    if (EXPR_IS_MACRO(leaf) &&
-        EXPR_AS_MACRO(leaf)->macro->tag == MACRO_UNDEF) {
-        IR_EMITF(state, "undef");
-        return;
-    }
-
-    if (leaf->ctval.tag == VALUE_VOID ||
-        ((leaf->ctval.tag == VALUE_INTEGER ||
-          leaf->ctval.tag == VALUE_BOOL) &&
-         value_is_zero(leaf->ctval))) {
-        IR_EMITF(state, "zeroinitializer");
-        return;
-    }
-
-    if (EXPR_IS_MACRO(expr) &&
-        EXPR_AS_MACRO(expr)->macro->tag == MACRO_FILL) {
-        macro = EXPR_AS_MACRO(expr);
         IR_EMITF(state, "[ ");
         for (i = 0; i < type->array.count; i++) {
             if (i != 0)
                 IR_EMITF(state, ", ");
+
             irgen_type(state, type->array.item);
             IR_EMITC(state, ' ');
-            irgen_const_value(state, type->array.item, macro->args[0]);
+            irgen_const_value(state, type->array.item, val.agg.items[i]);
         }
         IR_EMITF(state, " ]");
         return;
     }
 
-    if (EXPR_IS_ARRAY(expr)) {
-        array = EXPR_AS_ARRAY(expr);
-        IR_EMITF(state, "[ ");
-        for (i = 0; i < array->args_count; i++) {
-            if (i != 0)
-                IR_EMITF(state, ", ");
-            irgen_type(state, type->array.item);
-            IR_EMITC(state, ' ');
-            irgen_const_value(state, type->array.item, array->args[i]);
-        }
-        IR_EMITF(state, " ]");
-        return;
-    }
+    if (TYPE_IS_STRUCT(type)) {
+        INVARIANT(VALUE_IS_AGGREGATE(val) &&
+                  val.agg.count == type->strukt.fields_count);
 
-    if (EXPR_IS_STRUCT(expr)) {
         if (type->strukt.fields_count == 0) {
             IR_EMITF(state, "zeroinitializer");
             return;
         }
-        strukt = EXPR_AS_STRUCT(expr);
-        INVARIANT(strukt->fields,
-                  "Struct literal has unlowered fields");
+
         IR_EMITF(state, "{ ");
         for (i = 0; i < type->strukt.fields_count; i++) {
             if (i != 0)
                 IR_EMITF(state, ", ");
-            field_type = type->strukt.fields[i].type;
+
+            field = &type->strukt.fields[i];
+            field_type = field->type;
+            index = field->index;
+            INVARIANT(index < val.agg.count,
+                      "Struct field index is out of bounds");
+
             irgen_type(state, field_type);
             IR_EMITC(state, ' ');
-
-            field_val = NULL;
-            for (j = 0; j < strukt->fields_count; j++) {
-                if (strukt->fields[j].name == type->strukt.fields[i].name) {
-                    field_val = strukt->fields[j].value;
-                    break;
-                }
-            }
-
-            if (field_val) {
-                irgen_const_value(state, field_type, field_val);
-            } else {
-                IR_EMITF(state, "zeroinitializer");
-            }
+            irgen_const_value(state, field_type, val.agg.items[index]);
         }
         IR_EMITF(state, " }");
         return;
     }
 
-    switch (expr->ctval.tag) {
+    if (TYPE_IS_RANGE(type)) {
+        INVARIANT(VALUE_IS_AGGREGATE(val) && val.agg.count == 2);
+
+        IR_EMITF(state, "{ ");
+        irgen_type(state, type_get_int(NULL, 0));
+        IR_EMITC(state, ' ');
+        irgen_const_value(state, type_get_int(NULL, 0), val.agg.items[0]);
+        IR_EMITF(state, ", ");
+        irgen_type(state, type_get_int(NULL, 0));
+        IR_EMITC(state, ' ');
+        irgen_const_value(state, type_get_int(NULL, 0), val.agg.items[1]);
+        IR_EMITF(state, " }");
+        return;
+    }
+
+    if (TYPE_IS_SLICE(type)) {
+        if (VALUE_IS_AGGREGATE(val) && val.agg.count == 0) {
+            IR_EMITF(state, "zeroinitializer");
+            return;
+        }
+        IMPOSSIBLE("Non-empty slice cannot be emitted as a global constant");
+    }
+
+    if (TYPE_IS_VOID(type) || TYPE_IS_NEVER(type) || TYPE_IS_EXPR(type) ||
+        TYPE_IS_OPAQUE(type)) {
+        IR_EMITF(state, "zeroinitializer");
+        return;
+    }
+
+    /*
+     * Handle basic types
+     */
+    switch (val.tag) {
         case VALUE_INTEGER:
             if (TYPE_IS_PTR(type)) {
-                IR_EMITF(state, "inttoptr (i%zu %" PRId64 " to ptr)",
-                         type_ptr_bits(), value_to_i64(expr->ctval));
+                if (value_is_zero(val)) {
+                    IR_EMITF(state, "zeroinitializer");
+                } else {
+                    IR_EMITF(state, "inttoptr (i%zu %" PRId64 " to ptr)",
+                             type_ptr_bits(), value_to_i64(val));
+                }
                 return;
             }
-            /* fall through */
+            if (value_is_zero(val)) {
+                IR_EMITF(state, "zeroinitializer");
+                return;
+            }
+            IR_EMITF(state, "%" PRId64, value_to_i64(val));
+            return;
 
         case VALUE_BOOL:
-            IR_EMITF(state, "%" PRId64, value_to_i64(expr->ctval));
+            if (value_is_zero(val)) {
+                IR_EMITF(state, "zeroinitializer");
+            } else {
+                IR_EMITF(state, "1");
+            }
+            return;
+
+        case VALUE_VOID:
+            IR_EMITF(state, "zeroinitializer");
             return;
 
         case VALUE_STRING:
-            // FIXME: this duplicates strings in @fill
-            val = irgen_alloc_string(state, expr->ctval.string);
-            irgen_val(state, val);
+            str = irgen_alloc_string(state, val.string);
+            irgen_val(state, str);
             return;
 
         default:
-            IMPOSSIBLE("Unexpected constant value tag: %d", expr->ctval.tag);
+            IMPOSSIBLE("Unexpected constant value tag: %d", val.tag);
     }
 }
 
@@ -1903,8 +1899,10 @@ irgen_decl_var(struct irgen *state, struct decl_var *decl)
     IR_EMITF(state, "\n@\"%s\" = %s ", link_sym->str, class);
     irgen_type(state, decl->type);
 
+    INVARIANT(decl->value && decl->value->ctval.tag != VALUE_INVALID,
+              "Global initializer was not evaluated");
     IR_EMITC(state, ' ');
-    irgen_const_value(state, decl->type, decl->value);
+    irgen_const_value(state, decl->type, decl->value->ctval);
     IR_EMITC(state, '\n');
 }
 

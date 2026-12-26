@@ -1339,7 +1339,7 @@ eval_expr_macro(struct eval *state, struct expr_macro *expr,
             return VALUE_IS_INVALID(*out) ? EVAL_NOT_CONST : EVAL_OK;
 
         case MACRO_FILL:
-            INVARIANT(!expr->body && expr->args_count > 1 && expr->args_count <= 2);
+            INVARIANT(!expr->body && expr->args_count >= 1 && expr->args_count <= 2);
             if (!TYPE_IS_ARRAY(expr->expr.type))
                 return EVAL_NOT_CONST;
 

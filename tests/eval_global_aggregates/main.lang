@@ -1,0 +1,27 @@
+struct Pair {
+    first: i32
+    second: i32
+}
+
+macro make_pair(): expr {
+    return @quote(Pair { second = 4; first = 3 })
+}
+
+macro make_array(): expr {
+    return @quote([1, 2, 3])
+}
+
+var g_pair: Pair = @make_pair()
+var g_array: [i32, 3] = @make_array()
+var g_partial: Pair = Pair { second = 7 }
+var g_zero: [i32, 3] = @zero([i32, 3])
+var g_fill: [i32, 4] = @fill(5, 4)
+
+proc main(): i32 {
+    if g_pair.first != 3 || g_pair.second != 4 { return 1 }
+    if g_array[0] + g_array[1] + g_array[2] != 6 { return 2 }
+    if g_partial.first != 0 || g_partial.second != 7 { return 3 }
+    if g_zero[0] != 0 || g_zero[2] != 0 { return 4 }
+    if g_fill[0] != 5 || g_fill[3] != 5 { return 5 }
+    return 0
+}
