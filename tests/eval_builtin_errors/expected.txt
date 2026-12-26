@@ -1,7 +1,7 @@
 === COMPILE EXIT: 1 ===
-main.lang:3: error: Failed to evaluate '@eval' expression at compile time
+main.lang:3: error: Variable 'n' is not available at compile time
     3 |     var a: i32 = @eval(n + 1)
-      |                  ^~~~~~~~~~~~
+      |                        ^
 main.lang:4: error: Expected 1 argument or a block
     4 |     var b = @eval()
       |             ^~~~~~~

@@ -1628,7 +1628,7 @@ eval_expr(struct eval *state, struct expr *expr, struct value *out)
     }
 }
 
-enum eval_status
+static enum eval_status
 eval_run(struct eval *state, struct expr *expr, struct value *out)
 {
     enum eval_status status;
@@ -1650,7 +1650,21 @@ eval_run(struct eval *state, struct expr *expr, struct value *out)
 }
 
 enum eval_status
-eval_try_ctval(struct eval *state, struct expr *expr)
+eval_value(struct eval *state, struct expr *expr, struct value *out,
+           bool strict)
+{
+    enum eval_status status;
+    bool saved;
+
+    saved = state->strict;
+    state->strict = strict;
+    status = eval_run(state, expr, out);
+    state->strict = saved;
+    return status;
+}
+
+enum eval_status
+eval_cache_value(struct eval *state, struct expr *expr, bool strict)
 {
     struct value ctval;
     struct environ env;
@@ -1666,7 +1680,7 @@ eval_try_ctval(struct eval *state, struct expr *expr)
         return EVAL_ERROR;
 
     eval_env_push(state, &env, false);
-    status = eval_run(state, expr, &ctval);
+    status = eval_value(state, expr, &ctval, strict);
     if (status == EVAL_OK) {
         expr->ctval = ctval;
     }

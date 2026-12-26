@@ -17,10 +17,16 @@ main.lang:12: error: Anonymous signature cannot be used as a value
 main.lang:31: info: Macro '@quote_sig' was called here
    31 |     var c = @quote_sig()
       |             ^~~~~~~~~~~~
-main.lang:32: error: Macro '@bad_block_decl' could not be evaluated at compile time
+main.lang:16: error: Cannot quote this declaration at compile time
+   16 |     return @quote() { proc p() {} }
+      |                       ^~~~~~~~~~~
+main.lang:32: info: Macro '@bad_block_decl' was called here
    32 |     var d = @bad_block_decl()
       |             ^~~~~~~~~~~~~~~~~
-main.lang:33: error: Macro '@bad_unquote_eval' could not be evaluated at compile time
+main.lang:20: error: Cannot quote this declaration at compile time
+   20 |     return @quote(@unquote(@quote() { proc p() {} }))
+      |                                       ^~~~~~~~~~~
+main.lang:33: info: Macro '@bad_unquote_eval' was called here
    33 |     var e = @bad_unquote_eval()
       |             ^~~~~~~~~~~~~~~~~~~
 main.lang:23: error: Constant evaluation exceeded steps limit

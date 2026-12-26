@@ -17,7 +17,7 @@ main.lang:20: error: Macro '@scope(3)' found no enclosing module at that depth
 main.lang:24: error: Expected integer constant expression, but got 'bool'
    24 |             return @scope(true).f()
       |                           ^~~~
-main.lang:28: error: Expression is not a compile-time constant
+main.lang:28: error: Variable 'x' is not available at compile time
    28 |             return @scope(x).f()
       |                           ^
 main.lang:32: error: Module 'main' has no member named 'f'

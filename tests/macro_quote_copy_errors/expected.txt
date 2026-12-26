@@ -1,74 +1,146 @@
 === COMPILE EXIT: 1 ===
-main.lang:98: error: Macro '@copy_decl_expr' could not be evaluated at compile time
+main.lang:2: error: Cannot quote this declaration at compile time
+    2 |     return @quote() { ({ proc p() {} }) }
+      |                          ^~~~~~~~~~~
+main.lang:98: info: Macro '@copy_decl_expr' was called here
    98 |     var a = @copy_decl_expr()
       |             ^~~~~~~~~~~~~~~~~
-main.lang:99: error: Macro '@copy_decl_var_type' could not be evaluated at compile time
+main.lang:6: error: Cannot quote this declaration at compile time
+    6 |     return @quote() { var x: [i32, ({ proc p() {} })] = @zero() }
+      |                                       ^~~~~~~~~~~
+main.lang:99: info: Macro '@copy_decl_var_type' was called here
    99 |     var b = @copy_decl_var_type()
       |             ^~~~~~~~~~~~~~~~~~~~~
-main.lang:100: error: Macro '@copy_decl_var_value' could not be evaluated at compile time
+main.lang:10: error: Cannot quote this declaration at compile time
+   10 |     return @quote() { var x = ({ proc p() {} }) }
+      |                                  ^~~~~~~~~~~
+main.lang:100: info: Macro '@copy_decl_var_value' was called here
   100 |     var c = @copy_decl_var_value()
       |             ^~~~~~~~~~~~~~~~~~~~~~
-main.lang:101: error: Macro '@copy_binop_lhs' could not be evaluated at compile time
+main.lang:14: error: Cannot quote this declaration at compile time
+   14 |     return @quote(({ proc p() {} }) + 1)
+      |                      ^~~~~~~~~~~
+main.lang:101: info: Macro '@copy_binop_lhs' was called here
   101 |     var d = @copy_binop_lhs()
       |             ^~~~~~~~~~~~~~~~~
-main.lang:102: error: Macro '@copy_binop_rhs' could not be evaluated at compile time
+main.lang:18: error: Cannot quote this declaration at compile time
+   18 |     return @quote(1 + ({ proc p() {} }))
+      |                          ^~~~~~~~~~~
+main.lang:102: info: Macro '@copy_binop_rhs' was called here
   102 |     var e = @copy_binop_rhs()
       |             ^~~~~~~~~~~~~~~~~
-main.lang:103: error: Macro '@copy_unop' could not be evaluated at compile time
+main.lang:22: error: Cannot quote this declaration at compile time
+   22 |     return @quote(-({ proc p() {} }))
+      |                       ^~~~~~~~~~~
+main.lang:103: info: Macro '@copy_unop' was called here
   103 |     var f = @copy_unop()
       |             ^~~~~~~~~~~~
-main.lang:104: error: Macro '@copy_call_callee' could not be evaluated at compile time
+main.lang:26: error: Cannot quote this declaration at compile time
+   26 |     return @quote(({ proc p() {} })(1))
+      |                      ^~~~~~~~~~~
+main.lang:104: info: Macro '@copy_call_callee' was called here
   104 |     var g = @copy_call_callee()
       |             ^~~~~~~~~~~~~~~~~~~
-main.lang:105: error: Macro '@copy_call_arg' could not be evaluated at compile time
+main.lang:30: error: Cannot quote this declaration at compile time
+   30 |     return @quote(f(({ proc p() {} })))
+      |                        ^~~~~~~~~~~
+main.lang:105: info: Macro '@copy_call_arg' was called here
   105 |     var h = @copy_call_arg()
       |             ^~~~~~~~~~~~~~~~
-main.lang:106: error: Macro '@copy_index_op' could not be evaluated at compile time
+main.lang:34: error: Cannot quote this declaration at compile time
+   34 |     return @quote(({ proc p() {} })[0])
+      |                      ^~~~~~~~~~~
+main.lang:106: info: Macro '@copy_index_op' was called here
   106 |     var i = @copy_index_op()
       |             ^~~~~~~~~~~~~~~~
-main.lang:107: error: Macro '@copy_index_idx' could not be evaluated at compile time
+main.lang:38: error: Cannot quote this declaration at compile time
+   38 |     return @quote(arr[({ proc p() {} })])
+      |                          ^~~~~~~~~~~
+main.lang:107: info: Macro '@copy_index_idx' was called here
   107 |     var j = @copy_index_idx()
       |             ^~~~~~~~~~~~~~~~~
-main.lang:108: error: Macro '@copy_access' could not be evaluated at compile time
+main.lang:42: error: Cannot quote this declaration at compile time
+   42 |     return @quote(({ proc p() {} }).field)
+      |                      ^~~~~~~~~~~
+main.lang:108: info: Macro '@copy_access' was called here
   108 |     var k = @copy_access()
       |             ^~~~~~~~~~~~~~
-main.lang:109: error: Macro '@copy_array' could not be evaluated at compile time
+main.lang:46: error: Cannot quote this declaration at compile time
+   46 |     return @quote([({ proc p() {} })])
+      |                       ^~~~~~~~~~~
+main.lang:109: info: Macro '@copy_array' was called here
   109 |     var l = @copy_array()
       |             ^~~~~~~~~~~~~
-main.lang:110: error: Macro '@copy_struct_op' could not be evaluated at compile time
+main.lang:50: error: Cannot quote this declaration at compile time
+   50 |     return @quote(({ proc p() {} }) { f = 1 })
+      |                      ^~~~~~~~~~~
+main.lang:110: info: Macro '@copy_struct_op' was called here
   110 |     var m = @copy_struct_op()
       |             ^~~~~~~~~~~~~~~~~
-main.lang:111: error: Macro '@copy_struct_block' could not be evaluated at compile time
+main.lang:54: error: Cannot quote this declaration at compile time
+   54 |     return @quote(struct { f = ({ proc p() {} }) })
+      |                                   ^~~~~~~~~~~
+main.lang:111: info: Macro '@copy_struct_block' was called here
   111 |     var n = @copy_struct_block()
       |             ^~~~~~~~~~~~~~~~~~~~
-main.lang:112: error: Macro '@copy_sig' could not be evaluated at compile time
+main.lang:58: error: Cannot quote this declaration at compile time
+   58 |     return @quote(sig { proc p() {} })
+      |                         ^~~~~~~~~~~
+main.lang:112: info: Macro '@copy_sig' was called here
   112 |     var o = @copy_sig()
       |             ^~~~~~~~~~~
-main.lang:113: error: Macro '@copy_macro_callee' could not be evaluated at compile time
+main.lang:62: error: Cannot quote this declaration at compile time
+   62 |     return @quote(@(({ proc p() {} }))())
+      |                        ^~~~~~~~~~~
+main.lang:113: info: Macro '@copy_macro_callee' was called here
   113 |     var p = @copy_macro_callee()
       |             ^~~~~~~~~~~~~~~~~~~~
-main.lang:114: error: Macro '@copy_macro_body' could not be evaluated at compile time
+main.lang:66: error: Cannot quote this declaration at compile time
+   66 |     return @quote(@foo() { ({ proc p() {} }) })
+      |                               ^~~~~~~~~~~
+main.lang:114: info: Macro '@copy_macro_body' was called here
   114 |     var q = @copy_macro_body()
       |             ^~~~~~~~~~~~~~~~~~
-main.lang:115: error: Macro '@copy_macro_arg' could not be evaluated at compile time
+main.lang:70: error: Cannot quote this declaration at compile time
+   70 |     return @quote(@foo(({ proc p() {} })))
+      |                           ^~~~~~~~~~~
+main.lang:115: info: Macro '@copy_macro_arg' was called here
   115 |     var r = @copy_macro_arg()
       |             ^~~~~~~~~~~~~~~~~
-main.lang:116: error: Macro '@copy_if_cond' could not be evaluated at compile time
+main.lang:74: error: Cannot quote this declaration at compile time
+   74 |     return @quote(if (({ proc p() {} })) { } else { })
+      |                          ^~~~~~~~~~~
+main.lang:116: info: Macro '@copy_if_cond' was called here
   116 |     var s = @copy_if_cond()
       |             ^~~~~~~~~~~~~~~
-main.lang:117: error: Macro '@copy_if_true' could not be evaluated at compile time
+main.lang:78: error: Cannot quote this declaration at compile time
+   78 |     return @quote(if true { ({ proc p() {} }) } else { })
+      |                                ^~~~~~~~~~~
+main.lang:117: info: Macro '@copy_if_true' was called here
   117 |     var t = @copy_if_true()
       |             ^~~~~~~~~~~~~~~
-main.lang:118: error: Macro '@copy_if_false' could not be evaluated at compile time
+main.lang:82: error: Cannot quote this declaration at compile time
+   82 |     return @quote(if true { } else { ({ proc p() {} }) })
+      |                                         ^~~~~~~~~~~
+main.lang:118: info: Macro '@copy_if_false' was called here
   118 |     var u = @copy_if_false()
       |             ^~~~~~~~~~~~~~~~
-main.lang:119: error: Macro '@copy_while_cond' could not be evaluated at compile time
+main.lang:86: error: Cannot quote this declaration at compile time
+   86 |     return @quote(while (({ proc p() {} })) { })
+      |                             ^~~~~~~~~~~
+main.lang:119: info: Macro '@copy_while_cond' was called here
   119 |     var v = @copy_while_cond()
       |             ^~~~~~~~~~~~~~~~~~
-main.lang:120: error: Macro '@copy_while_body' could not be evaluated at compile time
+main.lang:90: error: Cannot quote this declaration at compile time
+   90 |     return @quote(while true { ({ proc p() {} }) })
+      |                                   ^~~~~~~~~~~
+main.lang:120: info: Macro '@copy_while_body' was called here
   120 |     var w = @copy_while_body()
       |             ^~~~~~~~~~~~~~~~~~
-main.lang:121: error: Macro '@copy_return' could not be evaluated at compile time
+main.lang:94: error: Cannot quote this declaration at compile time
+   94 |     return @quote(return ({ proc p() {} }))
+      |                             ^~~~~~~~~~~
+main.lang:121: info: Macro '@copy_return' was called here
   121 |     var x = @copy_return()
       |             ^~~~~~~~~~~~~~
 info: Failed semantic analysis

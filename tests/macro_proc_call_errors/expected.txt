@@ -5,10 +5,16 @@ main.lang:2: error: Compile-time evaluation depth limit exceeded
 main.lang:31: info: Macro '@bad_spin' was called here
    31 |     var a = @bad_spin()
       |             ^~~~~~~~~~~
-main.lang:32: error: Macro '@bad_external' could not be evaluated at compile time
+main.lang:13: error: Procedure 'external' has no body and cannot be evaluated
+   13 |     if external(1) == 1 { return @quote(1) }
+      |        ^~~~~~~~~~~
+main.lang:32: info: Macro '@bad_external' was called here
    32 |     var b = @bad_external()
       |             ^~~~~~~~~~~~~~~
-main.lang:33: error: Macro '@bad_indirect' could not be evaluated at compile time
+main.lang:26: error: Cannot call this expression at compile time
+   26 |     if choose()() == 42 { return @quote(1) }
+      |        ^~~~~~~~~~
+main.lang:33: info: Macro '@bad_indirect' was called here
    33 |     var c = @bad_indirect()
       |             ^~~~~~~~~~~~~~~
 info: Failed semantic analysis

@@ -8,7 +8,7 @@ main.lang:9: error: Macro '@value' has non-expression return type 'i32'
 main.lang:19: error: Macro argument has type 'bool', expected 'i32'
    19 |     var a = @ignore(true)
       |                     ^~~~
-main.lang:20: error: Macro argument must be a compile-time constant
+main.lang:20: error: Variable 'n' is not available at compile time
    20 |     var b = @ignore(n)
       |                     ^
 main.lang:21: error: Unexpected control flow in macro argument

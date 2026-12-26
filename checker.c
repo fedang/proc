@@ -339,7 +339,7 @@ checker_reject_attrs(struct checker *state, struct attr_list *attrs,
 }
 
 static bool
-checker_eval_const(struct checker *state, struct expr *expr, int64_t *out)
+checker_eval_integer(struct checker *state, struct expr *expr, int64_t *out)
 {
     if (!type_is_integer(expr->type)) {
         report_error(&expr->span,
@@ -348,7 +348,7 @@ checker_eval_const(struct checker *state, struct expr *expr, int64_t *out)
         return false;
     }
 
-    switch (eval_try_ctval(&state->eval, expr)) {
+    switch (eval_cache_value(&state->eval, expr, true)) {
         case EVAL_OK:
             INVARIANT(expr->ctval.tag == VALUE_INTEGER);
             if (!value_fits_type(expr->ctval, type_get_int(NULL, 64))) {
@@ -360,11 +360,6 @@ checker_eval_const(struct checker *state, struct expr *expr, int64_t *out)
             // FIXME: Don't use int64 in the checker
             *out = value_to_i64(expr->ctval);
             return true;
-
-        case EVAL_NOT_CONST:
-            report_error(&expr->span,
-                         "Expression is not a compile-time constant");
-            return false;
 
         case EVAL_ERROR:
             return false;
@@ -896,7 +891,7 @@ checker_macro_scope(struct checker *state, struct expr_macro *expr,
         goto fail;
     }
 
-    if (!checker_eval_const(state, arg, &index))
+    if (!checker_eval_integer(state, arg, &index))
         goto fail;
 
     bind = NULL;
@@ -1289,7 +1284,7 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
             if (type_is_invalid(array->args[1]->type))
                 return type_get_invalid();
 
-            if (!checker_eval_const(state, array->args[1], &count))
+            if (!checker_eval_integer(state, array->args[1], &count))
                 return NULL;
 
             return checker_resolve_array(state, expr->span, type, count);
@@ -3178,7 +3173,7 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr,
     if (expr->binop >= BINOP_EQ && expr->binop <= BINOP_LTEQ &&
         TYPE_IS_ANY_INT(expr->op_lhs->type) &&
         TYPE_IS_ANY_INT(expr->op_rhs->type)) {
-        status = eval_try_ctval(&state->eval, &expr->expr);
+        status = eval_cache_value(&state->eval, &expr->expr, false);
         switch (status) {
             case EVAL_OK:
                 return true;
@@ -4370,7 +4365,7 @@ checker_expand_macro(struct checker *state, struct expr_macro *expr,
             }
             state->ct_depth--;
 
-            status = eval_try_ctval(&state->eval, arg);
+            status = eval_cache_value(&state->eval, arg, true);
             if (status == EVAL_OK) {
                 val = arg->ctval;
             } else {
@@ -4412,22 +4407,24 @@ checker_expand_macro(struct checker *state, struct expr_macro *expr,
     }
     scratch_end(&scratch);
 
-    status = eval_run(&state->eval, decl->body, &out);
+    status = eval_value(&state->eval, decl->body, &out, true);
     eval_env_pop(&state->eval);
 
-    if (status == EVAL_RETURN)
-        status = EVAL_OK;
+    switch (status) {
+        case EVAL_OK:
+        case EVAL_RETURN:
+            break;
 
-    if (status != EVAL_OK) {
-        if (status == EVAL_ERROR) {
+        case EVAL_ERROR:
             report_info(&expr->expr.span,
                         "Macro '@%pS' was called here", name);
-        } else {
+            goto fail;
+
+        default:
             report_error(&expr->expr.span,
                          "Macro '@%pS' could not be evaluated at compile time",
                          name);
-        }
-        goto fail;
+            goto fail;
     }
 
     INVARIANT(VALUE_IS_EXPR(out) && out.expr,
@@ -4534,17 +4531,10 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
             return false;
         }
 
-        status = eval_try_ctval(&state->eval, &expr->expr);
+        status = eval_cache_value(&state->eval, &expr->expr, true);
         switch (status) {
             case EVAL_OK:
                 return true;
-
-            case EVAL_NOT_CONST:
-                report_error(&expr->expr.span,
-                             "Failed to evaluate '@%pS' expression at compile time",
-                             name);
-                expr->expr.type = type_get_invalid();
-                return false;
 
             case EVAL_ERROR:
                 expr->expr.type = type_get_invalid();
@@ -4756,7 +4746,7 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
 
         expr->expr.type = type;
 
-        status = eval_try_ctval(&state->eval, &expr->expr);
+        status = eval_cache_value(&state->eval, &expr->expr, false);
         switch (status) {
             case EVAL_OK:
                 break;
@@ -4943,7 +4933,7 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
             return true;
         }
 
-        if (!checker_eval_const(state, expr->args[1], &count))
+        if (!checker_eval_integer(state, expr->args[1], &count))
             return false;
 
         type = expr->args[0]->type;
@@ -5970,16 +5960,10 @@ checker_validate_var(struct checker *state, struct decl_var *var)
 {
     enum eval_status status;
 
-    status = eval_try_ctval(&state->eval, var->value);
+    status = eval_cache_value(&state->eval, var->value, true);
     switch (status) {
         case EVAL_OK:
             return true;
-
-        case EVAL_NOT_CONST:
-            report_error(&var->value->span,
-                         "Global variable '%pS' does not have a constant initializer",
-                         var->sym);
-            return false;
 
         case EVAL_ERROR:
             if (!type_is_invalid(var->value->type)) {

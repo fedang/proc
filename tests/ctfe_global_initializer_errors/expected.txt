@@ -8,7 +8,10 @@ main.lang:8: error: Undefined variable 'missing_nested'
 main.lang:9: error: Undefined variable 'missing_field'
     9 | var g_nested_struct_bad: Pair = Pair { a = missing_field; b = 2 }
       |                                            ^~~~~~~~~~~~~
-main.lang:11: error: Global variable 'g_inner_nonconst' does not have a constant initializer
+main.lang:11: error: Unary operator is not supported in compile-time evaluation
+   11 | var g_inner_nonconst: *i32 = &g_target
+      |                              ^~~~~~~~~
+main.lang:11: info: Global variable 'g_inner_nonconst' does not have a constant initializer
    11 | var g_inner_nonconst: *i32 = &g_target
       |                              ^~~~~~~~~
 info: Failed semantic analysis

@@ -89,10 +89,10 @@ main.lang:42: error: Expected integer constant expression, but got 'bool'
 main.lang:43: error: Undefined variable 'does_not_exist'
    43 |     var ac2: [i32, 2] = @fill(1, does_not_exist)
       |                                  ^~~~~~~~~~~~~~
-main.lang:44: error: Expression is not a compile-time constant
+main.lang:44: error: Variable 'n' is not available at compile time
    44 |     var ad2: [i32, n] = @zero()
       |                    ^
-main.lang:45: error: Expression is not a compile-time constant
+main.lang:45: error: Variable 'n' is not available at compile time
    45 |     var ae2 = @fill(1, n)
       |                        ^
 main.lang:46: error: Expected 1 argument and no block

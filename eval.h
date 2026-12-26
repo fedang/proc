@@ -45,9 +45,10 @@ void eval_env_bind(struct eval *state, struct named var);
 
 struct value *eval_env_lookup(struct eval *state, struct symbol *sym);
 
-enum eval_status eval_run(struct eval *state, struct expr *expr,
-                          struct value *out);
+enum eval_status eval_value(struct eval *state, struct expr *expr,
+                            struct value *out, bool strict);
 
-enum eval_status eval_try_ctval(struct eval *state, struct expr *expr);
+enum eval_status eval_cache_value(struct eval *state, struct expr *expr,
+                                  bool strict);
 
 #endif
