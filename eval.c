@@ -120,6 +120,24 @@ static enum eval_status eval_expr(struct eval *state, struct expr *expr,
                                   struct value *out);
 
 static enum eval_status
+eval_aggregate_slot(struct eval *state, struct span span, struct value *agg,
+                    int64_t index, struct value **out)
+{
+    if (!VALUE_IS_AGGREGATE(*agg))
+        return EVAL_NOT_CONST;
+
+    if (index < 0 || (size_t)index >= agg->agg.count) {
+        report_error(&span,
+                     "Index %" PRId64 " out of bounds in compile-time evaluation",
+                     index);
+        return EVAL_ERROR;
+    }
+
+    *out = &agg->agg.items[index];
+    return EVAL_OK;
+}
+
+static enum eval_status
 eval_lvalue(struct eval *state, struct expr *expr,
             struct value **out)
 {
@@ -128,7 +146,6 @@ eval_lvalue(struct eval *state, struct expr *expr,
     struct expr_access *access;
     enum eval_status status;
     int64_t idx;
-    size_t field;
 
     switch (expr->tag) {
         case EXPR_IDENT:
@@ -144,9 +161,6 @@ eval_lvalue(struct eval *state, struct expr *expr,
             if (status != EVAL_OK)
                 return status;
 
-            if (!VALUE_IS_AGGREGATE(*base))
-                return EVAL_NOT_CONST;
-
             status = eval_expr(state, index->index, &idx_val);
             if (status != EVAL_OK)
                 return status;
@@ -154,15 +168,8 @@ eval_lvalue(struct eval *state, struct expr *expr,
                 return EVAL_NOT_CONST;
 
             idx = value_to_i64(idx_val);
-            if (idx < 0 || (size_t)idx >= base->agg.count) {
-                report_error(&expr->span,
-                             "Index %" PRId64 " out of bounds in compile-time evaluation",
-                             idx);
-                return EVAL_ERROR;
-            }
-
-            *out = &base->agg.items[idx];
-            return EVAL_OK;
+            return eval_aggregate_slot(state, expr->span, base,
+                                       idx, out);
 
         case EXPR_ACCESS:
             access = EXPR_AS_ACCESS(expr);
@@ -170,16 +177,11 @@ eval_lvalue(struct eval *state, struct expr *expr,
             if (status != EVAL_OK)
                 return status;
 
-            if (!VALUE_IS_AGGREGATE(*base) ||
-                !TYPE_IS_STRUCT(access->op->type))
+            if (!TYPE_IS_STRUCT(access->op->type))
                 return EVAL_NOT_CONST;
 
-            field = access->index;
-            if (field >= base->agg.count)
-                return EVAL_NOT_CONST;
-
-            *out = &base->agg.items[field];
-            return EVAL_OK;
+            return eval_aggregate_slot(state, expr->span, base,
+                                       access->index, out);
 
         default:
             return EVAL_NOT_CONST;
@@ -711,7 +713,7 @@ static enum eval_status
 eval_expr_index(struct eval *state, struct expr_index *expr,
                 struct value *out)
 {
-    struct value op, idx;
+    struct value op, idx, *slot;
     enum eval_status status;
     int64_t index;
 
@@ -730,14 +732,11 @@ eval_expr_index(struct eval *state, struct expr_index *expr,
         return EVAL_NOT_CONST;
 
     index = value_to_i64(idx);
-    if (index < 0 || (size_t)index >= op.agg.count) {
-        report_error(&expr->expr.span,
-                     "Index %" PRId64 " out of bounds in compile-time evaluation",
-                     index);
-        return EVAL_ERROR;
-    }
+    status = eval_aggregate_slot(state, expr->expr.span, &op, index, &slot);
+    if (status != EVAL_OK)
+        return status;
 
-    *out = op.agg.items[index];
+    *out = *slot;
     return EVAL_OK;
 }
 
@@ -745,7 +744,7 @@ static enum eval_status
 eval_expr_access(struct eval *state, struct expr_access *expr,
                  struct value *out)
 {
-    struct value op;
+    struct value op, *slot;
     enum eval_status status;
 
     status = eval_expr(state, expr->op, &op);
@@ -759,10 +758,11 @@ eval_expr_access(struct eval *state, struct expr_access *expr,
     }
 
     if (TYPE_IS_STRUCT(expr->op->type) || TYPE_IS_RANGE(expr->op->type)) {
-        INVARIANT(VALUE_IS_AGGREGATE(op));
-        if (expr->index >= op.agg.count)
-            return EVAL_NOT_CONST;
-        *out = op.agg.items[expr->index];
+        status = eval_aggregate_slot(state, expr->expr.span, &op,
+                                     expr->index, &slot);
+        if (status != EVAL_OK)
+            return status;
+        *out = *slot;
         return EVAL_OK;
     }
 
