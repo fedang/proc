@@ -1,0 +1,117 @@
+struct Empty { }
+
+struct Pair {
+    a: i32
+    b: i32
+}
+
+struct HoldsEmpty {
+    a: i32
+    e: Empty
+    b: i32
+}
+
+struct Nest {
+    arr: [i32, 2]
+    p: Pair
+    s: *u8
+    r: range
+    flag: bool
+}
+
+struct Order {
+    z: Empty
+    x: i32
+    e2: Empty
+    y: i32
+}
+
+var g_nested: Nest = @eval(Nest {
+    arr = [4, 5]
+    p = Pair { a = 6; b = 7 }
+    s = @cast(*u8, "ok")
+    r = 2..5
+    flag = true
+})
+var g_he: HoldsEmpty = @eval(HoldsEmpty { a = 1; e = Empty {}; b = 2 })
+var g_sl: [i32] = @eval(@zero([i32]))
+var g_ptr: *u8 = @eval(@cast(*u8, 0x1234))
+var g_neg: i32 = @eval(-7)
+
+proc take_arr(a: [i32, 2]): i32 {
+    return a[0] + a[1]
+}
+
+proc make_pair(): Pair {
+    return @eval(Pair { b = 22; a = 11 })
+}
+
+macro copy_semantics(): expr {
+    var a: [i32, 2] = [1, 2]
+    var b: [i32, 2] = [1, 2]
+    b[0] = 9
+    if a[0] != 1 || b[0] != 9 { return @quote(1) }
+
+    var p: Pair = Pair { a = 3; b = 4 }
+    var q: Pair = p
+    q.b = 8
+    if p.b != 4 || q.b != 8 { return @quote(2) }
+
+    var nested: [[i32, 2], 2] = [[5, 6], [7, 8]]
+    var inner: [i32, 2] = nested[0]
+    inner[0] = 0
+    if nested[0][0] != 5 { return @quote(3) }
+
+    return @quote(0)
+}
+
+proc main(): i32 {
+    if g_nested.arr[0] != 4 || g_nested.arr[1] != 5 { return 1 }
+    if g_nested.p.a != 6 || g_nested.p.b != 7 { return 2 }
+    if g_nested.s[0] != @cast(u8, 111) || g_nested.s[1] != @cast(u8, 107) { return 3 }
+    if g_nested.r.start != 2 || g_nested.r.end != 5 { return 4 }
+    if !g_nested.flag { return 5 }
+    if g_he.a != 1 || g_he.b != 2 { return 6 }
+    if g_sl.len != 0 { return 7 }
+    if @cast(uint, g_ptr) != @cast(uint, 0x1234) { return 8 }
+    if g_neg != -7 { return 9 }
+
+    var n: Nest = @eval(Nest {
+        arr = [8, 9]
+        p = Pair { a = 10; b = 11 }
+        s = @cast(*u8, "ok")
+        r = 3..7
+        flag = false
+    })
+    if n.arr[0] != 8 || n.arr[1] != 9 { return 10 }
+    if n.p.a != 10 || n.p.b != 11 { return 11 }
+    if n.s[0] != @cast(u8, 111) { return 12 }
+    if n.r.start != 3 || n.r.end != 7 { return 13 }
+    if n.flag { return 14 }
+
+    var he: HoldsEmpty = @eval(HoldsEmpty { b = 4; a = 3; e = Empty {} })
+    if he.a != 3 || he.b != 4 { return 15 }
+    var ord: Order = @eval(Order { y = 9; x = 8; e2 = Empty {}; z = Empty {} })
+    if ord.x != 8 || ord.y != 9 { return 16 }
+    var empty: Empty = @eval(Empty {})
+    _ = empty
+    var empties: [Empty, 2] = @eval(@fill(Empty {}, 2))
+    _ = empties
+    var sl: [i32] = @eval(@zero([i32]))
+    if sl.len != 0 { return 17 }
+    var ptr: *u8 = @eval(@cast(*u8, 0x1234))
+    if @cast(uint, ptr) != @cast(uint, 0x1234) { return 18 }
+    var neg: i32 = @eval(-7)
+    if neg != -7 { return 19 }
+    var str: *u8 = @eval("ok")
+    if str[0] != @cast(u8, 111) { return 20 }
+    if @eval("ok")[1] != @cast(u8, 107) { return 21 }
+
+    if take_arr(@eval([12, 13])) != 25 { return 22 }
+    var p: Pair = @eval(make_pair())
+    if p.a != 11 || p.b != 22 { return 23 }
+    if @eval(HoldsEmpty { b = 6; a = 5; e = Empty {} }).b != 6 { return 24 }
+    _ = @eval({})
+    if @copy_semantics() != 0 { return 25 }
+    return 0
+}

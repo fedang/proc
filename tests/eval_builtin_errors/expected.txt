@@ -5,4 +5,7 @@ main.lang:3: error: Variable 'n' is not available at compile time
 main.lang:4: error: Expected 1 argument or a block
     4 |     var b = @eval()
       |             ^~~~~~~
+main.lang:5: error: Unsupported compile-time type 'expr' in runtime context
+    5 |     _ = @eval(@quote(1))
+      |         ^~~~~~~~~~~~~~~~
 info: Failed semantic analysis

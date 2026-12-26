@@ -1,7 +1,13 @@
 === COMPILE EXIT: 1 ===
+main.lang:3: error: Cannot discard compile-time type '*expr'
+    3 |     _ = @zero(*expr)
+      |         ^~~~~~~~~~~~
 main.lang:6: error: Cannot apply binary operator to 'i32' and '*expr'
     6 |     v = @zero(*expr)
       |     ^~~~~~~~~~~~~~~~
+main.lang:11: error: Cannot discard compile-time type '*expr'
+   11 |     _ = @cast(*expr, &v)
+      |         ^~~~~~~~~~~~~~~~
 main.lang:12: error: Anonymous struct field 'a' has compile-time type 'expr'
    12 |     _ = struct { a = @zero(expr) }
       |                      ^~~~~~~~~~~

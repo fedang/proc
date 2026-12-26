@@ -2927,6 +2927,16 @@ checker_expr_discard(struct checker *state, struct expr_binop *expr)
         return false;
     }
 
+    if (!state->ct_depth &&
+        !type_is_invalid(expr->op_rhs->type) &&
+        type_is_comptime(expr->op_rhs->type)) {
+        report_error(&expr->op_rhs->span,
+                     "Cannot discard compile-time type '%pT'",
+                     expr->op_rhs->type);
+        expr->expr.type = type_get_invalid();
+        return false;
+    }
+
     if (!type_is_invalid(expr->op_rhs->type) &&
         !type_is_sized(expr->op_rhs->type)) {
         report_error(&expr->op_rhs->span,
