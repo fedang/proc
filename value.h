@@ -171,6 +171,10 @@ value_negate(struct value val)
 
 struct value value_make_aggregate(size_t count, const struct value *items);
 
+struct value value_zero(const struct type *type);
+
+struct value value_clone(struct value val);
+
 bool value_fits_type(struct value val, const struct type *type);
 
 void value_format(FILE *out, const struct value *val);

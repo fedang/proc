@@ -1,0 +1,45 @@
+struct Layout {
+    first: i32
+    second: i32
+}
+
+macro aggregates(): expr {
+    var arr: [i32, 3] = [1, 2, 3]
+    arr[1] = 5
+    arr[2] += 4
+    if arr[0] + arr[1] + arr[2] != 13 { return @quote(1) }
+
+    var nested: [[i32, 2], 2] = [[1, 2], [3, 4]]
+    nested[1][0] = 9
+    if nested[1][0] != 9 || nested[0][1] != 2 { return @quote(2) }
+
+    var zeroed: [i32, 3] = @zero([i32, 3])
+    if zeroed[0] != 0 || zeroed[2] != 0 { return @quote(3) }
+
+    var filled: [i32, 4] = @fill(7, 4)
+    if filled[0] != 7 || filled[3] != 7 { return @quote(4) }
+    filled[2] = 3
+    if filled[2] != 3 || filled[3] != 7 { return @quote(5) }
+
+    var copy: [i32, 4] = filled
+    copy[0] = 1
+    if filled[0] != 7 || copy[0] != 1 { return @quote(6) }
+
+    var s: Layout = Layout { second = 4; first = 2 }
+    if s.first != 2 || s.second != 4 { return @quote(7) }
+    s.second = s.second + s.first
+    if s.second != 6 { return @quote(8) }
+
+    var partial: Layout = Layout { second = 8 }
+    if partial.first != 0 || partial.second != 8 { return @quote(9) }
+
+    var anon: struct { a: i32; b: i32 } = struct { b = 2; a = 1 }
+    if anon.a != 1 || anon.b != 2 { return @quote(10) }
+
+    return @quote(0)
+}
+
+proc main(): i32 {
+    @aggregates()
+    return @aggregates()
+}

@@ -116,24 +116,75 @@ eval_normalize_bits(struct type *type, uint64_t bits)
     }
 }
 
-static enum eval_status
-eval_lvalue(struct eval *state, struct expr *expr, struct value **out)
-{
-    struct value *slot;
-
-    if (!EXPR_IS_IDENT(expr))
-        return EVAL_NOT_CONST;
-
-    slot = eval_env_lookup(state, EXPR_AS_IDENT(expr)->sym);
-    if (!slot)
-        return EVAL_NOT_CONST;
-
-    *out = slot;
-    return EVAL_OK;
-}
-
 static enum eval_status eval_expr(struct eval *state, struct expr *expr,
                                   struct value *out);
+
+static enum eval_status
+eval_lvalue(struct eval *state, struct expr *expr,
+            struct value **out)
+{
+    struct value *base, idx_val, *slot;
+    struct expr_index *index;
+    struct expr_access *access;
+    enum eval_status status;
+    int64_t idx;
+    size_t field;
+
+    switch (expr->tag) {
+        case EXPR_IDENT:
+            slot = eval_env_lookup(state, EXPR_AS_IDENT(expr)->sym);
+            if (!slot)
+                return EVAL_NOT_CONST;
+            *out = slot;
+            return EVAL_OK;
+
+        case EXPR_INDEX:
+            index = EXPR_AS_INDEX(expr);
+            status = eval_lvalue(state, index->op, &base);
+            if (status != EVAL_OK)
+                return status;
+
+            if (!VALUE_IS_AGGREGATE(*base))
+                return EVAL_NOT_CONST;
+
+            status = eval_expr(state, index->index, &idx_val);
+            if (status != EVAL_OK)
+                return status;
+            if (!VALUE_IS_INTEGER(idx_val))
+                return EVAL_NOT_CONST;
+
+            idx = value_to_i64(idx_val);
+            if (idx < 0 || (size_t)idx >= base->agg.count) {
+                report_error(&expr->span,
+                             "Index %" PRId64 " out of bounds in compile-time evaluation",
+                             idx);
+                return EVAL_ERROR;
+            }
+
+            *out = &base->agg.items[idx];
+            return EVAL_OK;
+
+        case EXPR_ACCESS:
+            access = EXPR_AS_ACCESS(expr);
+            status = eval_lvalue(state, access->op, &base);
+            if (status != EVAL_OK)
+                return status;
+
+            if (!VALUE_IS_AGGREGATE(*base) ||
+                !TYPE_IS_STRUCT(access->op->type))
+                return EVAL_NOT_CONST;
+
+            field = access->index;
+            if (field >= base->agg.count)
+                return EVAL_NOT_CONST;
+
+            *out = &base->agg.items[field];
+            return EVAL_OK;
+
+        default:
+            return EVAL_NOT_CONST;
+    }
+}
 
 static enum eval_status
 eval_expr_unop(struct eval *state, struct expr_unop *expr,
@@ -499,7 +550,7 @@ eval_expr_assign(struct eval *state, struct expr_binop *expr,
         return status;
 
     if (expr->binop == BINOP_SET) {
-        *slot = rhs;
+        *slot = value_clone(rhs);
         *out = value_make_void();
         return EVAL_OK;
     }
@@ -707,6 +758,14 @@ eval_expr_access(struct eval *state, struct expr_access *expr,
         return EVAL_OK;
     }
 
+    if (TYPE_IS_STRUCT(expr->op->type) || TYPE_IS_RANGE(expr->op->type)) {
+        INVARIANT(VALUE_IS_AGGREGATE(op));
+        if (expr->index >= op.agg.count)
+            return EVAL_NOT_CONST;
+        *out = op.agg.items[expr->index];
+        return EVAL_OK;
+    }
+
     return EVAL_NOT_CONST;
 }
 
@@ -715,13 +774,54 @@ eval_expr_array(struct eval *state, struct expr_array *expr,
                 struct value *out)
 {
     enum eval_status status;
+    struct value item;
     size_t i;
 
     *out = value_make_aggregate(expr->args_count, NULL);
     for (i = 0; i < expr->args_count; i++) {
-        status = eval_expr(state, expr->args[i], &out->agg.items[i]);
+        status = eval_expr(state, expr->args[i], &item);
         if (status != EVAL_OK)
             return status;
+        out->agg.items[i] = value_clone(item);
+    }
+
+    return EVAL_OK;
+}
+
+static enum eval_status
+eval_expr_struct(struct eval *state, struct expr_struct *expr,
+                 struct value *out)
+{
+    struct type *type;
+    struct value item;
+    struct struct_init *init;
+    enum eval_status status;
+    unsigned index;
+    size_t i, j;
+
+    type = expr->expr.type;
+    if (!type || !TYPE_IS_STRUCT(type))
+        return EVAL_NOT_CONST;
+
+    *out = value_zero(type);
+    for (i = 0; i < expr->fields_count; i++) {
+        init = &expr->fields[i];
+
+        for (j = 0; j < type->strukt.fields_count; j++) {
+            if (type->strukt.fields[j].name == init->name)
+                break;
+        }
+        if (j == type->strukt.fields_count)
+            return EVAL_NOT_CONST;
+
+        index = type->strukt.fields[j].index;
+        INVARIANT(index < out->agg.count,
+                  "Struct field index is out of bounds");
+
+        status = eval_expr(state, init->value, &item);
+        if (status != EVAL_OK)
+            return status;
+        out->agg.items[index] = value_clone(item);
     }
 
     return EVAL_OK;
@@ -770,7 +870,7 @@ eval_expr_call(struct eval *state, struct expr_call *expr,
     eval_env_push(state, &env, false);
     for (i = 0; i < expr->args_count; i++) {
         named.sym = proc->args[i].sym;
-        named.value = args[i];
+        named.value = value_clone(args[i]);
         eval_env_bind(state, named);
     }
     scratch_end(&scratch);
@@ -838,7 +938,7 @@ eval_expr_block(struct eval *state, struct expr_block *expr,
 
             if (var->sym != symbol_underscore) {
                 named.sym = var->sym;
-                named.value = val;
+                named.value = value_clone(val);
                 eval_env_bind(state, named);
             }
         } else {
@@ -1210,8 +1310,9 @@ eval_expr_macro(struct eval *state, struct expr_macro *expr,
                 struct value *out)
 {
     enum eval_status status;
-    struct value op;
     struct expr *target, *quoted;
+    struct value op;
+    size_t i;
 
     switch (expr->macro->tag) {
         case MACRO_QUOTE:
@@ -1221,6 +1322,7 @@ eval_expr_macro(struct eval *state, struct expr_macro *expr,
             status = eval_quote_expr(state, target, &quoted, true);
             if (status != EVAL_OK)
                 return status;
+
             *out = value_make_expr(quoted);
             return EVAL_OK;
 
@@ -1232,28 +1334,24 @@ eval_expr_macro(struct eval *state, struct expr_macro *expr,
             return EVAL_OK;
 
         case MACRO_ZERO:
-            switch (expr->expr.type->tag) {
-                case TYPE_INT:
-                case TYPE_UINT:
-                case TYPE_PTR:
-                    *out = value_from_u64(0);
-                    return EVAL_OK;
+        case MACRO_UNDEF:
+            *out = value_zero(expr->expr.type);
+            return VALUE_IS_INVALID(*out) ? EVAL_NOT_CONST : EVAL_OK;
 
-                case TYPE_BOOL:
-                    *out = value_make_bool(false);
-                    return EVAL_OK;
+        case MACRO_FILL:
+            INVARIANT(!expr->body && expr->args_count > 1 && expr->args_count <= 2);
+            if (!TYPE_IS_ARRAY(expr->expr.type))
+                return EVAL_NOT_CONST;
 
-                case TYPE_VOID:
-                    *out = value_make_void();
-                    return EVAL_OK;
+            status = eval_expr(state, expr->args[0], &op);
+            if (status != EVAL_OK)
+                return status;
 
-                case TYPE_SLICE:
-                    *out = value_make_aggregate(0, NULL);
-                    return EVAL_OK;
-
-                default:
-                    return EVAL_NOT_CONST;
+            *out = value_make_aggregate(expr->expr.type->array.count, NULL);
+            for (i = 0; i < out->agg.count; i++) {
+                out->agg.items[i] = value_clone(op);
             }
+            return EVAL_OK;
 
         case MACRO_CAST:
             status = eval_expr(state, expr->args[1], &op);
@@ -1373,6 +1471,9 @@ eval_expr(struct eval *state, struct expr *expr, struct value *out)
 
         case EXPR_ARRAY:
             return eval_expr_array(state, EXPR_AS_ARRAY(expr), out);
+
+        case EXPR_STRUCT:
+            return eval_expr_struct(state, EXPR_AS_STRUCT(expr), out);
 
         case EXPR_CALL:
             return eval_expr_call(state, EXPR_AS_CALL(expr), out);
