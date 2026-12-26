@@ -54,6 +54,7 @@ binding_make(struct scope *scope, struct symbol *sym,
     bind->validate = decl ? VALIDATE_NONE : VALIDATE_DONE;
     bind->scope = scope;
     bind->decl = decl;
+    bind->local_decl = decl;
     bind->kind = kind;
     bind->flags = flags;
 

@@ -29,12 +29,11 @@ sig_binding_visible(const struct scope *scope, struct binding *bind,
                "Module '%pS' is sealed by signature declared here",
                bind->scope->name);
 
-    orig = bind->orig_decl ? bind->orig_decl : bind->decl;
-    if (orig) {
-        report_info(&orig->span,
-                   "Symbol '%pS' was declared in module '%pS' here",
-                   bind->sym, bind->scope->name);
-    }
+    INVARIANT(bind->decl, "Sealed binding is missing its declaration");
+    orig = bind->decl;
+    report_info(&orig->span,
+               "Symbol '%pS' was declared in module '%pS' here",
+               bind->sym, bind->scope->name);
 
     return false;
 
@@ -54,7 +53,9 @@ sig_forward_types(struct scope *scope, struct scope *sig_scope)
         if (!bind_is_type(sig_bind) || sig_bind->resolve != RESOLVE_DONE)
             continue;
 
-        if (sig_bind->decl && DECL_IS_TYPE(sig_bind->decl)) {
+        INVARIANT(sig_bind->decl,
+                  "Signature type binding is missing its declaration");
+        if (DECL_IS_TYPE(sig_bind->decl)) {
             d_type = DECL_AS_TYPE(sig_bind->decl);
             if (!d_type->type)
                 continue;
@@ -68,12 +69,10 @@ sig_forward_types(struct scope *scope, struct scope *sig_scope)
          * bound directly, otherwise delay resolution to rebind opaques
          */
         bind = scope_push(scope, sig_bind->sym, sig_bind->kind,
-                          sig_bind->decl, sig_bind->flags);
+                          sig_bind->local_decl, sig_bind->flags);
+        bind->decl = sig_bind->decl;
         bind->type = SCOPE_IS_OPAQUE(sig_scope) ? NULL : sig_bind->type;
         bind->link_sym = sig_bind->link_sym;
-        bind->orig_decl = sig_bind->orig_decl
-                        ? sig_bind->orig_decl
-                        : sig_bind->decl;
 
         if (!SCOPE_IS_OPAQUE(sig_scope))
             bind->resolve = RESOLVE_DONE;

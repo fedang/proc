@@ -1613,7 +1613,11 @@ checker_resolve_import(struct checker *state, struct binding *bind)
     struct expr *path;
     struct binding *orig_bind;
 
-    import = DECL_AS_IMPORT(bind->decl);
+    INVARIANT(bind->local_decl &&
+              DECL_IS_IMPORT(bind->local_decl),
+              "Import binding has no local import declaration");
+
+    import = DECL_AS_IMPORT(bind->local_decl);
     if (!import->resolved) {
         import->resolved = true;
 
@@ -1622,7 +1626,7 @@ checker_resolve_import(struct checker *state, struct binding *bind)
              : import->expr;
 
         import->target_scope = checker_eval_import(state, bind->scope, path,
-                                                   bind->decl);
+                                                   bind->local_decl);
     }
 
     if (!import->target_scope) {
@@ -1641,13 +1645,13 @@ checker_resolve_import(struct checker *state, struct binding *bind)
 
         bind->kind = kind_get_module();
         bind->module = &DECL_AS_MODULE(import->target_scope->decl)->module;
-        bind->orig_decl = import->target_scope->decl;
+        bind->decl = import->target_scope->decl;
         // XXX: Check binding flags propagation
         BIND_CLEAR_FLAG(bind, BIND_SEALED);
         return true;
     }
 
-    if (!checker_resolve_seal(state, bind->decl->span,
+    if (!checker_resolve_seal(state, bind->local_decl->span,
                               state->curr_scope, import->target_scope)) {
         bind->kind = kind_get_invalid();
         return false;
@@ -1655,19 +1659,20 @@ checker_resolve_import(struct checker *state, struct binding *bind)
 
     orig_bind = scope_lookup_local(import->target_scope, bind->import_sym);
     if (!orig_bind) {
-        report_error(&bind->decl->span,
+        report_error(&bind->local_decl->span,
                      "Module '%pS' has no member named '%pS'",
                      import->target_scope->name, bind->import_sym);
         bind->kind = kind_get_invalid();
         return false;
     }
 
-    if (!checker_binding_visible(state, orig_bind, bind->decl->span)) {
+    if (!checker_binding_visible(state, orig_bind, bind->local_decl->span)) {
         bind->kind = kind_get_invalid();
         return false;
     }
 
-    if (!checker_resolve_binding_span(state, orig_bind, &bind->decl->span)) {
+    if (!checker_resolve_binding_span(state, orig_bind,
+                                      &bind->local_decl->span)) {
         bind->kind = kind_get_invalid();
         return false;
     }
@@ -1680,7 +1685,8 @@ checker_resolve_import(struct checker *state, struct binding *bind)
     } else if (bind_is_macro(orig_bind)) {
         bind->macro = orig_bind->macro;
     } else if (bind_has_type(orig_bind)) {
-        bind->type = checker_binding_type(state, orig_bind, bind->decl->span);
+        bind->type = checker_binding_type(state, orig_bind,
+                                          bind->local_decl->span);
         if (!bind->type) {
             bind->kind = kind_get_invalid();
             return false;
@@ -1700,9 +1706,9 @@ checker_resolve_import(struct checker *state, struct binding *bind)
     }
 
     bind->link_sym = orig_bind->link_sym;
-    bind->orig_decl = orig_bind->orig_decl
-                    ? orig_bind->orig_decl
-                    : orig_bind->decl;
+    INVARIANT(orig_bind->decl,
+              "Imported binding is missing its declaration");
+    bind->decl = orig_bind->decl;
 
     if (BIND_IS_SEALED(bind)) {
         bind->flags = orig_bind->flags;
@@ -1956,12 +1962,13 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
         if (BIND_IS_FORWARDED(bind))
             return true;
 
-        INVARIANT(bind->decl, "Primitive binding should not be pending");
-        report_error(span ? span : &bind->decl->span,
+        INVARIANT(bind->local_decl,
+                  "Non-builtin binding is missing its local declaration");
+        report_error(span ? span : &bind->local_decl->span,
                      "Cyclic definition involving symbol '%pS'",
                      bind->sym);
 
-        report_info(&bind->decl->span,
+        report_info(&bind->local_decl->span,
                     "Symbol '%pS' was originally declared here",
                     bind->sym);
 
@@ -1978,7 +1985,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
      */
     bind->resolve = RESOLVE_PENDING;
 
-    switch (bind->decl->tag) {
+    switch (bind->local_decl->tag) {
         case DECL_TYPE:
             d_type = DECL_AS_TYPE(bind->decl);
             if (!d_type->type && !d_type->type_expr)
@@ -2326,7 +2333,8 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
             break;
 
         default:
-            IMPOSSIBLE("Unexpected declaration tag: %d", bind->decl->tag);
+            IMPOSSIBLE("Unexpected declaration tag: %d",
+                       bind->local_decl->tag);
     }
 
     state->curr_scope = saved;
@@ -3349,7 +3357,9 @@ checker_expr_call(struct checker *state, struct expr_call *expr)
                      proc->proc.args_count, expr->args_count);
 
         bind = expr_get_binding(expr->op);
-        if (bind && bind->decl) {
+        if (bind) {
+            INVARIANT(bind->decl,
+                      "Procedure binding is missing its declaration");
             report_info(&bind->decl->span,
                         "Procedure '%pS' was declared here",
                         bind->sym);
@@ -5183,11 +5193,11 @@ checker_register_binding(struct checker *state, struct decl *decl,
     report_error(&decl->span,
                  "Redefinition of symbol '%pS'", sym);
 
-    if (bind->decl) {
-        report_info(&bind->decl->span,
-                    "Symbol '%pS' was originally declared here",
-                    bind->sym);
-    }
+    INVARIANT(bind->local_decl,
+              "Existing binding is missing its local declaration");
+    report_info(&bind->local_decl->span,
+                "Symbol '%pS' was originally declared here",
+                bind->sym);
     return false;
 }
 
@@ -6058,7 +6068,7 @@ checker_validate_binding_span(struct checker *state, struct binding *bind,
 {
     struct decl_module *mod;
     struct scope *saved;
-    bool ok;
+    bool ok = true;
 
     if (bind->validate == VALIDATE_DONE)
         return true;
@@ -6072,24 +6082,27 @@ checker_validate_binding_span(struct checker *state, struct binding *bind,
         return false;
     }
 
-    INVARIANT(bind->decl, "Binding has no declaration");
+    INVARIANT(bind->local_decl,
+              "Non-builtin binding is missing its local declaration");
 
-    if (DECL_IS_IMPORT(bind->decl)) {
+    if (DECL_IS_IMPORT(bind->local_decl)) {
         if (!bind_is_valid(bind)) {
             bind->validate = VALIDATE_INVALID;
             return false;
         }
 
-        ok = true;
-        if (bind->orig_decl && bind->orig_decl->bind) {
-            ok = checker_validate_binding_span(state, bind->orig_decl->bind,
+        INVARIANT(bind->decl,
+                  "Import binding is missing its target declaration");
+
+        if (bind->decl->bind) {
+            ok = checker_validate_binding_span(state, bind->decl->bind,
                                                span);
-        } else if (bind->orig_decl && DECL_IS_MODULE(bind->orig_decl)) {
-            mod = DECL_AS_MODULE(bind->orig_decl);
+        } else if (DECL_IS_MODULE(bind->decl)) {
+            mod = DECL_AS_MODULE(bind->decl);
             if (mod->module.scope && mod->module.scope->file) {
                 ok = checker_validate_file(state, mod->module.scope->file);
             } else {
-                ok = checker_validate_decl(state, bind->orig_decl);
+                ok = checker_validate_decl(state, bind->decl);
             }
         }
 
@@ -6098,22 +6111,23 @@ checker_validate_binding_span(struct checker *state, struct binding *bind,
     }
 
     if (bind->validate == VALIDATE_PENDING) {
-        if (DECL_IS_MODULE(bind->decl) || DECL_IS_PROC(bind->decl))
+        if (DECL_IS_MODULE(bind->local_decl) ||
+            DECL_IS_PROC(bind->local_decl))
             return true;
 
-        if (DECL_IS_MACRO(bind->decl)) {
-            report_error(span ? span : &bind->decl->span,
+        if (DECL_IS_MACRO(bind->local_decl)) {
+            report_error(span ? span : &bind->local_decl->span,
                          "Recursive macro expansion of '@%pS'",
                          bind->sym);
             bind->validate = VALIDATE_INVALID;
             return false;
         }
 
-        report_error(span ? span : &bind->decl->span,
+        report_error(span ? span : &bind->local_decl->span,
                      "Cyclic definition involving symbol '%pS'",
                      bind->sym);
 
-        report_info(&bind->decl->span,
+        report_info(&bind->local_decl->span,
                     "Symbol '%pS' was originally declared here",
                     bind->sym);
 
@@ -6152,7 +6166,9 @@ checker_validate_module(struct checker *state, struct decl_module *mod)
     state->curr_scope = scope;
 
     for (bind = scope->head; bind != NULL; bind = bind->next) {
-        if (bind->decl && DECL_IS_IMPORT(bind->decl))
+        INVARIANT(bind->local_decl,
+                  "Module binding is missing its local declaration");
+        if (DECL_IS_IMPORT(bind->local_decl))
             continue;
 
         if (!checker_validate_binding(state, bind))

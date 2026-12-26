@@ -72,7 +72,7 @@ struct binding {
         struct macro *macro;
     };
     struct decl *decl;
-    struct decl *orig_decl;
+    struct decl *local_decl;
     int flags;
     struct binding *next;
 };
