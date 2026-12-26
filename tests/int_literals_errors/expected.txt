@@ -26,13 +26,25 @@ main.lang:9: error: Integer overflow in constant expression
 main.lang:6: error: Shift amount out of bounds in constant expression
     6 | var bad_shl1: u64 = 1 << 64
       |                     ^~~~~~~
+main.lang:6: info: Global variable 'bad_shl1' does not have a constant initializer
+    6 | var bad_shl1: u64 = 1 << 64
+      |                     ^~~~~~~
 main.lang:10: error: Integer overflow in constant expression
+   10 | var bad_neg: i64 = -(-9223372036854775808)
+      |                    ^~~~~~~~~~~~~~~~~~~~~~~
+main.lang:10: info: Global variable 'bad_neg' does not have a constant initializer
    10 | var bad_neg: i64 = -(-9223372036854775808)
       |                    ^~~~~~~~~~~~~~~~~~~~~~~
 main.lang:11: error: Integer overflow in constant expression
    11 | var bad_div: i64 = -9223372036854775808 / -1
       |                    ^~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:11: info: Global variable 'bad_div' does not have a constant initializer
+   11 | var bad_div: i64 = -9223372036854775808 / -1
+      |                    ^~~~~~~~~~~~~~~~~~~~~~~~~
 main.lang:12: error: Integer overflow in constant expression
+   12 | var bad_mod: i64 = -9223372036854775808 % -1
+      |                    ^~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:12: info: Global variable 'bad_mod' does not have a constant initializer
    12 | var bad_mod: i64 = -9223372036854775808 % -1
       |                    ^~~~~~~~~~~~~~~~~~~~~~~~~
 main.lang:15: error: Integer literal '9223372036854775808' out of range for 'i64'

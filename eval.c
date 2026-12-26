@@ -16,12 +16,21 @@
         (state)->fuel--; \
     } while (false)
 
+#define EVAL_UNSUPPORTED(state, span, ...) \
+    do { \
+        if (!(state)->strict) \
+            return EVAL_NOT_CONST; \
+        report_error((span), __VA_ARGS__); \
+        return EVAL_ERROR; \
+    } while (false)
+
 void
 eval_init(struct eval *state)
 {
     state->env = NULL;
     state->fuel = 0;
     state->depth = 0;
+    state->strict = false;
 }
 
 void
@@ -123,8 +132,10 @@ static enum eval_status
 eval_aggregate_slot(struct eval *state, struct span span, struct value *agg,
                     int64_t index, struct value **out)
 {
-    if (!VALUE_IS_AGGREGATE(*agg))
-        return EVAL_NOT_CONST;
+    if (!VALUE_IS_AGGREGATE(*agg)) {
+        EVAL_UNSUPPORTED(state, &span,
+                         "Expected an aggregate value in compile-time evaluation");
+    }
 
     if (index < 0 || (size_t)index >= agg->agg.count) {
         report_error(&span,
@@ -150,8 +161,11 @@ eval_lvalue(struct eval *state, struct expr *expr,
     switch (expr->tag) {
         case EXPR_IDENT:
             slot = eval_env_lookup(state, EXPR_AS_IDENT(expr)->sym);
-            if (!slot)
-                return EVAL_NOT_CONST;
+            if (!slot) {
+                EVAL_UNSUPPORTED(state, &expr->span,
+                                 "Cannot assign to '%pS' in compile-time evaluation",
+                                 EXPR_AS_IDENT(expr)->sym);
+            }
             *out = slot;
             return EVAL_OK;
 
@@ -164,9 +178,11 @@ eval_lvalue(struct eval *state, struct expr *expr,
             status = eval_expr(state, index->index, &idx_val);
             if (status != EVAL_OK)
                 return status;
-            if (!VALUE_IS_INTEGER(idx_val))
-                return EVAL_NOT_CONST;
 
+            if (!VALUE_IS_INTEGER(idx_val)) {
+                EVAL_UNSUPPORTED(state, &index->index->span,
+                                 "Index expression must be an integer in compile-time evaluation");
+            }
             idx = value_to_i64(idx_val);
             return eval_aggregate_slot(state, expr->span, base,
                                        idx, out);
@@ -177,14 +193,16 @@ eval_lvalue(struct eval *state, struct expr *expr,
             if (status != EVAL_OK)
                 return status;
 
-            if (!TYPE_IS_STRUCT(access->op->type))
-                return EVAL_NOT_CONST;
-
+            if (!TYPE_IS_STRUCT(access->op->type)) {
+                EVAL_UNSUPPORTED(state, &expr->span,
+                                 "Only struct fields can be assigned in compile-time evaluation");
+            }
             return eval_aggregate_slot(state, expr->span, base,
                                        access->index, out);
 
         default:
-            return EVAL_NOT_CONST;
+            EVAL_UNSUPPORTED(state, &expr->span,
+                             "Cannot assign to this expression in compile-time evaluation");
     }
 }
 
@@ -239,7 +257,8 @@ eval_expr_unop(struct eval *state, struct expr_unop *expr,
             return EVAL_OK;
 
         default:
-            return EVAL_NOT_CONST;
+            EVAL_UNSUPPORTED(state, &expr->expr.span,
+                             "Unary operator is not supported in compile-time evaluation");
     }
 }
 
@@ -343,7 +362,8 @@ eval_untyped_arith(struct eval *state, struct expr_binop *expr,
             break;
 
         default:
-            return EVAL_NOT_CONST;
+            EVAL_UNSUPPORTED(state, &expr->expr.span,
+                             "Operator is not supported in compile-time evaluation");
     }
 
     if (neg) {
@@ -465,7 +485,8 @@ eval_binop_arith(struct eval *state, struct expr_binop *expr,
             break;
 
         default:
-            return EVAL_NOT_CONST;
+            EVAL_UNSUPPORTED(state, &expr->expr.span,
+                             "Operator is not supported in compile-time evaluation");
     }
 
     *out = eval_normalize_bits(expr->expr.type, result);
@@ -518,7 +539,8 @@ eval_binop_compare(struct eval *state, struct expr_binop *expr,
             return EVAL_OK;
 
         default:
-            return EVAL_NOT_CONST;
+            EVAL_UNSUPPORTED(state, &expr->expr.span,
+                             "Comparison operator is not supported in compile-time evaluation");
     }
 }
 
@@ -529,9 +551,6 @@ eval_expr_assign(struct eval *state, struct expr_binop *expr,
     struct value *slot, rhs, lhs, result;
     struct expr_binop op;
     enum eval_status status;
-
-    if (!state->env)
-        return EVAL_NOT_CONST;
 
     if (EXPR_IS_IDENT(expr->op_lhs) &&
         EXPR_AS_IDENT(expr->op_lhs)->sym == symbol_underscore) {
@@ -558,8 +577,10 @@ eval_expr_assign(struct eval *state, struct expr_binop *expr,
     }
 
     lhs = *slot;
-    if (lhs.tag != VALUE_INTEGER || rhs.tag != VALUE_INTEGER)
-        return EVAL_NOT_CONST;
+    if (lhs.tag != VALUE_INTEGER || rhs.tag != VALUE_INTEGER) {
+        EVAL_UNSUPPORTED(state, &expr->expr.span,
+                         "Compound assignment requires integer operands in compile-time evaluation");
+    }
 
     op = *expr;
     op.expr.type = expr->op_lhs->type;
@@ -660,21 +681,29 @@ eval_expr_binop(struct eval *state, struct expr_binop *expr,
     }
 
     if (expr->binop >= BINOP_EQ && expr->binop <= BINOP_LTEQ) {
-        if (lhs.tag != VALUE_INTEGER && lhs.tag != VALUE_BOOL)
-            return EVAL_NOT_CONST;
+        if (lhs.tag != VALUE_INTEGER && lhs.tag != VALUE_BOOL) {
+            EVAL_UNSUPPORTED(state, &expr->op_lhs->span,
+                             "Comparison operands must be integer or bool in compile-time evaluation");
+        }
 
-        if (rhs.tag != VALUE_INTEGER && rhs.tag != VALUE_BOOL)
-            return EVAL_NOT_CONST;
+        if (rhs.tag != VALUE_INTEGER && rhs.tag != VALUE_BOOL) {
+            EVAL_UNSUPPORTED(state, &expr->op_rhs->span,
+                             "Comparison operands must be integer or bool in compile-time evaluation");
+        }
 
         return eval_binop_compare(state, expr, lhs, rhs, out);
     }
 
     INVARIANT(expr->binop != BINOP_COLON && expr->binop != BINOP_ARROW);
-    if (expr->binop == BINOP_RANGE)
-        return EVAL_NOT_CONST;
+    if (expr->binop == BINOP_RANGE) {
+        EVAL_UNSUPPORTED(state, &expr->expr.span,
+                         "Range expressions are not supported in compile-time evaluation");
+    }
 
-    if (lhs.tag != VALUE_INTEGER || rhs.tag != VALUE_INTEGER)
-        return EVAL_NOT_CONST;
+    if (lhs.tag != VALUE_INTEGER || rhs.tag != VALUE_INTEGER) {
+        EVAL_UNSUPPORTED(state, &expr->expr.span,
+                         "Arithmetic operands must be integers in compile-time evaluation");
+    }
 
     return eval_binop_arith(state, expr, lhs, rhs, out);
 }
@@ -689,8 +718,11 @@ eval_expr_ident(struct eval *state, struct expr_ident *expr,
 
     bind = expr->bind;
     if (bind) {
-        if (!bind->decl || !DECL_IS_VAR(bind->decl))
-            return EVAL_NOT_CONST;
+        if (!bind->decl || !DECL_IS_VAR(bind->decl)) {
+            EVAL_UNSUPPORTED(state, &expr->expr.span,
+                             "Cannot evaluate '%pS' at compile time",
+                             expr->sym);
+        }
 
         var = DECL_AS_VAR(bind->decl);
         INVARIANT(var->value != NULL);
@@ -698,12 +730,17 @@ eval_expr_ident(struct eval *state, struct expr_ident *expr,
             *out = var->value->ctval;
             return EVAL_OK;
         }
-        return EVAL_NOT_CONST;
+        EVAL_UNSUPPORTED(state, &expr->expr.span,
+                         "Variable '%pS' is not a compile-time constant",
+                         expr->sym);
     }
 
     slot = eval_env_lookup(state, expr->sym);
-    if (!slot)
-        return EVAL_NOT_CONST;
+    if (!slot) {
+        EVAL_UNSUPPORTED(state, &expr->expr.span,
+                         "Variable '%pS' is not available at compile time",
+                         expr->sym);
+    }
 
     *out = *slot;
     return EVAL_OK;
@@ -721,15 +758,19 @@ eval_expr_index(struct eval *state, struct expr_index *expr,
     if (status != EVAL_OK)
         return status;
 
-    if (!VALUE_IS_AGGREGATE(op))
-        return EVAL_NOT_CONST;
+    if (!VALUE_IS_AGGREGATE(op)) {
+        EVAL_UNSUPPORTED(state, &expr->op->span,
+                         "Cannot index a non-aggregate value in compile-time evaluation");
+    }
 
     status = eval_expr(state, expr->index, &idx);
     if (status != EVAL_OK)
         return status;
 
-    if (!VALUE_IS_INTEGER(idx))
-        return EVAL_NOT_CONST;
+    if (!VALUE_IS_INTEGER(idx)) {
+        EVAL_UNSUPPORTED(state, &expr->index->span,
+                         "Index expression must be an integer in compile-time evaluation");
+    }
 
     index = value_to_i64(idx);
     status = eval_aggregate_slot(state, expr->expr.span, &op, index, &slot);
@@ -766,7 +807,8 @@ eval_expr_access(struct eval *state, struct expr_access *expr,
         return EVAL_OK;
     }
 
-    return EVAL_NOT_CONST;
+    EVAL_UNSUPPORTED(state, &expr->expr.span,
+                     "This field access is not supported in compile-time evaluation");
 }
 
 static enum eval_status
@@ -800,8 +842,10 @@ eval_expr_struct(struct eval *state, struct expr_struct *expr,
     size_t i, j;
 
     type = expr->expr.type;
-    if (!type || !TYPE_IS_STRUCT(type))
-        return EVAL_NOT_CONST;
+    if (!TYPE_IS_STRUCT(type)) {
+        EVAL_UNSUPPORTED(state, &expr->expr.span,
+                         "Expected a struct expression in compile-time evaluation");
+    }
 
     *out = value_zero(type);
     for (i = 0; i < expr->fields_count; i++) {
@@ -811,8 +855,11 @@ eval_expr_struct(struct eval *state, struct expr_struct *expr,
             if (type->strukt.fields[j].name == init->name)
                 break;
         }
-        if (j == type->strukt.fields_count)
-            return EVAL_NOT_CONST;
+        if (j == type->strukt.fields_count) {
+            EVAL_UNSUPPORTED(state, &init->name_expr->span,
+                             "Unknown struct field '%pS' in compile-time evaluation",
+                             init->name);
+        }
 
         index = type->strukt.fields[j].index;
         INVARIANT(index < out->agg.count,
@@ -841,12 +888,29 @@ eval_expr_call(struct eval *state, struct expr_call *expr,
     size_t i;
 
     bind = expr_get_binding(expr->op);
-    if (!bind || !bind->decl || !DECL_IS_PROC(bind->decl))
-        return EVAL_NOT_CONST;
+    if (!bind || !bind->decl || !DECL_IS_PROC(bind->decl)) {
+        EVAL_UNSUPPORTED(state, &expr->expr.span,
+                         "Cannot call this expression at compile time");
+    }
 
     proc = DECL_AS_PROC(bind->decl);
-    if (!proc->body || expr->args_count != proc->args_count)
-        return EVAL_NOT_CONST;
+    if (!proc->body) {
+        EVAL_UNSUPPORTED(state, &expr->expr.span,
+                         "Procedure '%pS' has no body and cannot be evaluated",
+                         proc->sym);
+    }
+
+    if (!proc->body->type || type_is_invalid(proc->body->type)) {
+        EVAL_UNSUPPORTED(state, &expr->expr.span,
+                         "Procedure '%pS' has not been typechecked at compile time",
+                         proc->sym);
+    }
+
+    if (expr->args_count != proc->args_count) {
+        EVAL_UNSUPPORTED(state, &expr->expr.span,
+                         "Procedure '%pS' argument count does not match",
+                         proc->sym);
+    }
 
     if (state->depth >= MAX_EVAL_DEPTH) {
         report_error(&expr->expr.span,
@@ -928,8 +992,10 @@ eval_expr_block(struct eval *state, struct expr_block *expr,
         } else if (DECL_IS_VAR(item)) {
             var = DECL_AS_VAR(item);
             if (!var->value) {
-                status = EVAL_NOT_CONST;
-                goto done;
+                eval_env_pop(state);
+                EVAL_UNSUPPORTED(state, &var->decl.span,
+                                 "Variable '%pS' requires an initializer in compile-time evaluation",
+                                 var->sym);
             }
 
             status = eval_expr(state, var->value, &val);
@@ -942,8 +1008,9 @@ eval_expr_block(struct eval *state, struct expr_block *expr,
                 eval_env_bind(state, named);
             }
         } else {
-            status = EVAL_NOT_CONST;
-            goto done;
+            eval_env_pop(state);
+            EVAL_UNSUPPORTED(state, &item->span,
+                             "Declaration is not supported in compile-time evaluation");
         }
     }
 
@@ -1031,7 +1098,8 @@ eval_quote_decl(struct eval *state, struct decl *decl,
             break;
 
         default:
-            return EVAL_NOT_CONST;
+            EVAL_UNSUPPORTED(state, &decl->span,
+                             "Cannot quote this declaration at compile time");
     }
 
     decl_set_span(copy, decl->span);
@@ -1293,11 +1361,14 @@ eval_quote_expr(struct eval *state, struct expr *expr,
             break;
 
         default:
-            return EVAL_NOT_CONST;
+            EVAL_UNSUPPORTED(state, &expr->span,
+                             "Cannot quote this expression at compile time");
     }
 
-    if (!copy)
-        return EVAL_NOT_CONST;
+    if (!copy) {
+        EVAL_UNSUPPORTED(state, &expr->span,
+                         "Cannot quote this expression at compile time");
+    }
 
     expr_set_span(copy, expr->span);
     expr_set_attrs(copy, expr->attrs);
@@ -1336,12 +1407,19 @@ eval_expr_macro(struct eval *state, struct expr_macro *expr,
         case MACRO_ZERO:
         case MACRO_UNDEF:
             *out = value_zero(expr->expr.type);
-            return VALUE_IS_INVALID(*out) ? EVAL_NOT_CONST : EVAL_OK;
+            if (VALUE_IS_INVALID(*out)) {
+                EVAL_UNSUPPORTED(state, &expr->expr.span,
+                                 "Cannot evaluate '@%pS' for this type at compile time",
+                                 expr_path_leaf(expr->callee));
+            }
+            return EVAL_OK;
 
         case MACRO_FILL:
             INVARIANT(!expr->body && expr->args_count >= 1 && expr->args_count <= 2);
-            if (!TYPE_IS_ARRAY(expr->expr.type))
-                return EVAL_NOT_CONST;
+            if (!TYPE_IS_ARRAY(expr->expr.type)) {
+                EVAL_UNSUPPORTED(state, &expr->expr.span,
+                                 "Expected an array type for @fill in compile-time evaluation");
+            }
 
             status = eval_expr(state, expr->args[0], &op);
             if (status != EVAL_OK)
@@ -1363,7 +1441,8 @@ eval_expr_macro(struct eval *state, struct expr_macro *expr,
                     *out = op;
                     return EVAL_OK;
                 }
-                return EVAL_NOT_CONST;
+                EVAL_UNSUPPORTED(state, &expr->args[1]->span,
+                                 "Cannot evaluate @cast of this value at compile time");
             }
 
             switch (expr->expr.type->tag) {
@@ -1378,16 +1457,21 @@ eval_expr_macro(struct eval *state, struct expr_macro *expr,
                     return EVAL_OK;
 
                 default:
-                    return EVAL_NOT_CONST;
+                    EVAL_UNSUPPORTED(state, &expr->expr.span,
+                                     "Unsupported @cast target type in compile-time evaluation");
             }
 
         case MACRO_EXPAND:
-            if (!expr->expand)
-                return EVAL_NOT_CONST;
+            if (!expr->expand) {
+                EVAL_UNSUPPORTED(state, &expr->expr.span,
+                                 "Macro expansion is missing at compile time");
+            }
             return eval_expr(state, expr->expand, out);
 
         default:
-            return EVAL_NOT_CONST;
+            EVAL_UNSUPPORTED(state, &expr->expr.span,
+                             "Cannot evaluate builtin macro '@%pS' at compile time",
+                             expr_path_leaf(expr->callee));
     }
 }
 
@@ -1447,6 +1531,7 @@ eval_expr_while(struct eval *state, struct expr_while *expr,
 static enum eval_status
 eval_expr(struct eval *state, struct expr *expr, struct value *out)
 {
+    INVARIANT(expr->type && !type_is_invalid(expr->type));
     EVAL_BURN(state);
 
     switch (expr->tag) {
@@ -1502,7 +1587,8 @@ eval_expr(struct eval *state, struct expr *expr, struct value *out)
             return EVAL_CONTINUE;
 
         default:
-            return EVAL_NOT_CONST;
+            EVAL_UNSUPPORTED(state, &expr->span,
+                             "Expression is not supported in compile-time evaluation");
     }
 }
 

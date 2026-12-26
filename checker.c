@@ -5863,23 +5863,27 @@ checker_register_file(struct checker *state, struct modfile *file)
 }
 
 static bool
-checker_validate_var_init(struct checker *state, struct decl_var *var,
-                          struct expr *init)
+checker_validate_var(struct checker *state, struct decl_var *var)
 {
     enum eval_status status;
 
-    status = eval_try_ctval(&state->eval, init);
+    status = eval_try_ctval(&state->eval, var->value);
     switch (status) {
         case EVAL_OK:
             return true;
 
         case EVAL_NOT_CONST:
-            report_error(&init->span,
+            report_error(&var->value->span,
                          "Global variable '%pS' does not have a constant initializer",
                          var->sym);
             return false;
 
         case EVAL_ERROR:
+            if (!type_is_invalid(var->value->type)) {
+                report_info(&var->value->span,
+                             "Global variable '%pS' does not have a constant initializer",
+                             var->sym);
+            }
             return false;
 
         default:
@@ -5960,7 +5964,7 @@ checker_validate_decl(struct checker *state, struct decl *decl)
                 return false;
             }
 
-            ok = checker_validate_var_init(state, var, var->value);
+            ok = checker_validate_var(state, var);
             checker_local_end(state, &frame);
             return ok;
 

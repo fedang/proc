@@ -11,10 +11,19 @@ main.lang:6: error: Shift amount out of bounds in constant expression
 main.lang:1: error: Modulo by zero in constant expression
     1 | var bad_mod_u: u64 = 1 % 0
       |                      ^~~~~
+main.lang:1: info: Global variable 'bad_mod_u' does not have a constant initializer
+    1 | var bad_mod_u: u64 = 1 % 0
+      |                      ^~~~~
 main.lang:3: error: Shift amount out of bounds in constant expression
     3 | var bad_shl_typed: u8 = 1 << 8
       |                         ^~~~~~
+main.lang:3: info: Global variable 'bad_shl_typed' does not have a constant initializer
+    3 | var bad_shl_typed: u8 = 1 << 8
+      |                         ^~~~~~
 main.lang:4: error: Shift amount out of bounds in constant expression
+    4 | var bad_shr_typed: i64 = 1 >> -1
+      |                          ^~~~~~~
+main.lang:4: info: Global variable 'bad_shr_typed' does not have a constant initializer
     4 | var bad_shr_typed: i64 = 1 >> -1
       |                          ^~~~~~~
 main.lang:8: error: Global variable 'bad_addr' does not have a constant initializer

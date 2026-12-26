@@ -32,6 +32,7 @@ struct eval {
     struct environ *env;
     unsigned fuel;
     unsigned depth;
+    bool strict;
 };
 
 void eval_init(struct eval *state);
