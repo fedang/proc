@@ -15,18 +15,10 @@ enum eval_status {
     EVAL_ERROR,
 };
 
-struct named {
-    struct symbol *sym;
-    struct value value;
-    unsigned slot;
-};
-
 struct environ {
     struct environ *parent;
-    struct named *vars;
-    size_t vars_count;
-    size_t vars_size;
-    bool local;
+    struct value *slots;
+    size_t slots_size;
 };
 
 struct eval {
@@ -38,13 +30,13 @@ struct eval {
 
 void eval_init(struct eval *state);
 
-void eval_env_push(struct eval *state, struct environ *env, bool local);
+void eval_env_push(struct eval *state, struct environ *env);
 
 void eval_env_pop(struct eval *state);
 
-void eval_env_bind(struct eval *state, struct named var);
+void eval_env_bind(struct eval *state, size_t slot, struct value value);
 
-struct value *eval_env_lookup(struct eval *state, struct symbol *sym);
+struct value *eval_env_lookup(struct eval *state, size_t slot);
 
 enum eval_status eval_value(struct eval *state, struct expr *expr,
                             struct value *out, bool strict);

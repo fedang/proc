@@ -39,7 +39,7 @@ irgen_alloc_slot(struct irgen *state, unsigned slot, struct irval val)
     size_t size;
 
     if (slot >= state->slots_size) {
-        size = state->slots_size ? state->slots_size * 2 : 64;
+        size = state->slots_size ? state->slots_size : 64;
         while (slot >= size)
             size *= 2;
 

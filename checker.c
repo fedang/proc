@@ -4245,7 +4245,7 @@ checker_expand_macro(struct checker *state, struct expr_macro *expr,
 {
     struct decl_macro *decl;
     struct scratch_frame scratch;
-    struct named *args;
+    struct value *args;
     struct symbol *name;
     struct param *ptr;
     struct environ env;
@@ -4336,8 +4336,8 @@ checker_expand_macro(struct checker *state, struct expr_macro *expr,
             if (!ok)
                 break;
 
-            val = value_make_aggregate(rest_count, items);
-            goto next;
+            args[i] = value_make_aggregate(rest_count, items);
+            continue;
         } else {
             INVARIANT(ptr->tag == PARAM_NORMAL);
             arg = expr->args[idx++];
@@ -4380,10 +4380,7 @@ checker_expand_macro(struct checker *state, struct expr_macro *expr,
             }
         }
 
-next:
-        args[i].sym = ptr->sym;
-        args[i].slot = ptr->slot;
-        args[i].value = val;
+        args[i] = val;
     }
 
     if (!ok) {
@@ -4402,9 +4399,11 @@ next:
     }
     state->macro_depth++;
 
-    eval_env_push(&state->eval, &env, false);
+    eval_env_push(&state->eval, &env);
     for (i = 0; i < decl->args_count; i++) {
-        eval_env_bind(&state->eval, args[i]);
+        ptr = &decl->args[i];
+        if (ptr->sym != symbol_underscore)
+            eval_env_bind(&state->eval, ptr->slot, args[i]);
     }
     scratch_end(&scratch);
 

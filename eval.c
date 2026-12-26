@@ -34,13 +34,11 @@ eval_init(struct eval *state)
 }
 
 void
-eval_env_push(struct eval *state, struct environ *env, bool local)
+eval_env_push(struct eval *state, struct environ *env)
 {
     env->parent = state->env;
-    env->vars = NULL;
-    env->vars_count = 0;
-    env->vars_size = 0;
-    env->local = local;
+    env->slots = NULL;
+    env->slots_size = 0;
     state->env = env;
 }
 
@@ -52,47 +50,52 @@ eval_env_pop(struct eval *state)
     INVARIANT(state->env != NULL, "Missing environment to pop");
     env = state->env;
     state->env = env->parent;
-    free(env->vars);
+    free(env->slots);
 }
 
 void
-eval_env_bind(struct eval *state, struct named var)
+eval_env_bind(struct eval *state, size_t slot, struct value value)
 {
     struct environ *env;
+    struct value *slots;
+    size_t i, size;
 
     INVARIANT(state->env != NULL, "Missing environment to bind");
-    env = state->env;
+    INVARIANT(!VALUE_IS_INVALID(value),
+              "Cannot bind an invalid value in evaluation environment");
 
-    if (env->vars_count >= env->vars_size) {
-        env->vars_size = env->vars_size ? env->vars_size * 2 : 16;
-        env->vars = realloc(env->vars, env->vars_size * sizeof(struct named));
-        INVARIANT(env->vars, "Failed to allocate evaluation variables");
+    env = state->env;
+    if (slot >= env->slots_size) {
+        size = env->slots_size ? env->slots_size : 64;
+        while (slot >= size)
+            size *= 2;
+
+        slots = realloc(env->slots, size * sizeof(*slots));
+        INVARIANT(slots, "Failed to allocate evaluation slots");
+
+        for (i = env->slots_size; i < size; i++)
+            slots[i].tag = VALUE_INVALID;
+
+        env->slots = slots;
+        env->slots_size = size;
     }
 
-    env->vars[env->vars_count] = var;
-    env->vars_count++;
+    env->slots[slot] = value;
 }
 
 struct value *
-eval_env_lookup(struct eval *state, struct symbol *sym)
+eval_env_lookup(struct eval *state, size_t slot)
 {
     struct environ *env;
-    size_t i;
 
-    for (env = state->env; env != NULL; env = env->parent) {
-        for (i = env->vars_count; i > 0; i--) {
-            if (env->vars[i - 1].sym == sym)
-                return &env->vars[i - 1].value;
-        }
+    INVARIANT(state->env != NULL, "Missing environment to lookup");
+    env = state->env;
 
-        /*
-         * Stop traversal when the environment is not a local scope
-         */
-        if (!env->local)
-            break;
-    }
+    if (slot >= env->slots_size ||
+        env->slots[slot].tag == VALUE_INVALID)
+        return NULL;
 
-    return NULL;
+    return &env->slots[slot];
 }
 
 static struct value
@@ -175,6 +178,7 @@ eval_lvalue(struct eval *state, struct expr *expr,
             struct value **out)
 {
     struct value *base, idx_val, *slot;
+    struct expr_ident *ident;
     struct expr_index *index;
     struct expr_access *access;
     enum eval_status status;
@@ -182,11 +186,14 @@ eval_lvalue(struct eval *state, struct expr *expr,
 
     switch (expr->tag) {
         case EXPR_IDENT:
-            slot = eval_env_lookup(state, EXPR_AS_IDENT(expr)->sym);
+            ident = EXPR_AS_IDENT(expr);
+            slot = ident->bind
+                 ? NULL
+                 : eval_env_lookup(state, ident->slot);
             if (!slot) {
                 EVAL_UNSUPPORTED(state, &expr->span,
                                  "Cannot assign to '%pS' in compile-time evaluation",
-                                 EXPR_AS_IDENT(expr)->sym);
+                                 ident->sym);
             }
             *out = slot;
             return EVAL_OK;
@@ -780,7 +787,7 @@ eval_expr_ident(struct eval *state, struct expr_ident *expr,
         return eval_binding_value(state, &expr->expr.span, expr->bind,
                                   expr->sym, out);
 
-    slot = eval_env_lookup(state, expr->sym);
+    slot = eval_env_lookup(state, expr->slot);
     if (!slot) {
         EVAL_UNSUPPORTED(state, &expr->expr.span,
                          "Variable '%pS' is not available at compile time",
@@ -928,7 +935,6 @@ eval_expr_call(struct eval *state, struct expr_call *expr,
     struct binding *bind;
     struct decl_proc *proc;
     struct environ env;
-    struct named named;
     struct value *args;
     enum eval_status status;
     size_t i;
@@ -978,11 +984,12 @@ eval_expr_call(struct eval *state, struct expr_call *expr,
         }
     }
 
-    eval_env_push(state, &env, false);
+    eval_env_push(state, &env);
     for (i = 0; i < expr->args_count; i++) {
-        named.sym = proc->args[i].sym;
-        named.value = value_clone(args[i]);
-        eval_env_bind(state, named);
+        if (proc->args[i].sym != symbol_underscore) {
+            eval_env_bind(state, proc->args[i].slot,
+                          value_clone(args[i]));
+        }
     }
     scratch_end(&scratch);
 
@@ -1022,13 +1029,10 @@ eval_expr_block(struct eval *state, struct expr_block *expr,
     struct decl *item;
     enum eval_status status;
     struct decl_var *var;
-    struct environ env;
-    struct named named;
     struct value val;
     size_t i;
 
     status = EVAL_OK;
-    eval_env_push(state, &env, true);
 
     for (i = 0; i < expr->items_count; i++) {
         item = expr->items[i];
@@ -1039,7 +1043,6 @@ eval_expr_block(struct eval *state, struct expr_block *expr,
         } else if (DECL_IS_VAR(item)) {
             var = DECL_AS_VAR(item);
             if (!var->value) {
-                eval_env_pop(state);
                 EVAL_UNSUPPORTED(state, &var->decl.span,
                                  "Variable '%pS' requires an initializer in compile-time evaluation",
                                  var->sym);
@@ -1050,12 +1053,10 @@ eval_expr_block(struct eval *state, struct expr_block *expr,
                 goto done;
 
             if (var->sym != symbol_underscore) {
-                named.sym = var->sym;
-                named.value = eval_expr_take(var->value, val);
-                eval_env_bind(state, named);
+                eval_env_bind(state, var->slot,
+                              eval_expr_take(var->value, val));
             }
         } else {
-            eval_env_pop(state);
             EVAL_UNSUPPORTED(state, &item->span,
                              "Declaration is not supported in compile-time evaluation");
         }
@@ -1067,7 +1068,6 @@ done:
     if (status == EVAL_RETURN) {
         *out = val;
     }
-    eval_env_pop(state);
     return status;
 }
 
@@ -1703,7 +1703,7 @@ eval_cache_value(struct eval *state, struct expr *expr, bool strict)
     if (!expr->type || type_is_invalid(expr->type))
         return EVAL_ERROR;
 
-    eval_env_push(state, &env, false);
+    eval_env_push(state, &env);
     status = eval_value(state, expr, &ctval, strict);
     if (status == EVAL_OK) {
         expr->ctval = ctval;

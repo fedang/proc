@@ -10,6 +10,17 @@ proc same_name(value: i32): i32 {
     return value * 2
 }
 
+proc loop_scope(n: i32): i32 {
+    var total: i32 = 0
+    var i: i32 = 0
+    while i < n {
+        var local: i32 = i * 2
+        total = total + local
+        i = i + 1
+    }
+    return total
+}
+
 macro check(value: i32): expr {
     var result: i32 = block_scope(value)
     {
@@ -24,5 +35,6 @@ macro check(value: i32): expr {
 proc main(): i32 {
     if @check(3) != 0 { return 1 }
     if block_scope(10) != 12 { return 2 }
+    if loop_scope(4) != 12 { return 3 }
     return 0
 }
