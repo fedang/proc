@@ -1089,6 +1089,93 @@ irgen_init_array(struct irgen *state, struct type *type, struct type *inner,
 }
 
 static struct irval
+irgen_runtime_value(struct irgen *state, struct type *type, struct value val)
+{
+    struct struct_field *field;
+    struct irval out, elem;
+    unsigned index;
+    size_t i;
+
+    if (type_is_zst(type))
+        return IRVAL_POISON();
+
+    out = IRVAL_UNDEF();
+    if (TYPE_IS_ARRAY(type)) {
+        INVARIANT(VALUE_IS_AGGREGATE(val) &&
+                  val.agg.count == type->array.count);
+        for (i = 0; i < type->array.count; i++) {
+            if (type_is_zst(type->array.item))
+                continue;
+
+            elem = irgen_runtime_value(state, type->array.item,
+                                       val.agg.items[i]);
+            out = irgen_emit_insertvalue(state, out, type, elem,
+                                         type->array.item, i);
+        }
+        return out;
+    }
+
+    if (TYPE_IS_STRUCT(type)) {
+        INVARIANT(VALUE_IS_AGGREGATE(val) &&
+                  val.agg.count == type->strukt.fields_count);
+        for (i = 0; i < type->strukt.fields_count; i++) {
+            field = &type->strukt.fields[i];
+            if (type_is_zst(field->type))
+                continue;
+
+            index = field->index;
+            INVARIANT(index < val.agg.count, "Field index out of bounds");
+
+            elem = irgen_runtime_value(state, field->type,
+                                       val.agg.items[index]);
+            out = irgen_emit_insertvalue(state, out, type, elem,
+                                         field->type, index);
+        }
+        return out;
+    }
+
+    if (TYPE_IS_RANGE(type)) {
+        INVARIANT(VALUE_IS_AGGREGATE(val) && val.agg.count == 2);
+        elem = irgen_runtime_value(state, type_get_int(NULL, 0),
+                                   val.agg.items[0]);
+        out = irgen_emit_insertvalue(state, out, type, elem,
+                                     type_get_int(NULL, 0), 0);
+        elem = irgen_runtime_value(state, type_get_int(NULL, 0),
+                                   val.agg.items[1]);
+        return irgen_emit_insertvalue(state, out, type, elem,
+                                      type_get_int(NULL, 0), 1);
+    }
+
+    if (TYPE_IS_SLICE(type)) {
+        if (VALUE_IS_AGGREGATE(val) && val.agg.count == 0)
+            return IRVAL_ZERO();
+        IMPOSSIBLE("Non-empty slice cannot be materialized");
+    }
+
+    if (TYPE_IS_VOID(type) || TYPE_IS_NEVER(type) ||
+        TYPE_IS_EXPR(type) || TYPE_IS_OPAQUE(type))
+        return IRVAL_ZERO();
+
+    switch (val.tag) {
+        case VALUE_INTEGER:
+        case VALUE_BOOL:
+            out = IRVAL_INT(value_to_i64(val));
+            if (TYPE_IS_PTR(type)) {
+                return irgen_emit_conv(state, "inttoptr", out,
+                                       type_get_uint(NULL, type_ptr_bits()),
+                                       type);
+            }
+            return out;
+
+        case VALUE_STRING:
+            return irgen_alloc_string(state, val.string);
+
+        default:
+            IMPOSSIBLE("Unexpected constant value tag: %d", val.tag);
+    }
+}
+
+static struct irval
 irgen_expr_macro(struct irgen *state, struct expr_macro *expr)
 {
     struct type *type;
@@ -1112,24 +1199,8 @@ irgen_expr_macro(struct irgen *state, struct expr_macro *expr)
         case MACRO_EVAL:
             INVARIANT(expr->expr.ctval.tag != VALUE_INVALID,
                       "Folded @eval expression is missing its value");
-            switch (expr->expr.ctval.tag) {
-                case VALUE_INTEGER:
-                case VALUE_BOOL:
-                    val = IRVAL_INT(value_to_i64(expr->expr.ctval));
-                    if (TYPE_IS_PTR(expr->expr.type)) {
-                        return irgen_emit_conv(state, "inttoptr", val,
-                                               type_get_uint(NULL, type_ptr_bits()),
-                                               expr->expr.type);
-                    }
-                    return val;
-
-                case VALUE_STRING:
-                    return irgen_alloc_string(state, expr->expr.ctval.string);
-
-                default:
-                    IMPOSSIBLE("Unexpected constant value tag: %d",
-                               expr->expr.ctval.tag);
-            }
+            return irgen_runtime_value(state, expr->expr.type,
+                                       expr->expr.ctval);
 
         case MACRO_CAST:
             /*

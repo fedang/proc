@@ -1428,10 +1428,6 @@ eval_expr_macro(struct eval *state, struct expr_macro *expr,
             return EVAL_OK;
 
         case MACRO_EVAL:
-            if (expr->expr.ctval.tag != VALUE_INVALID) {
-                *out = expr->expr.ctval;
-                return EVAL_OK;
-            }
             target = expr->body ? expr->body : expr->args[0];
             INVARIANT(target != NULL, "Eval argument is missing");
             return eval_expr(state, target, out);
@@ -1565,6 +1561,14 @@ eval_expr(struct eval *state, struct expr *expr, struct value *out)
 {
     INVARIANT(expr->type && !type_is_invalid(expr->type));
     EVAL_BURN(state);
+
+    /*
+     * Use cached/folded constants directly
+     */
+    if (expr->ctval.tag != VALUE_INVALID) {
+        *out = expr->ctval;
+        return EVAL_OK;
+    }
 
     switch (expr->tag) {
         case EXPR_LITERAL:

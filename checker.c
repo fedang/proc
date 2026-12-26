@@ -4526,19 +4526,17 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
         if (state->ct_depth)
             return true;
 
+        if (type_is_comptime(expr->expr.type)) {
+            report_error(&expr->expr.span,
+                         "Unsupported compile-time type '%pT' in runtime context",
+                         expr->expr.type);
+            expr->expr.type = type_get_invalid();
+            return false;
+        }
+
         status = eval_try_ctval(&state->eval, &expr->expr);
         switch (status) {
             case EVAL_OK:
-                if (expr->expr.ctval.tag != VALUE_INTEGER &&
-                    expr->expr.ctval.tag != VALUE_BOOL &&
-                    expr->expr.ctval.tag != VALUE_STRING) {
-                    report_error(&expr->expr.span,
-                                 "Unsupported '@%pS' result type '%pT' in runtime context",
-                                 name, arg->type);
-                    expr->expr.ctval.tag = VALUE_INVALID;
-                    expr->expr.type = type_get_invalid();
-                    return false;
-                }
                 return true;
 
             case EVAL_NOT_CONST:
