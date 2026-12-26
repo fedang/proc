@@ -1,0 +1,12 @@
+proc main(): i32 {
+    var a: i32 = @eval(return 1)
+    while true {
+        var b: i32 = @eval(break)
+        var c: i32 = @eval(continue)
+        _ = b
+        _ = c
+        break
+    }
+    _ = a
+    return 0
+}

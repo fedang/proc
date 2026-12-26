@@ -341,6 +341,8 @@ checker_reject_attrs(struct checker *state, struct attr_list *attrs,
 static bool
 checker_eval_integer(struct checker *state, struct expr *expr, int64_t *out)
 {
+    enum eval_status status;
+
     if (!type_is_integer(expr->type)) {
         report_error(&expr->span,
                      "Expected integer constant expression, but got '%pT'",
@@ -348,7 +350,8 @@ checker_eval_integer(struct checker *state, struct expr *expr, int64_t *out)
         return false;
     }
 
-    switch (eval_cache_value(&state->eval, expr, true)) {
+    status = eval_cache_value(&state->eval, expr, true);
+    switch (status) {
         case EVAL_OK:
             INVARIANT(expr->ctval.tag == VALUE_INTEGER);
             if (!value_fits_type(expr->ctval, type_get_int(NULL, 64))) {
@@ -365,9 +368,7 @@ checker_eval_integer(struct checker *state, struct expr *expr, int64_t *out)
             return false;
 
         default:
-            report_error(&expr->span,
-                         "Unexpected control flow in constant expression");
-            return false;
+            IMPOSSIBLE("Unexpected evaluation status: %d", status);
     }
 }
 
@@ -4371,9 +4372,8 @@ checker_expand_macro(struct checker *state, struct expr_macro *expr,
                 if (status == EVAL_NOT_CONST) {
                     report_error(&arg->span,
                                  "Macro argument must be a compile-time constant");
-                } else if (status != EVAL_ERROR) {
-                    report_error(&arg->span,
-                                 "Unexpected control flow in macro argument");
+                } else {
+                    INVARIANT(status == EVAL_ERROR);
                 }
                 ok = false;
                 break;
@@ -4407,12 +4407,11 @@ checker_expand_macro(struct checker *state, struct expr_macro *expr,
     }
     scratch_end(&scratch);
 
-    status = eval_value(&state->eval, decl->body, &out, true);
+    status = eval_body(&state->eval, decl->body, &out, true);
     eval_env_pop(&state->eval);
 
     switch (status) {
         case EVAL_OK:
-        case EVAL_RETURN:
             break;
 
         case EVAL_ERROR:
@@ -4421,10 +4420,7 @@ checker_expand_macro(struct checker *state, struct expr_macro *expr,
             goto fail;
 
         default:
-            report_error(&expr->expr.span,
-                         "Macro '@%pS' could not be evaluated at compile time",
-                         name);
-            goto fail;
+            IMPOSSIBLE("Unexpected evaluation status: %d", status);
     }
 
     INVARIANT(VALUE_IS_EXPR(out) && out.expr,

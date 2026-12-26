@@ -1,0 +1,11 @@
+=== COMPILE EXIT: 1 ===
+main.lang:2: error: Unexpected control flow in constant expression
+    2 |     var a: i32 = @eval(return 1)
+      |                  ^~~~~~~~~~~~~~~
+main.lang:4: error: Control flow outside of a loop in constant expression
+    4 |         var b: i32 = @eval(break)
+      |                      ^~~~~~~~~~~~
+main.lang:5: error: Control flow outside of a loop in constant expression
+    5 |         var c: i32 = @eval(continue)
+      |                      ^~~~~~~~~~~~~~~
+info: Failed semantic analysis

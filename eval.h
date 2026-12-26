@@ -38,6 +38,9 @@ void eval_env_bind(struct eval *state, size_t slot, struct value value);
 
 struct value *eval_env_lookup(struct eval *state, size_t slot);
 
+enum eval_status eval_body(struct eval *state, struct expr *expr,
+                           struct value *out, bool strict);
+
 enum eval_status eval_value(struct eval *state, struct expr *expr,
                             struct value *out, bool strict);
 

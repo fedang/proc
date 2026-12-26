@@ -1653,9 +1653,11 @@ eval_expr(struct eval *state, struct expr *expr, struct value *out)
 }
 
 static enum eval_status
-eval_run(struct eval *state, struct expr *expr, struct value *out)
+eval_run(struct eval *state, struct expr *expr, struct value *out,
+         bool strict)
 {
     enum eval_status status;
+    bool saved;
 
     /*
      * Refill the steps limit. In the future this should be tweakable
@@ -1663,13 +1665,46 @@ eval_run(struct eval *state, struct expr *expr, struct value *out)
     state->fuel = DEFAULT_FUEL;
     INVARIANT(state->env != NULL, "Missing top-level environment");
 
+    saved = state->strict;
+    state->strict = strict;
     status = eval_expr(state, expr, out);
-    if (status == EVAL_EXHAUSTED) {
-        report_error(&expr->span,
-                    "Constant evaluation exceeded steps limit");
-        return EVAL_ERROR;
-    }
+    state->strict = saved;
 
+    switch (status) {
+        case EVAL_OK:
+        case EVAL_RETURN:
+        case EVAL_ERROR:
+            return status;
+
+        case EVAL_NOT_CONST:
+            INVARIANT(!strict);
+            return status;
+
+        case EVAL_BREAK:
+        case EVAL_CONTINUE:
+            report_error(&expr->span,
+                         "Control flow outside of a loop in constant expression");
+            return EVAL_ERROR;
+
+        case EVAL_EXHAUSTED:
+            report_error(&expr->span,
+                        "Constant evaluation exceeded steps limit");
+            return EVAL_ERROR;
+
+        default:
+            IMPOSSIBLE();
+    }
+}
+
+enum eval_status
+eval_body(struct eval *state, struct expr *expr, struct value *out,
+          bool strict)
+{
+    enum eval_status status;
+
+    status = eval_run(state, expr, out, strict);
+    if (status == EVAL_RETURN)
+        return EVAL_OK;
     return status;
 }
 
@@ -1678,12 +1713,13 @@ eval_value(struct eval *state, struct expr *expr, struct value *out,
            bool strict)
 {
     enum eval_status status;
-    bool saved;
 
-    saved = state->strict;
-    state->strict = strict;
-    status = eval_run(state, expr, out);
-    state->strict = saved;
+    status = eval_run(state, expr, out, strict);
+    if (status == EVAL_RETURN) {
+        report_error(&expr->span,
+                    "Unexpected control flow in constant expression");
+        return EVAL_ERROR;
+    }
     return status;
 }
 

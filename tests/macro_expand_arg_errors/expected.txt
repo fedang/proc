@@ -11,7 +11,7 @@ main.lang:19: error: Macro argument has type 'bool', expected 'i32'
 main.lang:20: error: Variable 'n' is not available at compile time
    20 |     var b = @ignore(n)
       |                     ^
-main.lang:21: error: Unexpected control flow in macro argument
+main.lang:21: error: Unexpected control flow in constant expression
    21 |     var c = @ignore({ return 1 })
       |                     ^~~~~~~~~~~~
 main.lang:22: error: Operator '->' can only be used in procedure types
