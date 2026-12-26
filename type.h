@@ -69,6 +69,7 @@ struct type {
     struct attr_list *attrs;
     enum type_tag tag;
     bool comptime;
+    bool untyped;
     uint32_t hash;
     union {
         size_t bit_width;
@@ -128,8 +129,6 @@ bool type_field_lookup(const struct type *type, struct symbol *name,
                        struct type **out_type, unsigned *out_index);
 
 
-bool type_is_untyped(const struct type *type);
-
 bool type_is_inhabited(const struct type *type);
 
 static inline bool
@@ -141,7 +140,15 @@ type_is_invalid(const struct type *type)
 static inline bool
 type_is_comptime(const struct type *type)
 {
+    INVARIANT(type);
     return type->comptime;
+}
+
+static inline bool
+type_is_untyped(const struct type *type)
+{
+    INVARIANT(type);
+    return type->untyped;
 }
 
 static inline bool

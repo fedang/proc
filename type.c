@@ -12,8 +12,8 @@
     static struct type type_ ## sym = { .tag = _tag, __VA_ARGS__ };
 
 TYPE_MAKE(invalid, TYPE_INVALID)
-TYPE_MAKE(any, TYPE_ANY)
-TYPE_MAKE(any_int, TYPE_ANY_INT)
+TYPE_MAKE(any, TYPE_ANY, .untyped = true)
+TYPE_MAKE(any_int, TYPE_ANY_INT, .untyped = true)
 TYPE_MAKE(void, TYPE_VOID)
 TYPE_MAKE(never, TYPE_NEVER)
 TYPE_MAKE(bool, TYPE_BOOL)
@@ -67,6 +67,7 @@ type_hash(const struct type *type)
     hash = hash_mix(hash, (uint64_t)type->tag);
     hash = hash_mix(hash, (uintptr_t)type->attrs);
     hash = hash_mix(hash, (uint64_t)type->comptime);
+    hash = hash_mix(hash, (uint64_t)type->untyped);
 
     switch (type->tag) {
         case TYPE_VOID:
@@ -133,7 +134,7 @@ type_equal(const struct type *t1, const struct type *t2)
     size_t i;
 
     if (t1->tag != t2->tag || t1->attrs != t2->attrs ||
-        t1->comptime != t2->comptime)
+        t1->comptime != t2->comptime || t1->untyped != t2->untyped)
         return false;
 
     switch (t1->tag) {
@@ -428,6 +429,18 @@ type_fields_comptime(const struct struct_field *fields, size_t fields_count)
 }
 
 static bool
+type_fields_untyped(const struct struct_field *fields, size_t fields_count)
+{
+    size_t i;
+
+    for (i = 0; fields && i < fields_count; i++) {
+        if (fields[i].type && fields[i].type->untyped)
+            return true;
+    }
+    return false;
+}
+
+static bool
 type_proc_comptime(struct type *out, struct type **args, size_t args_count)
 {
     size_t i;
@@ -449,6 +462,7 @@ type_get_ptr(struct attr_list *attrs, struct type *pointer)
         .tag = TYPE_PTR,
         .attrs = attrs,
         .comptime = pointer && pointer->comptime,
+        .untyped = pointer && pointer->untyped,
         .pointer = pointer,
     };
 
@@ -462,6 +476,7 @@ type_get_array(struct attr_list *attrs, struct type *item, size_t count)
         .tag = TYPE_ARRAY,
         .attrs = attrs,
         .comptime = item && item->comptime,
+        .untyped = item && item->untyped,
         .array = {
             .item = item,
             .count = count
@@ -478,6 +493,7 @@ type_get_slice(struct attr_list *attrs, struct type *item)
         .tag = TYPE_SLICE,
         .attrs = attrs,
         .comptime = item && item->comptime,
+        .untyped = item && item->untyped,
         .slice = {
             .item = item
         },
@@ -494,6 +510,7 @@ type_get_struct(struct attr_list *attrs, struct decl *decl, struct symbol *name,
         .tag = TYPE_STRUCT,
         .attrs = attrs,
         .comptime = type_fields_comptime(fields, fields_count),
+        .untyped = !decl && type_fields_untyped(fields, fields_count),
         .strukt = {
             .decl = DECL_AS_STRUCT(decl),
             .name = name,
@@ -960,42 +977,6 @@ type_format(FILE *out, const struct type *type)
 
         default:
             IMPOSSIBLE("Unexpected type tag: %d", type->tag);
-    }
-}
-
-bool
-type_is_untyped(const struct type *type)
-{
-    size_t i;
-
-    if (!type)
-        return false;
-
-    switch (type->tag) {
-        case TYPE_ANY:
-        case TYPE_ANY_INT:
-            return true;
-
-        case TYPE_PTR:
-            return type_is_untyped(type->pointer);
-
-        case TYPE_ARRAY:
-            return type_is_untyped(type->array.item);
-
-        case TYPE_SLICE:
-            return type_is_untyped(type->slice.item);
-
-        case TYPE_STRUCT:
-            if (type->strukt.decl)
-                return false;
-            for (i = 0; i < type->strukt.fields_count; i++) {
-                if (type_is_untyped(type->strukt.fields[i].type))
-                    return true;
-            }
-            return false;
-
-        default:
-            return false;
     }
 }
 
