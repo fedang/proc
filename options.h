@@ -24,6 +24,7 @@ struct options {
     bool emit_obj;
     bool emit_ir;
     bool color;
+    bool stats;
     bool help;
 };
 

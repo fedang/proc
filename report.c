@@ -145,6 +145,8 @@ report_format(FILE *out, const char *fmt, va_list args)
         FMT_SPEC("x",  unsigned)
         FMT_SPEC("s",  const char *)
         FMT_SPEC("c",  int)
+        FMT_SPEC("lf", double)
+        FMT_SPEC("f",  double)
 #undef FMT_SPEC
 
         fputc('%', out);

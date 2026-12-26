@@ -158,6 +158,11 @@ options_init(int argc, const char **argv)
             continue;
         }
 
+        if (!strcmp(argv[i], "--stats")) {
+            opts.stats = true;
+            continue;
+        }
+
         report_error(NULL, "Unknown option '%s'", argv[i]);
         return false;
     }
@@ -233,6 +238,7 @@ options_help(const char *prog)
     printf("  --emit-ir          Emit LLVM IR only without invoking clang\n");
     printf("  --color            Force colored diagnostics\n");
     printf("  --no-color         Disable colored diagnostics\n");
+    printf("  --stats            Display compilation timings\n");
     printf("  -h, --help         Display this help message\n");
     printf("  --target <name>    Set target name or triple (default: %s)\n",
            target_default()->name);
