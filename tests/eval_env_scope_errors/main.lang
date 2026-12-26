@@ -1,0 +1,32 @@
+var secret: i32 = 42
+
+proc read_secret(): i32 {
+    return secret
+}
+
+proc read_outer(secret: i32): i32 {
+    return read_secret()
+}
+
+macro bad_param(secret: i32): expr {
+    if read_secret() == secret { return @quote(1) }
+    return @quote(2)
+}
+
+macro bad_local(): expr {
+    var secret: i32 = 9
+    if read_secret() == secret { return @quote(1) }
+    return @quote(2)
+}
+
+macro bad_caller(secret: i32): expr {
+    if read_outer(secret) == secret { return @quote(1) }
+    return @quote(2)
+}
+
+proc main(): i32 {
+    var a = @bad_param(7)
+    var b = @bad_local()
+    var c = @bad_caller(11)
+    return 0
+}

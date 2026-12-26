@@ -1,0 +1,28 @@
+proc block_scope(x: i32): i32 {
+    var y: i32 = x + 1
+    {
+        var z: i32 = y + 1
+        return z
+    }
+}
+
+proc same_name(value: i32): i32 {
+    return value * 2
+}
+
+macro check(value: i32): expr {
+    var result: i32 = block_scope(value)
+    {
+        var offset: i32 = result + same_name(value)
+        if offset == 11 {
+            return @quote(0)
+        }
+    }
+    return @quote(1)
+}
+
+proc main(): i32 {
+    if @check(3) != 0 { return 1 }
+    if block_scope(10) != 12 { return 2 }
+    return 0
+}

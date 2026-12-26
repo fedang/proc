@@ -631,6 +631,22 @@ eval_expr_ident(struct eval *state, struct expr_ident *expr,
                 struct value *out)
 {
     struct value *slot;
+    struct binding *bind;
+    struct decl_var *var;
+
+    bind = expr->bind;
+    if (bind) {
+        if (!bind->decl || !DECL_IS_VAR(bind->decl))
+            return EVAL_NOT_CONST;
+
+        var = DECL_AS_VAR(bind->decl);
+        INVARIANT(var->value != NULL);
+        if (var->value->ctval.tag != VALUE_INVALID) {
+            *out = var->value->ctval;
+            return EVAL_OK;
+        }
+        return EVAL_NOT_CONST;
+    }
 
     slot = eval_env_lookup(state, expr->sym);
     if (!slot)
