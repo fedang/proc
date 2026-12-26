@@ -4336,9 +4336,8 @@ checker_expand_macro(struct checker *state, struct expr_macro *expr,
             if (!ok)
                 break;
 
-            args[i].sym = ptr->sym;
-            args[i].value = value_make_aggregate(rest_count, items);
-            continue;
+            val = value_make_aggregate(rest_count, items);
+            goto next;
         } else {
             INVARIANT(ptr->tag == PARAM_NORMAL);
             arg = expr->args[idx++];
@@ -4381,7 +4380,9 @@ checker_expand_macro(struct checker *state, struct expr_macro *expr,
             }
         }
 
+next:
         args[i].sym = ptr->sym;
+        args[i].slot = ptr->slot;
         args[i].value = val;
     }
 

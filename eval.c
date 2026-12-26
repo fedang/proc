@@ -96,6 +96,28 @@ eval_env_lookup(struct eval *state, struct symbol *sym)
 }
 
 static struct value
+eval_expr_take(const struct expr *expr, struct value val)
+{
+    if (expr->ctval.tag != VALUE_INVALID)
+        return value_clone(val);
+
+    switch (expr->tag) {
+        case EXPR_LITERAL:
+        case EXPR_ARRAY:
+        case EXPR_STRUCT:
+            return val;
+
+        case EXPR_BINOP:
+            if (EXPR_AS_BINOP(expr)->binop == BINOP_RANGE)
+                return val;
+            /* fall through */
+
+        default:
+            return value_clone(val);
+    }
+}
+
+static struct value
 eval_normalize_bits(struct type *type, uint64_t bits)
 {
     size_t width;
@@ -571,7 +593,7 @@ eval_expr_assign(struct eval *state, struct expr_binop *expr,
         return status;
 
     if (expr->binop == BINOP_SET) {
-        *slot = value_clone(rhs);
+        *slot = eval_expr_take(expr->op_rhs, rhs);
         *out = value_make_void();
         return EVAL_OK;
     }
@@ -702,8 +724,8 @@ eval_expr_binop(struct eval *state, struct expr_binop *expr,
         }
 
         *out = value_make_aggregate(2, NULL);
-        out->agg.items[0] = value_clone(lhs);
-        out->agg.items[1] = value_clone(rhs);
+        out->agg.items[0] = lhs;
+        out->agg.items[1] = rhs;
         return EVAL_OK;
     }
 
@@ -851,7 +873,8 @@ eval_expr_array(struct eval *state, struct expr_array *expr,
         status = eval_expr(state, expr->args[i], &item);
         if (status != EVAL_OK)
             return status;
-        out->agg.items[i] = value_clone(item);
+
+        out->agg.items[i] = eval_expr_take(expr->args[i], item);
     }
 
     return EVAL_OK;
@@ -890,7 +913,8 @@ eval_expr_struct(struct eval *state, struct expr_struct *expr,
         status = eval_expr(state, init->value, &item);
         if (status != EVAL_OK)
             return status;
-        out->agg.items[index] = value_clone(item);
+
+        out->agg.items[index] = eval_expr_take(init->value, item);
     }
 
     return EVAL_OK;
@@ -1027,7 +1051,7 @@ eval_expr_block(struct eval *state, struct expr_block *expr,
 
             if (var->sym != symbol_underscore) {
                 named.sym = var->sym;
-                named.value = value_clone(val);
+                named.value = eval_expr_take(var->value, val);
                 eval_env_bind(state, named);
             }
         } else {

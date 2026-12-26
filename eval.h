@@ -18,6 +18,7 @@ enum eval_status {
 struct named {
     struct symbol *sym;
     struct value value;
+    unsigned slot;
 };
 
 struct environ {
