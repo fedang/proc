@@ -4462,8 +4462,8 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
 {
     struct macro *macro;
     struct symbol *name;
-    struct expr *quote_target;
-    struct type *arg, *op_target, *type;
+    struct expr *arg;
+    struct type *op_target, *item, *type;
     size_t offset;
     int64_t count;
     enum eval_status status;
@@ -4494,26 +4494,90 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
         return false;
     }
 
+    if (macro->tag == MACRO_EVAL) {
+        if (expr->body && expr->args_count == 0) {
+            arg = expr->body;
+        } else if (!expr->body && expr->args_count == 1) {
+            arg = expr->args[0];
+        } else {
+            report_error(&expr->expr.span,
+                         "Expected 1 argument or a block");
+            expr->expr.type = type_get_invalid();
+            return false;
+        }
+
+        if (!shaper_expr(arg))
+            return false;
+
+        state->ct_depth++;
+        if (!checker_expr_typed(state, arg, target, "@eval expression")) {
+            state->ct_depth--;
+            expr->expr.type = type_get_invalid();
+            return false;
+        }
+        state->ct_depth--;
+
+        if (type_is_invalid(arg->type)) {
+            expr->expr.type = type_get_invalid();
+            return true;
+        }
+
+        expr->expr.type = arg->type;
+        if (state->ct_depth)
+            return true;
+
+        status = eval_try_ctval(&state->eval, &expr->expr);
+        switch (status) {
+            case EVAL_OK:
+                if (expr->expr.ctval.tag != VALUE_INTEGER &&
+                    expr->expr.ctval.tag != VALUE_BOOL &&
+                    expr->expr.ctval.tag != VALUE_STRING) {
+                    report_error(&expr->expr.span,
+                                 "Unsupported '@%pS' result type '%pT' in runtime context",
+                                 name, arg->type);
+                    expr->expr.ctval.tag = VALUE_INVALID;
+                    expr->expr.type = type_get_invalid();
+                    return false;
+                }
+                return true;
+
+            case EVAL_NOT_CONST:
+                report_error(&expr->expr.span,
+                             "Failed to evaluate '@%pS' expression at compile time",
+                             name);
+                expr->expr.type = type_get_invalid();
+                return false;
+
+            case EVAL_ERROR:
+                expr->expr.type = type_get_invalid();
+                return false;
+
+            default:
+                IMPOSSIBLE("Unexpected evaluation status: %d", status);
+        }
+    }
+
     if (macro->tag == MACRO_QUOTE) {
         if (!state->ct_depth) {
             report_error(&expr->expr.span,
-                         "Macro '@quote' can only be used in compile-time code");
+                         "Macro '@%pS' can only be used in compile-time code",
+                         name);
             expr->expr.type = type_get_invalid();
             return false;
         }
 
         if (expr->body && expr->args_count == 0) {
-            quote_target = expr->body;
+            arg = expr->body;
         } else if (!expr->body && expr->args_count == 1) {
-            quote_target = expr->args[0];
+            arg = expr->args[0];
         } else {
             report_error(&expr->expr.span,
-                         "Expected 1 argument or a block for @quote()");
+                         "Expected 1 argument or a block");
             expr->expr.type = type_get_invalid();
             return false;
         }
 
-        if (!checker_check_quote(state, quote_target)) {
+        if (!checker_check_quote(state, arg)) {
             expr->expr.type = type_get_invalid();
             return false;
         }
@@ -4524,7 +4588,8 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
 
     if (macro->tag == MACRO_UNQUOTE) {
         report_error(&expr->expr.span,
-                     "Macro '@unquote' can only be used inside '@quote'");
+                     "Macro '@%pS' cannot be used outside of quoted expression",
+                     name);
         expr->expr.type = type_get_invalid();
         return false;
     }
@@ -4737,25 +4802,25 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
         if (!checker_expr(state, expr->args[0], NULL))
             return false;
 
-        arg = expr->args[0]->type;
-        if (type_is_invalid(arg)) {
+        item = expr->args[0]->type;
+        if (type_is_invalid(item)) {
             expr->expr.type = type_get_invalid();
             return true;
         }
 
-        if (TYPE_IS_ARRAY(arg)) {
+        if (TYPE_IS_ARRAY(item)) {
             if (!expr_is_mem(expr->args[0])) {
                 report_error(&expr->args[0]->span,
                              "Cannot slice non-memory array value");
                 return false;
             }
-            type = arg->array.item;
-        } else if (TYPE_IS_PTR(arg) && TYPE_IS_ARRAY(arg->pointer)) {
-            type = arg->pointer->array.item;
+            type = item->array.item;
+        } else if (TYPE_IS_PTR(item) && TYPE_IS_ARRAY(item->pointer)) {
+            type = item->pointer->array.item;
         } else {
             report_error(&expr->expr.span,
                          "Expected an array or pointer to array, but got '%pT'",
-                         arg);
+                         item);
             return false;
         }
 

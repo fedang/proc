@@ -8,7 +8,7 @@ main.lang:12: error: Cannot return type '<integer>' from procedure expecting 'ex
 main.lang:16: error: Macro '@quote' can only be used in compile-time code
    16 |     var a = @quote(1)
       |             ^~~~~~~~~
-main.lang:17: error: Macro '@unquote' can only be used inside '@quote'
+main.lang:17: error: Macro '@unquote' cannot be used outside of quoted expression
    17 |     var b = @unquote(1)
       |             ^~~~~~~~~~~
 main.lang:18: error: Macro '@add' expects 2 arguments, but 1 were provided

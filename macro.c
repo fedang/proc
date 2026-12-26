@@ -19,6 +19,7 @@ MACRO_MAKE(slice, MACRO_SLICE)
 MACRO_MAKE(zero, MACRO_ZERO)
 MACRO_MAKE(undef, MACRO_UNDEF)
 MACRO_MAKE(fill, MACRO_FILL)
+MACRO_MAKE(eval, MACRO_EVAL)
 
 
 struct macro *
@@ -70,6 +71,9 @@ macro_get_builtin(enum macro_tag tag)
         case MACRO_FILL:
             return &macro_fill;
 
+        case MACRO_EVAL:
+            return &macro_eval;
+
         default:
             IMPOSSIBLE("Unexpected macro tag: %d", tag);
     }
@@ -99,6 +103,7 @@ void macro_push_builtin(struct scope *scope)
     PUSH(zero, macro_get_builtin(MACRO_ZERO));
     PUSH(undef, macro_get_builtin(MACRO_UNDEF));
     PUSH(fill, macro_get_builtin(MACRO_FILL));
+    PUSH(eval, macro_get_builtin(MACRO_EVAL));
 
 #undef PUSH
 }

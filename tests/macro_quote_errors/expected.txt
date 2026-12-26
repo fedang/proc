@@ -1,5 +1,5 @@
 === COMPILE EXIT: 1 ===
-main.lang:2: error: Expected 1 argument or a block for @quote()
+main.lang:2: error: Expected 1 argument or a block
     2 |     return @quote(a, 1)
       |            ^~~~~~~~~~~~
 main.lang:62: error: Operator '->' can only be used in procedure types

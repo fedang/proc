@@ -1411,7 +1411,7 @@ eval_expr_macro(struct eval *state, struct expr_macro *expr,
     switch (expr->macro->tag) {
         case MACRO_QUOTE:
             target = expr->body ? expr->body : expr->args[0];
-            INVARIANT(target, "Quote is missing its target");
+            INVARIANT(target != NULL, "Quote argument is missing");
             quoted = NULL;
             status = eval_quote_expr(state, target, &quoted, true);
             if (status != EVAL_OK)
@@ -1426,6 +1426,15 @@ eval_expr_macro(struct eval *state, struct expr_macro *expr,
         case MACRO_OFFSETOF:
             *out = expr->expr.ctval;
             return EVAL_OK;
+
+        case MACRO_EVAL:
+            if (expr->expr.ctval.tag != VALUE_INVALID) {
+                *out = expr->expr.ctval;
+                return EVAL_OK;
+            }
+            target = expr->body ? expr->body : expr->args[0];
+            INVARIANT(target != NULL, "Eval argument is missing");
+            return eval_expr(state, target, out);
 
         case MACRO_ZERO:
         case MACRO_UNDEF:

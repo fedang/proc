@@ -2,7 +2,7 @@
 main.lang:6: error: Expected 1 argument and no block for @unquote()
     6 |     return @quote() { @unquote() }
       |                       ^~~~~~~~~~
-main.lang:10: error: Macro '@unquote' can only be used inside '@quote'
+main.lang:10: error: Macro '@unquote' cannot be used outside of quoted expression
    10 |     var x = @unquote(1)
       |             ^~~~~~~~~~~
 info: Failed semantic analysis

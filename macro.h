@@ -24,6 +24,7 @@ enum macro_tag {
     MACRO_ZERO,
     MACRO_UNDEF,
     MACRO_FILL,
+    MACRO_EVAL,
 };
 
 struct macro {

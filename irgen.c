@@ -1109,6 +1109,28 @@ irgen_expr_macro(struct irgen *state, struct expr_macro *expr)
             INVARIANT(VALUE_IS_INTEGER(expr->expr.ctval));
             return IRVAL_INT(value_to_i64(expr->expr.ctval));
 
+        case MACRO_EVAL:
+            INVARIANT(expr->expr.ctval.tag != VALUE_INVALID,
+                      "Folded @eval expression is missing its value");
+            switch (expr->expr.ctval.tag) {
+                case VALUE_INTEGER:
+                case VALUE_BOOL:
+                    val = IRVAL_INT(value_to_i64(expr->expr.ctval));
+                    if (TYPE_IS_PTR(expr->expr.type)) {
+                        return irgen_emit_conv(state, "inttoptr", val,
+                                               type_get_uint(NULL, type_ptr_bits()),
+                                               expr->expr.type);
+                    }
+                    return val;
+
+                case VALUE_STRING:
+                    return irgen_alloc_string(state, expr->expr.ctval.string);
+
+                default:
+                    IMPOSSIBLE("Unexpected constant value tag: %d",
+                               expr->expr.ctval.tag);
+            }
+
         case MACRO_CAST:
             /*
              * Untyped expressions can be directly emitted
