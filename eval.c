@@ -709,31 +709,47 @@ eval_expr_binop(struct eval *state, struct expr_binop *expr,
 }
 
 static enum eval_status
+eval_binding_value(struct eval *state, const struct span *span,
+                   struct binding *bind, struct symbol *sym,
+                   struct value *out)
+{
+    struct decl_var *var;
+
+    INVARIANT(bind->decl,
+              "Non-builtin binding is missing its declaration");
+
+    if (!DECL_IS_VAR(bind->decl)) {
+        EVAL_UNSUPPORTED(state, span,
+                         "Cannot evaluate '%pS' at compile time",
+                         sym);
+    }
+
+    var = DECL_AS_VAR(bind->decl);
+    if (!var->value) {
+        EVAL_UNSUPPORTED(state, span,
+                         "Variable '%pS' has no initializer",
+                         sym);
+    }
+
+    if (var->value->ctval.tag != VALUE_INVALID) {
+        *out = var->value->ctval;
+        return EVAL_OK;
+    }
+
+    EVAL_UNSUPPORTED(state, span,
+                     "Variable '%pS' is not a compile-time constant",
+                     sym);
+}
+
+static enum eval_status
 eval_expr_ident(struct eval *state, struct expr_ident *expr,
                 struct value *out)
 {
     struct value *slot;
-    struct binding *bind;
-    struct decl_var *var;
 
-    bind = expr->bind;
-    if (bind) {
-        if (!bind->decl || !DECL_IS_VAR(bind->decl)) {
-            EVAL_UNSUPPORTED(state, &expr->expr.span,
-                             "Cannot evaluate '%pS' at compile time",
-                             expr->sym);
-        }
-
-        var = DECL_AS_VAR(bind->decl);
-        INVARIANT(var->value != NULL);
-        if (var->value->ctval.tag != VALUE_INVALID) {
-            *out = var->value->ctval;
-            return EVAL_OK;
-        }
-        EVAL_UNSUPPORTED(state, &expr->expr.span,
-                         "Variable '%pS' is not a compile-time constant",
-                         expr->sym);
-    }
+    if (expr->bind)
+        return eval_binding_value(state, &expr->expr.span, expr->bind,
+                                  expr->sym, out);
 
     slot = eval_env_lookup(state, expr->sym);
     if (!slot) {
@@ -787,6 +803,10 @@ eval_expr_access(struct eval *state, struct expr_access *expr,
 {
     struct value op, *slot;
     enum eval_status status;
+
+    if (expr->bind)
+        return eval_binding_value(state, &expr->expr.span, expr->bind,
+                                  expr->field, out);
 
     status = eval_expr(state, expr->op, &op);
     if (status != EVAL_OK)
@@ -888,7 +908,10 @@ eval_expr_call(struct eval *state, struct expr_call *expr,
     size_t i;
 
     bind = expr_get_binding(expr->op);
-    if (!bind || !bind->decl || !DECL_IS_PROC(bind->decl)) {
+    INVARIANT(bind->decl,
+              "Non-builtin binding is missing its declaration");
+
+    if (!DECL_IS_PROC(bind->decl)) {
         EVAL_UNSUPPORTED(state, &expr->expr.span,
                          "Cannot call this expression at compile time");
     }

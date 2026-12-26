@@ -1,0 +1,18 @@
+import lib
+import lib { lib_const; lib_add }
+
+macro imported_values(): expr {
+    if lib_const != 5 { return @quote(1) }
+    if lib.lib_const != 5 { return @quote(2) }
+    if lib_add(2, 3) != 5 { return @quote(3) }
+    if lib.lib_add(2, 3) != 5 { return @quote(4) }
+    return @quote(42)
+}
+
+var g_imported: i32 = @imported_values()
+
+proc main(): i32 {
+    if g_imported != 42 { return 1 }
+    if @imported_values() != 42 { return 2 }
+    return 0
+}
