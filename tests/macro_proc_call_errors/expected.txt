@@ -1,0 +1,11 @@
+=== COMPILE EXIT: 1 ===
+main.lang:2: error: Compile-time evaluation depth limit exceeded
+    2 |     return spin(n + 1)
+      |            ^~~~~~~~~~~
+main.lang:18: info: Macro '@bad_spin' was called here
+   18 |     var a = @bad_spin()
+      |             ^~~~~~~~~~~
+main.lang:19: error: Macro '@bad_external' could not be evaluated at compile time
+   19 |     var b = @bad_external()
+      |             ^~~~~~~~~~~~~~~
+info: Failed semantic analysis

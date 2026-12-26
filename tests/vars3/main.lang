@@ -4,4 +4,6 @@ var Y: [i32, @size_of(bool)] = @zero([i32, @size_of(bool)])
 var BAD1: int = foo()               // not a compile-time constant
 var BAD2: int = 1 / 0               // division by zero
 
-proc foo(): int { return 10 }
+proc foo(): int { return runtime_global }
+
+var runtime_global: int = 1

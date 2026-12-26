@@ -1,0 +1,70 @@
+proc add(a: i32, b: i32): i32 {
+    return a + b
+}
+
+proc fact(n: i32): i32 {
+    if n <= 1 {
+        return 1
+    }
+    return n * fact(n - 1)
+}
+
+proc sum_to(n: i32): i32 {
+    var total: i32 = 0
+    var i: i32 = n
+    while i > 0 {
+        total = total + i
+        i = i - 1
+    }
+    return total
+}
+
+proc nested(x: i32): i32 {
+    return add(x, x) * 2
+}
+
+proc noop(): void {
+}
+
+proc square(x: i32): i32 {
+    return x * x
+}
+
+proc affine(x: i32): i32 {
+    return @cast(i32, 5) + x * 2
+}
+
+var global_fact: i32 = fact(5)
+
+macro check(): expr {
+    if add(2, 3) != 5 { return @quote(1) }
+    if fact(5) != 120 { return @quote(2) }
+    if sum_to(4) != 10 { return @quote(3) }
+    if nested(2) != 8 { return @quote(4) }
+    noop()
+    return @quote(0)
+}
+
+macro twice(x: i32): expr {
+    return @quote(@unquote(x * 2))
+}
+
+macro repeated_calls(): expr {
+    var total: i32 = 0
+    var i: i32 = 1
+    while i <= 4 {
+        total = total + square(i)
+        i = i + 1
+    }
+    if total != 30 { return @quote(1) }
+    if affine(1) + affine(2) != 16 { return @quote(2) }
+    return @quote(0)
+}
+
+proc main(): i32 {
+    if global_fact != 120 { return 1 }
+    if @check() != 0 { return 2 }
+    if @twice(add(1, 2)) != 6 { return 3 }
+    if @repeated_calls() != 0 { return 4 }
+    return 0
+}

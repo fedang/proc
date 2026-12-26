@@ -4366,7 +4366,7 @@ checker_expand_macro(struct checker *state, struct expr_macro *expr,
     }
     state->macro_depth++;
 
-    eval_env_push(&state->eval, &env);
+    eval_env_push(&state->eval, &env, false);
     for (i = 0; i < decl->args_count; i++) {
         eval_env_bind(&state->eval, args[i]);
     }

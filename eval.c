@@ -3,9 +3,11 @@
 
 #include "eval.h"
 #include "report.h"
+#include "scope.h"
 #include "scratch.h"
 
 #define DEFAULT_FUEL    1000
+#define MAX_EVAL_DEPTH  64
 
 #define EVAL_BURN(state) \
     do { \
@@ -19,15 +21,17 @@ eval_init(struct eval *state)
 {
     state->env = NULL;
     state->fuel = 0;
+    state->depth = 0;
 }
 
 void
-eval_env_push(struct eval *state, struct environ *env)
+eval_env_push(struct eval *state, struct environ *env, bool local)
 {
     env->parent = state->env;
     env->vars = NULL;
     env->vars_count = 0;
     env->vars_size = 0;
+    env->local = local;
     state->env = env;
 }
 
@@ -66,11 +70,17 @@ eval_env_lookup(struct eval *state, struct symbol *sym)
     struct environ *env;
     size_t i;
 
-    for (env = state->env; env; env = env->parent) {
+    for (env = state->env; env != NULL; env = env->parent) {
         for (i = env->vars_count; i > 0; i--) {
             if (env->vars[i - 1].sym == sym)
                 return &env->vars[i - 1].value;
         }
+
+        /*
+         * Stop traversal when the environment is not a local scope
+         */
+        if (!env->local)
+            break;
     }
 
     return NULL;
@@ -702,6 +712,65 @@ eval_expr_array(struct eval *state, struct expr_array *expr,
 }
 
 static enum eval_status
+eval_expr_call(struct eval *state, struct expr_call *expr,
+               struct value *out)
+{
+    struct scratch_frame scratch;
+    struct binding *bind;
+    struct decl_proc *proc;
+    struct environ env;
+    struct named named;
+    struct value *args;
+    enum eval_status status;
+    size_t i;
+
+    bind = expr_get_binding(expr->op);
+    if (!bind || !bind->decl || !DECL_IS_PROC(bind->decl))
+        return EVAL_NOT_CONST;
+
+    proc = DECL_AS_PROC(bind->decl);
+    if (!proc->body || expr->args_count != proc->args_count)
+        return EVAL_NOT_CONST;
+
+    if (state->depth >= MAX_EVAL_DEPTH) {
+        report_error(&expr->expr.span,
+                     "Compile-time evaluation depth limit exceeded");
+        return EVAL_ERROR;
+    }
+
+    scratch_begin(&scratch);
+    args = expr->args_count
+         ? scratch_alloc(&scratch, expr->args_count * sizeof(*args))
+         : NULL;
+
+    for (i = 0; i < expr->args_count; i++) {
+        status = eval_expr(state, expr->args[i], &args[i]);
+        if (status != EVAL_OK) {
+            scratch_end(&scratch);
+            return status;
+        }
+    }
+
+    eval_env_push(state, &env, false);
+    for (i = 0; i < expr->args_count; i++) {
+        named.sym = proc->args[i].sym;
+        named.value = args[i];
+        eval_env_bind(state, named);
+    }
+    scratch_end(&scratch);
+
+    state->depth++;
+    status = eval_expr(state, proc->body, out);
+    state->depth--;
+    eval_env_pop(state);
+
+    if (status != EVAL_RETURN && status != EVAL_OK)
+        return status;
+
+    return EVAL_OK;
+}
+
+static enum eval_status
 eval_expr_return(struct eval *state, struct expr_return *expr,
                  struct value *out)
 {
@@ -731,7 +800,8 @@ eval_expr_block(struct eval *state, struct expr_block *expr,
     struct value val;
     size_t i;
 
-    eval_env_push(state, &env);
+    status = EVAL_OK;
+    eval_env_push(state, &env, true);
 
     for (i = 0; i < expr->items_count; i++) {
         item = expr->items[i];
@@ -1288,6 +1358,9 @@ eval_expr(struct eval *state, struct expr *expr, struct value *out)
         case EXPR_ARRAY:
             return eval_expr_array(state, EXPR_AS_ARRAY(expr), out);
 
+        case EXPR_CALL:
+            return eval_expr_call(state, EXPR_AS_CALL(expr), out);
+
         case EXPR_MACRO:
             return eval_expr_macro(state, EXPR_AS_MACRO(expr), out);
 
@@ -1353,7 +1426,7 @@ eval_try_ctval(struct eval *state, struct expr *expr)
     if (!expr->type || type_is_invalid(expr->type))
         return EVAL_ERROR;
 
-    eval_env_push(state, &env);
+    eval_env_push(state, &env, false);
     status = eval_run(state, expr, &ctval);
     if (status == EVAL_OK) {
         expr->ctval = ctval;

@@ -25,16 +25,18 @@ struct environ {
     struct named *vars;
     size_t vars_count;
     size_t vars_size;
+    bool local;
 };
 
 struct eval {
     struct environ *env;
     unsigned fuel;
+    unsigned depth;
 };
 
 void eval_init(struct eval *state);
 
-void eval_env_push(struct eval *state, struct environ *env);
+void eval_env_push(struct eval *state, struct environ *env, bool local);
 
 void eval_env_pop(struct eval *state);
 

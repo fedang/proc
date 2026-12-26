@@ -1,0 +1,21 @@
+proc spin(n: i32): i32 {
+    return spin(n + 1)
+}
+
+proc external(x: i32): i32
+
+macro bad_spin(): expr {
+    if spin(0) == 0 { return @quote(1) }
+    return @quote(2)
+}
+
+macro bad_external(): expr {
+    if external(1) == 1 { return @quote(1) }
+    return @quote(2)
+}
+
+proc main(): i32 {
+    var a = @bad_spin()
+    var b = @bad_external()
+    return 0
+}

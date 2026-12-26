@@ -6,7 +6,7 @@ var g_nonempty_void: void = { _ = 1 }
 var g_nonconst_arr: [int, 2] = [1, runtime_val()]
 var g_nonconst_struct: struct { a: int } = struct { a = runtime_val() }
 
-proc runtime_val(): int { return 1 }
+proc runtime_val(): int { return runtime_global }
 
 proc main(): int {
     var l_uninit: int
@@ -23,3 +23,5 @@ proc main(): int {
 
     return 0
 }
+
+var runtime_global: int = 1
