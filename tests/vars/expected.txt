@@ -8,12 +8,12 @@ vars.lang:21: error: Global variable 'c' requires explicit type annotation
 vars.lang:25: error: Unknown type 'NoSuchType'
    25 | var BAD_TYPE: NoSuchType = 5
       |               ^~~~~~~~~~
-vars.lang:22: error: Global variable 'a' does not have a constant initializer
-   22 | var a: int = b
-      |              ^
-vars.lang:23: error: Global variable 'b' does not have a constant initializer
+vars.lang:23: error: Cyclic definition involving symbol 'a'
    23 | var b: int = a
       |              ^
+vars.lang:22: info: Symbol 'a' was originally declared here
+   22 | var a: int = b
+      | ^~~~~~~~~~~~~~
 vars.lang:24: error: Global variable 'BAD_SLICE' does not have a constant initializer
    24 | var BAD_SLICE: [int] = @slice([1, 2, 3])
       |                        ^~~~~~~~~~~~~~~~~

@@ -452,6 +452,19 @@ checker_binding_visible(struct checker *state, struct binding *bind,
     return sig_binding_visible(state->curr_scope, bind, span);
 }
 
+static bool
+checker_validate_value_binding(struct checker *state, struct binding *bind,
+                               const struct span *span)
+{
+    INVARIANT(bind && bind->decl,
+              "Value binding is missing its declaration");
+
+    if (!DECL_IS_VAR(bind->decl))
+        return true;
+
+    return checker_validate_binding_span(state, bind, span);
+}
+
 /*
  * Check type layout completeness, forbidding cycles that are not
  * wrapped by pointers or slices
@@ -2886,6 +2899,11 @@ checker_expr_ident(struct checker *state, struct expr_ident *expr)
         return false;
     }
 
+    if (!checker_validate_value_binding(state, bind, &expr->expr.span)) {
+        expr->expr.type = type_get_invalid();
+        return false;
+    }
+
     expr->expr.type = type;
     expr->bind = bind;
     expr->mutable = BIND_IS_MUTABLE(bind);
@@ -3351,6 +3369,13 @@ checker_expr_call(struct checker *state, struct expr_call *expr)
         return false;
     }
 
+    bind = expr_get_binding(expr->op);
+    if (bind && bind->decl && DECL_IS_PROC(bind->decl) &&
+        !checker_validate_binding_span(state, bind, &expr->expr.span)) {
+        expr->expr.type = type_get_invalid();
+        return false;
+    }
+
     if (proc->proc.args_count != expr->args_count) {
         report_error(&expr->expr.span,
                      "Procedure expects %zu arguments, but %zu were provided",
@@ -3562,6 +3587,11 @@ checker_expr_access(struct checker *state, struct expr_access *expr)
             report_error(&expr->expr.span,
                          "Type '%pS' cannot be used as a value",
                          expr->field);
+            return false;
+        }
+
+        if (!checker_validate_value_binding(state, member, &expr->expr.span)) {
+            expr->expr.type = type_get_invalid();
             return false;
         }
 

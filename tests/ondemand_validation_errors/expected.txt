@@ -1,0 +1,8 @@
+=== COMPILE EXIT: 1 ===
+main.lang:2: error: Undefined variable 'does_not_exist'
+    2 | var forward_bad: i32 = does_not_exist
+      |                        ^~~~~~~~~~~~~~
+main.lang:6: error: Undefined variable 'also_missing'
+    6 |     return also_missing
+      |            ^~~~~~~~~~~~
+info: Failed semantic analysis

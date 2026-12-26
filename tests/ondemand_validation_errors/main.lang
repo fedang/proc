@@ -1,0 +1,11 @@
+var g_var: i32 = forward_bad
+var forward_bad: i32 = does_not_exist
+var g_proc: i32 = helper()
+
+proc helper(): i32 {
+    return also_missing
+}
+
+proc main(): i32 {
+    return 0
+}

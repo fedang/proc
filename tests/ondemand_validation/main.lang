@@ -1,0 +1,15 @@
+var g_proc: i32 = helper()
+var g_var: i32 = forward_const
+var g_arr: [i32, 2] = [forward_const, helper()]
+var forward_const: i32 = 9
+
+proc helper(): i32 {
+    return 7
+}
+
+proc main(): i32 {
+    if g_proc != 7 { return 1 }
+    if g_var != 9 { return 2 }
+    if g_arr[0] != 9 || g_arr[1] != 7 { return 3 }
+    return 0
+}
