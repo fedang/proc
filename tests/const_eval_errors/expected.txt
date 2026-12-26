@@ -29,9 +29,6 @@ main.lang:4: info: Global variable 'bad_shr_typed' does not have a constant init
 main.lang:8: error: Global variable 'bad_addr' does not have a constant initializer
     8 | var bad_addr: *i32 = &g_base
       |                      ^~~~~~~
-main.lang:10: error: Global variable 'g_range' does not have a constant initializer
-   10 | var g_range: range = 1..2
-      |                      ^~~~
 main.lang:11: error: Global variable 'g_str_eq' does not have a constant initializer
    11 | var g_str_eq: bool = "a" == "b"
       |                      ^~~~~~~~~~

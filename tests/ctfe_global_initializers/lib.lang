@@ -1,0 +1,11 @@
+var lib_forward: i32 = lib_base + helper()
+var lib_base: i32 = 4
+var lib_const: i32 = 6
+
+proc helper(): i32 {
+    return 2
+}
+
+proc lib_double(x: i32): i32 {
+    return x * 2
+}

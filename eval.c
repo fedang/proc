@@ -696,8 +696,15 @@ eval_expr_binop(struct eval *state, struct expr_binop *expr,
 
     INVARIANT(expr->binop != BINOP_COLON && expr->binop != BINOP_ARROW);
     if (expr->binop == BINOP_RANGE) {
-        EVAL_UNSUPPORTED(state, &expr->expr.span,
-                         "Range expressions are not supported in compile-time evaluation");
+        if (lhs.tag != VALUE_INTEGER || rhs.tag != VALUE_INTEGER) {
+            EVAL_UNSUPPORTED(state, &expr->expr.span,
+                             "Range operands must be integers in compile-time evaluation");
+        }
+
+        *out = value_make_aggregate(2, NULL);
+        out->agg.items[0] = value_clone(lhs);
+        out->agg.items[1] = value_clone(rhs);
+        return EVAL_OK;
     }
 
     if (lhs.tag != VALUE_INTEGER || rhs.tag != VALUE_INTEGER) {
@@ -859,7 +866,7 @@ eval_expr_struct(struct eval *state, struct expr_struct *expr,
     struct struct_init *init;
     enum eval_status status;
     unsigned index;
-    size_t i, j;
+    size_t i;
 
     type = expr->expr.type;
     if (!TYPE_IS_STRUCT(type)) {
@@ -871,17 +878,12 @@ eval_expr_struct(struct eval *state, struct expr_struct *expr,
     for (i = 0; i < expr->fields_count; i++) {
         init = &expr->fields[i];
 
-        for (j = 0; j < type->strukt.fields_count; j++) {
-            if (type->strukt.fields[j].name == init->name)
-                break;
-        }
-        if (j == type->strukt.fields_count) {
+        if (!type_field_lookup(type, init->name, NULL, &index)) {
             EVAL_UNSUPPORTED(state, &init->name_expr->span,
                              "Unknown struct field '%pS' in compile-time evaluation",
                              init->name);
         }
 
-        index = type->strukt.fields[j].index;
         INVARIANT(index < out->agg.count,
                   "Struct field index is out of bounds");
 
@@ -908,9 +910,13 @@ eval_expr_call(struct eval *state, struct expr_call *expr,
     size_t i;
 
     bind = expr_get_binding(expr->op);
+    if (!bind) {
+        EVAL_UNSUPPORTED(state, &expr->expr.span,
+                         "Cannot call this expression at compile time");
+    }
+
     INVARIANT(bind->decl,
               "Non-builtin binding is missing its declaration");
-
     if (!DECL_IS_PROC(bind->decl)) {
         EVAL_UNSUPPORTED(state, &expr->expr.span,
                          "Cannot call this expression at compile time");
@@ -920,12 +926,6 @@ eval_expr_call(struct eval *state, struct expr_call *expr,
     if (!proc->body) {
         EVAL_UNSUPPORTED(state, &expr->expr.span,
                          "Procedure '%pS' has no body and cannot be evaluated",
-                         proc->sym);
-    }
-
-    if (!proc->body->type || type_is_invalid(proc->body->type)) {
-        EVAL_UNSUPPORTED(state, &expr->expr.span,
-                         "Procedure '%pS' has not been typechecked at compile time",
                          proc->sym);
     }
 

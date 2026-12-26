@@ -1,0 +1,16 @@
+struct Pair {
+    a: i32
+    b: i32
+}
+
+var g_outer_bad: i32 = g_inner_bad + 1
+var g_inner_bad: i32 = does_not_exist
+var g_nested_array_bad: [[i32, 2], 2] = [[1, 2], [3, missing_nested]]
+var g_nested_struct_bad: Pair = Pair { a = missing_field; b = 2 }
+var g_outer_nonconst: i32 = @cast(i32, g_inner_nonconst)
+var g_inner_nonconst: *i32 = &g_target
+var g_target: i32 = 1
+
+proc main(): i32 {
+    return 0
+}

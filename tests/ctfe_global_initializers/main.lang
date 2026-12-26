@@ -1,0 +1,24 @@
+import lib
+import lib { lib_const; lib_forward; lib_double }
+
+var g_forward: i32 = g_base + helper()
+var g_base: i32 = 5
+var g_nested: [i32, 2] = [g_forward, g_base]
+var g_imported: i32 = lib_const
+var g_imported_qualified: i32 = lib.lib_const
+var g_imported_forward: i32 = lib_forward
+var g_imported_qualified_forward: i32 = lib.lib_forward
+var g_imported_call: i32 = lib_double(lib_const)
+
+proc helper(): i32 {
+    return 7
+}
+
+proc main(): i32 {
+    if g_forward != 12 || g_base != 5 { return 1 }
+    if g_nested[0] != 12 || g_nested[1] != 5 { return 2 }
+    if g_imported != 6 || g_imported_qualified != 6 { return 3 }
+    if g_imported_forward != 6 || g_imported_qualified_forward != 6 { return 4 }
+    if g_imported_call != 12 { return 5 }
+    return 0
+}

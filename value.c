@@ -173,8 +173,6 @@ value_fits_type(struct value val, const struct type *type)
             }
             return true;
 
-            return false;
-
         case VALUE_EXPR:
             return TYPE_IS_EXPR(type);
 

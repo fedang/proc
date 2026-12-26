@@ -1,0 +1,14 @@
+=== COMPILE EXIT: 1 ===
+main.lang:7: error: Undefined variable 'does_not_exist'
+    7 | var g_inner_bad: i32 = does_not_exist
+      |                        ^~~~~~~~~~~~~~
+main.lang:8: error: Undefined variable 'missing_nested'
+    8 | var g_nested_array_bad: [[i32, 2], 2] = [[1, 2], [3, missing_nested]]
+      |                                                      ^~~~~~~~~~~~~~
+main.lang:9: error: Undefined variable 'missing_field'
+    9 | var g_nested_struct_bad: Pair = Pair { a = missing_field; b = 2 }
+      |                                            ^~~~~~~~~~~~~
+main.lang:11: error: Global variable 'g_inner_nonconst' does not have a constant initializer
+   11 | var g_inner_nonconst: *i32 = &g_target
+      |                              ^~~~~~~~~
+info: Failed semantic analysis

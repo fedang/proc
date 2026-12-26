@@ -14,8 +14,22 @@ macro bad_external(): expr {
     return @quote(2)
 }
 
+proc choose(): *proc() -> i32 {
+    return &forty_two
+}
+
+proc forty_two(): i32 {
+    return 42
+}
+
+macro bad_indirect(): expr {
+    if choose()() == 42 { return @quote(1) }
+    return @quote(2)
+}
+
 proc main(): i32 {
     var a = @bad_spin()
     var b = @bad_external()
+    var c = @bad_indirect()
     return 0
 }
