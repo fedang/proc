@@ -28,6 +28,7 @@ void
 eval_init(struct eval *state)
 {
     state->env = NULL;
+    state->flow = value_make_invalid();
     state->fuel = 0;
     state->depth = 0;
     state->strict = false;
@@ -998,10 +999,11 @@ eval_expr_call(struct eval *state, struct expr_call *expr,
     state->depth--;
     eval_env_pop(state);
 
-    if (status != EVAL_RETURN && status != EVAL_OK)
-        return status;
-
-    return EVAL_OK;
+    if (status == EVAL_RETURN) {
+        *out = state->flow;
+        return EVAL_OK;
+    }
+    return status;
 }
 
 static enum eval_status
@@ -1009,16 +1011,18 @@ eval_expr_return(struct eval *state, struct expr_return *expr,
                  struct value *out)
 {
     enum eval_status status;
+    struct value val;
 
     if (!expr->value) {
-        *out = value_make_void();
+        state->flow = value_make_void();
         return EVAL_RETURN;
     }
 
-    status = eval_expr(state, expr->value, out);
+    status = eval_expr(state, expr->value, &val);
     if (status != EVAL_OK)
         return status;
 
+    state->flow = val;
     return EVAL_RETURN;
 }
 
@@ -1027,16 +1031,18 @@ eval_expr_yield(struct eval *state, struct expr_yield *expr,
                 struct value *out)
 {
     enum eval_status status;
+    struct value val;
 
     if (!expr->value) {
-        *out = value_make_void();
+        state->flow = value_make_void();
         return EVAL_YIELD;
     }
 
-    status = eval_expr(state, expr->value, out);
+    status = eval_expr(state, expr->value, &val);
     if (status != EVAL_OK)
         return status;
 
+    state->flow = val;
     return EVAL_YIELD;
 }
 
@@ -1084,11 +1090,8 @@ eval_expr_block(struct eval *state, struct expr_block *expr,
 
 done:
     if (status == EVAL_YIELD) {
-        *out = val;
+        *out = state->flow;
         return EVAL_OK;
-    }
-    if (status == EVAL_RETURN) {
-        *out = val;
     }
     return status;
 }
@@ -1747,8 +1750,10 @@ eval_body(struct eval *state, struct expr *expr, struct value *out,
     enum eval_status status;
 
     status = eval_run(state, expr, out, strict);
-    if (status == EVAL_RETURN)
+    if (status == EVAL_RETURN) {
+        *out = state->flow;
         return EVAL_OK;
+    }
     return status;
 }
 

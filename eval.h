@@ -24,6 +24,7 @@ struct environ {
 
 struct eval {
     struct environ *env;
+    struct value flow;
     unsigned fuel;
     unsigned depth;
     bool strict;

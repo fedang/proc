@@ -55,6 +55,14 @@ struct value {
 };
 
 static inline struct value
+value_make_invalid(void)
+{
+    return (struct value) {
+        .tag = VALUE_INVALID,
+    };
+}
+
+static inline struct value
 value_make_integer(uint64_t val, bool sign)
 {
     return (struct value) {
