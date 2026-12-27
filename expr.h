@@ -47,6 +47,8 @@
 #define EXPR_AS_WHILE(x)    EXPR_AS_T(x, expr_while)
 #define EXPR_IS_RETURN(x)   EXPR_IS_T(x, EXPR_RETURN)
 #define EXPR_AS_RETURN(x)   EXPR_AS_T(x, expr_return)
+#define EXPR_IS_YIELD(x)    EXPR_IS_T(x, EXPR_YIELD)
+#define EXPR_AS_YIELD(x)    EXPR_AS_T(x, expr_yield)
 #define EXPR_IS_BREAK(x)    EXPR_IS_T(x, EXPR_BREAK)
 #define EXPR_AS_BREAK(x)    EXPR_AS_T(x, expr)
 #define EXPR_IS_CONTINUE(x) EXPR_IS_T(x, EXPR_CONTINUE)
@@ -74,6 +76,7 @@ enum expr_tag {
     EXPR_IF,
     EXPR_WHILE,
     EXPR_RETURN,
+    EXPR_YIELD,
     EXPR_BREAK,
     EXPR_CONTINUE,
 };
@@ -218,6 +221,7 @@ struct expr_block {
     struct expr expr;
     size_t items_count;
     struct decl **items;
+    unsigned slot;
 };
 
 struct expr_if {
@@ -234,6 +238,11 @@ struct expr_while {
 };
 
 struct expr_return {
+    struct expr expr;
+    struct expr *value;
+};
+
+struct expr_yield {
     struct expr expr;
     struct expr *value;
 };
@@ -299,6 +308,8 @@ struct expr *expr_make_if(struct expr *cond, struct expr *b_true,
                           struct expr *b_false);
 
 struct expr *expr_make_return(struct expr *value);
+
+struct expr *expr_make_yield(struct expr *value);
 
 struct expr *expr_make_while(struct expr *cond, struct expr *body);
 

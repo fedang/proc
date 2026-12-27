@@ -183,6 +183,16 @@ expr_make_return(struct expr *value)
 }
 
 struct expr *
+expr_make_yield(struct expr *value)
+{
+    struct expr_yield *expr;
+
+    expr = expr_make(sizeof(struct expr_yield), EXPR_YIELD);
+    expr->value = value;
+    return &expr->expr;
+}
+
+struct expr *
 expr_make_while(struct expr *cond, struct expr *body)
 {
     struct expr_while *expr;
@@ -455,6 +465,9 @@ expr_returns(const struct expr *expr)
 
         case EXPR_RETURN:
             return true;
+
+        case EXPR_YIELD:
+            return expr_returns(EXPR_AS_YIELD(expr)->value);
 
         default:
             return false;

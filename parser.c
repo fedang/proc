@@ -148,6 +148,20 @@ parser_same_line(struct parser *state)
 }
 
 static bool
+parser_peek_end(struct parser *state)
+{
+    enum token_tag tag;
+
+    tag = parser_curr(state)->tag;
+    return !parser_same_line(state)
+        || tag == TOKEN_COMMA
+        || tag == TOKEN_SEMI
+        || tag == TOKEN_RPAREN
+        || tag == TOKEN_RBRACK
+        || tag == TOKEN_RBRACE;
+}
+
+static bool
 parser_check_end(struct parser *state, const char *msg)
 {
     if (parser_match(state, TOKEN_SEMI))
@@ -425,23 +439,35 @@ parser_expr_return(struct parser *state, struct expr **expr)
 {
     struct expr *value;
     struct span start;
-    enum token_tag tag;
 
     start = parser_prev(state)->span;
-    tag = parser_curr(state)->tag;
 
     value = NULL;
-    if (parser_same_line(state)
-            && tag != TOKEN_COMMA
-            && tag != TOKEN_SEMI
-            && tag != TOKEN_RPAREN
-            && tag != TOKEN_RBRACK
-            && tag != TOKEN_RBRACE) {
+    if (!parser_peek_end(state)) {
         if (!parser_expr(state, &value))
             return false;
     }
 
     *expr = expr_make_return(value);
+    expr_set_span(*expr, span_merge(start, parser_prev(state)->span));
+    return true;
+}
+
+static bool
+parser_expr_yield(struct parser *state, struct expr **expr)
+{
+    struct expr *value;
+    struct span start;
+
+    start = parser_prev(state)->span;
+
+    value = NULL;
+    if (!parser_peek_end(state)) {
+        if (!parser_expr(state, &value))
+            return false;
+    }
+
+    *expr = expr_make_yield(value);
     expr_set_span(*expr, span_merge(start, parser_prev(state)->span));
     return true;
 }
@@ -832,6 +858,9 @@ parser_expr_simple(struct parser *state, struct expr **expr)
          */
         if (sym == symbol_return)
             return parser_expr_return(state, expr);
+
+        if (sym == symbol_yield)
+            return parser_expr_yield(state, expr);
 
         if (sym == symbol_if)
             return parser_expr_if(state, expr);

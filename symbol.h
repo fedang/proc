@@ -11,6 +11,7 @@
     X(if, if) \
     X(else, else) \
     X(return, return) \
+    X(yield, yield) \
     X(while, while) \
     X(break, break) \
     X(continue, continue) \

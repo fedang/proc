@@ -1,0 +1,11 @@
+var g: i32 = yield 1
+
+proc main(): i32 {
+    var a: i32 = { yield true }
+    var b: i32 = { yield }
+    var c: i32 = { yield 1; yield false }
+    _ = a
+    _ = b
+    _ = c
+    return 0
+}

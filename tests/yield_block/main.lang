@@ -1,0 +1,74 @@
+struct Pair {
+    a: i32
+    b: i32
+}
+
+proc id(x: i32): i32 {
+    return x
+}
+
+macro yielded(): expr {
+    var x: i32 = { yield 15 }
+    return @quote(@unquote(x))
+}
+
+macro quoted_yield(): expr {
+    return @quote({ yield 21 })
+}
+
+proc main(): i32 {
+    var a: i32 = { yield 42 }
+    if a != 42 { return 1 }
+
+    var b: i32 = { yield 1 + 2 }
+    if b != 3 { return 2 }
+
+    var inner: i32 = 4
+    var c: i32 = {
+        inner = inner + 1
+        yield inner
+    }
+    if c != 5 || inner != 5 { return 3 }
+
+    var d: bool = { yield true }
+    if !d { return 4 }
+
+    var p: Pair = { yield Pair { a = 7; b = 8 } }
+    if p.a != 7 || p.b != 8 { return 5 }
+
+    var arr: [i32, 2] = { yield [9, 10] }
+    if arr[0] != 9 || arr[1] != 10 { return 6 }
+
+    var e: i32 = { yield id(11) }
+    if e != 11 { return 7 }
+
+    var f: i32 = {
+        if false { return 99 }
+        yield 12
+    }
+    if f != 12 { return 8 }
+
+    var ev: i32 = @eval({ yield 13 })
+    if ev != 13 { return 9 }
+
+    if @yielded() != 15 { return 10 }
+    if @quoted_yield() != 21 { return 11 }
+
+    var g: i32 = { yield -2 }
+    if g != -2 { return 12 }
+
+    var ev2: i32 = @eval({
+        var t: i32 = 20
+        t = t + 1
+        yield t
+    })
+    if ev2 != 21 { return 13 }
+
+    var inferred = { yield 14 }
+    if inferred != 14 { return 14 }
+
+    var v: void = { yield }
+    _ = v
+
+    return 0
+}

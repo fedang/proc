@@ -10,6 +10,7 @@ enum eval_status {
     EVAL_NOT_CONST,
     EVAL_EXHAUSTED,
     EVAL_RETURN,
+    EVAL_YIELD,
     EVAL_BREAK,
     EVAL_CONTINUE,
     EVAL_ERROR,

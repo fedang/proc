@@ -345,6 +345,7 @@ shaper_expr(struct expr *expr)
     struct expr_if *e_if;
     struct expr_while *e_while;
     struct expr_return *e_return;
+    struct expr_yield *e_yield;
     size_t i;
     bool ok = true;
 
@@ -482,6 +483,12 @@ shaper_expr(struct expr *expr)
             if (!e_return->value)
                 return true;
             return shaper_expr(e_return->value);
+
+        case EXPR_YIELD:
+            e_yield = EXPR_AS_YIELD(expr);
+            if (!e_yield->value)
+                return true;
+            return shaper_expr(e_yield->value);
 
         default:
             report_error(&expr->span, "Malformed expression node");
