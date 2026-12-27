@@ -1334,7 +1334,21 @@ irgen_block_item(struct irgen *state, struct decl *decl)
 static struct irval
 irgen_expr_block(struct irgen *state, struct expr_block *expr)
 {
+    struct irval val;
+    unsigned saved_exit, saved_slot, exit;
+    struct type *saved_type;
     size_t i;
+
+    if (expr->yield_type) {
+        saved_exit = state->yield_exit;
+        saved_slot = state->yield_slot;
+        saved_type = state->yield_type;
+
+        exit = irgen_fresh_label(state);
+        state->yield_exit = exit;
+        state->yield_slot = expr->slot;
+        state->yield_type = expr->expr.type;
+    }
 
     for (i = 0; i < expr->items_count; i++) {
         if (state->terminated)
@@ -1343,7 +1357,19 @@ irgen_expr_block(struct irgen *state, struct expr_block *expr)
         irgen_block_item(state, expr->items[i]);
     }
 
-    return IRVAL_POISON();
+    if (!expr->yield_type)
+        return IRVAL_POISON();
+
+    irgen_emit_br(state, exit);
+    irgen_emit_block(state, exit);
+    val = expr->slot
+        ? irgen_emit_load(state, expr->expr.type, IRVAL_REG(expr->slot))
+        : IRVAL_POISON();
+
+    state->yield_exit = saved_exit;
+    state->yield_slot = saved_slot;
+    state->yield_type = saved_type;
+    return val;
 }
 
 static struct irval
@@ -1359,6 +1385,28 @@ irgen_expr_return(struct irgen *state, struct expr_return *expr)
         irgen_emit_ret(state, type_get_void(NULL), val);
     }
 
+    return IRVAL_POISON();
+}
+
+static struct irval
+irgen_expr_yield(struct irgen *state, struct expr_yield *expr)
+{
+    struct irval val;
+
+    INVARIANT(state->yield_exit != 0, "Yield without enclosing block");
+
+    val = IRVAL_POISON();
+    if (expr->value) {
+        val = irgen_expr(state, expr->value);
+        if (state->terminated)
+            return IRVAL_POISON();
+    }
+
+    if (state->yield_slot && state->yield_type) {
+        irgen_emit_store(state, state->yield_type,
+                         IRVAL_REG(state->yield_slot), val);
+    }
+    irgen_emit_br(state, state->yield_exit);
     return IRVAL_POISON();
 }
 
@@ -1535,6 +1583,10 @@ irgen_expr(struct irgen *state, struct expr *expr)
                 val = irgen_expr_return(state, EXPR_AS_RETURN(expr));
                 break;
 
+            case EXPR_YIELD:
+                val = irgen_expr_yield(state, EXPR_AS_YIELD(expr));
+                break;
+
             case EXPR_WHILE:
                 val = irgen_expr_while(state, EXPR_AS_WHILE(expr));
                 break;
@@ -1683,6 +1735,9 @@ irgen_hoist_expr(struct irgen *state, struct expr *expr)
 
         case EXPR_BLOCK:
             block = EXPR_AS_BLOCK(expr);
+            if (block->yield_type && !type_is_zst(expr->type)) {
+                block->slot = irgen_emit_simple0(state, "alloca", expr->type).reg;
+            }
             for (i = 0; i < block->items_count; i++)
                 irgen_hoist_decl(state, block->items[i]);
             break;
@@ -1700,6 +1755,10 @@ irgen_hoist_expr(struct irgen *state, struct expr *expr)
 
         case EXPR_RETURN:
             irgen_hoist_expr(state, EXPR_AS_RETURN(expr)->value);
+            break;
+
+        case EXPR_YIELD:
+            irgen_hoist_expr(state, EXPR_AS_YIELD(expr)->value);
             break;
 
         case EXPR_CONTINUE:

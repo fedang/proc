@@ -42,6 +42,9 @@ struct irgen {
     unsigned in_block;
     unsigned loop_cond;
     unsigned loop_exit;
+    unsigned yield_exit;
+    unsigned yield_slot;
+    struct type *yield_type;
     struct irval *slots;
     size_t slots_size;
     struct value_string *strings;
