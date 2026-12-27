@@ -5020,7 +5020,7 @@ checker_expr_block(struct checker *state, struct expr_block *expr,
     struct decl *item;
     struct expr *item_expr;
     size_t i, locals;
-    bool ok, diverges;
+    bool ok, diverges, exits;
 
     locals = state->locals_count;
     saved_block = state->block;
@@ -5028,8 +5028,10 @@ checker_expr_block(struct checker *state, struct expr_block *expr,
     state->block = expr;
     state->yield_target = target;
     expr->yield_type = NULL;
+
     ok = true;
     diverges = false;
+    exits = false;
 
     for (i = 0; i < expr->items_count; i++) {
         item = expr->items[i];
@@ -5043,10 +5045,14 @@ checker_expr_block(struct checker *state, struct expr_block *expr,
             item_expr = DECL_AS_EXPR(item)->expr;
             if (TYPE_IS_NEVER(item_expr->type))
                 diverges = true;
+            if (expr_yields(item_expr))
+                exits = true;
         } else if (DECL_IS_VAR(item)) {
             item_expr = DECL_AS_VAR(item)->value;
             if (item_expr && TYPE_IS_NEVER(item_expr->type))
                 diverges = true;
+            if (item_expr && expr_yields(item_expr))
+                exits = true;
         }
     }
 
@@ -5058,10 +5064,20 @@ checker_expr_block(struct checker *state, struct expr_block *expr,
         return false;
     }
 
-    expr->expr.type = expr->yield_type;
-    if (!expr->yield_type)
-        expr->expr.type = diverges ? type_get_never(NULL)
-                                   : type_get_void(NULL);
+    if (expr->yield_type) {
+        if (!exits) {
+            report_error(&expr->expr.span,
+                         "Block with 'yield' does not return a value on all branches");
+            expr->expr.type = type_get_invalid();
+            return false;
+        }
+        expr->expr.type = expr->yield_type;
+        return true;
+    }
+
+    expr->expr.type = diverges
+                    ? type_get_never(NULL)
+                    : type_get_void(NULL);
     return true;
 }
 

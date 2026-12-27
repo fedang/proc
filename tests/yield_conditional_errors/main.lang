@@ -1,0 +1,26 @@
+proc main(): i32 {
+    var a: i32 = {
+        false && (yield 1)
+    }
+    var b: i32 = {
+        var flag: bool = false
+        flag || (yield 2)
+        3
+    }
+    var c: bool = {
+        while false && (yield true) {
+        }
+    }
+    var d: bool = {
+        if true || (yield true) {
+        }
+    }
+    _ = @eval({
+        false && (yield 3)
+    })
+    _ = a
+    _ = b
+    _ = c
+    _ = d
+    return 0
+}

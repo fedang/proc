@@ -345,7 +345,6 @@ expr_is_mutable(const struct expr *expr)
     }
 }
 
-
 bool
 expr_returns(const struct expr *expr)
 {
@@ -468,6 +467,101 @@ expr_returns(const struct expr *expr)
 
         case EXPR_YIELD:
             return expr_returns(EXPR_AS_YIELD(expr)->value);
+
+        default:
+            return false;
+    }
+}
+
+bool
+expr_yields(const struct expr *expr)
+{
+    const struct expr_while *e_while;
+    const struct expr_binop *binop;
+    const struct expr_call *call;
+    const struct expr_macro *macro;
+    const struct expr_array *array;
+    const struct expr_struct *strukt;
+    const struct expr_if *e_if;
+    size_t i;
+
+    if (!expr)
+        return false;
+
+    switch (expr->tag) {
+        case EXPR_YIELD:
+            return true;
+
+        case EXPR_BINOP:
+            binop = EXPR_AS_BINOP(expr);
+            if (binop->binop == BINOP_BOOL_AND ||
+                binop->binop == BINOP_BOOL_OR) {
+                /*
+                 * Short-circuiting operators might skip the rhs!
+                 */
+                return expr_yields(binop->op_lhs);
+            }
+            return expr_yields(binop->op_lhs) ||
+                   expr_yields(binop->op_rhs);
+
+        case EXPR_UNOP:
+            return expr_yields(EXPR_AS_UNOP(expr)->op);
+
+        case EXPR_CALL:
+            call = EXPR_AS_CALL(expr);
+            if (expr_yields(call->op))
+                return true;
+            for (i = 0; i < call->args_count; i++) {
+                if (expr_yields(call->args[i]))
+                    return true;
+            }
+            return false;
+
+        case EXPR_INDEX:
+            return expr_yields(EXPR_AS_INDEX(expr)->op) ||
+                   expr_yields(EXPR_AS_INDEX(expr)->index);
+
+        case EXPR_ACCESS:
+            return expr_yields(EXPR_AS_ACCESS(expr)->op);
+
+        case EXPR_ARRAY:
+            array = EXPR_AS_ARRAY(expr);
+            for (i = 0; i < array->args_count; i++) {
+                if (expr_yields(array->args[i]))
+                    return true;
+            }
+            return false;
+
+        case EXPR_STRUCT:
+            strukt = EXPR_AS_STRUCT(expr);
+            for (i = 0; i < strukt->fields_count; i++) {
+                if (expr_yields(strukt->fields[i].value))
+                    return true;
+            }
+            return false;
+
+        case EXPR_IF:
+            e_if = EXPR_AS_IF(expr);
+            if (expr_yields(e_if->cond))
+                return true;
+            return e_if->b_false
+                && expr_yields(e_if->b_true)
+                && expr_yields(e_if->b_false);
+
+        case EXPR_WHILE:
+            e_while = EXPR_AS_WHILE(expr);
+            return expr_yields(e_while->cond);
+
+        case EXPR_MACRO:
+            macro = EXPR_AS_MACRO(expr);
+            if (macro->expand)
+                return expr_yields(macro->expand);
+            if (macro->macro->tag == MACRO_CAST)
+                return expr_yields(macro->args[1]);
+            if (macro->macro->tag == MACRO_SLICE ||
+                macro->macro->tag == MACRO_FILL)
+                return expr_yields(macro->args[0]);
+            return false;
 
         default:
             return false;

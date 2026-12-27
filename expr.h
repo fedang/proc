@@ -329,4 +329,6 @@ bool expr_is_mutable(const struct expr *expr);
 
 bool expr_returns(const struct expr *expr);
 
+bool expr_yields(const struct expr *expr);
+
 #endif

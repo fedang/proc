@@ -1,0 +1,36 @@
+=== COMPILE EXIT: 1 ===
+main.lang:2: error: Block with 'yield' does not return a value on all branches
+    2 |     var a: i32 = {
+      |                  ^~
+    3 |         false && (yield 1)
+    4 |     }
+      |
+main.lang:5: error: Block with 'yield' does not return a value on all branches
+    5 |     var b: i32 = {
+      |                  ^~
+    6 |         var flag: bool = false
+      | ...
+    8 |         3
+    9 |     }
+      |
+main.lang:10: error: Block with 'yield' does not return a value on all branches
+   10 |     var c: bool = {
+      |                   ^~
+   11 |         while false && (yield true) {
+   12 |         }
+   13 |     }
+      |
+main.lang:14: error: Block with 'yield' does not return a value on all branches
+   14 |     var d: bool = {
+      |                   ^~
+   15 |         if true || (yield true) {
+   16 |         }
+   17 |     }
+      |
+main.lang:18: error: Block with 'yield' does not return a value on all branches
+   18 |     _ = @eval({
+      |               ^~
+   19 |         false && (yield 3)
+   20 |     })
+      |
+info: Failed semantic analysis
