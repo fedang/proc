@@ -1,0 +1,85 @@
+struct Pair {
+    a: i32
+    b: i32
+}
+
+macro choose(c: bool): expr {
+    var x: expr = @quote(@unquote(c && (return @quote(1))))
+    return @quote(2)
+}
+
+proc helper(x: i32): i32 {
+    return x
+}
+
+proc ret_binop(): i32 {
+    return 1 + (return 9)
+}
+
+proc ret_cond(): i32 {
+    if (return 7) { }
+    return 0
+}
+
+proc ret_call_arg(): i32 {
+    var x = helper(return 9)
+    return 0
+}
+
+proc ret_while_cond(): i32 {
+    while (return 5) { }
+}
+
+proc ret_var(): i32 {
+    var x: i32 = if true { return 17 } else { return 18 }
+    return 0
+}
+
+proc main(): i32 {
+    var a: i32 = @eval({ 1 + (yield 3) })
+    if a != 3 { return 1 }
+
+    var b: i32 = @eval({ helper(yield 5) })
+    if b != 5 { return 2 }
+
+    var c: i32 = @eval({ yield 1 + (yield 2) })
+    if c != 2 { return 3 }
+
+    var d: bool = @eval({ if (yield true) { } })
+    if !d { return 4 }
+
+    var e: i32 = @eval({ while (yield 11) { } })
+    if e != 11 { return 5 }
+
+    var f: i32 = @eval({ Pair { a = yield 12; b = 1 }.a })
+    if f != 12 { return 6 }
+
+    var g: i32 = @eval({ [yield 9, 10][0] })
+    if g != 9 { return 7 }
+
+    var h: i32 = @eval({ - (yield 14) })
+    if h != 14 { return 8 }
+
+    var i: i32 = @eval({ var x: i32 = 2; x += yield 7; x })
+    if i != 7 { return 9 }
+
+    var j: i32 = @eval({ @cast(i32, yield 15) })
+    if j != 15 { return 10 }
+
+    var k: i32 = @eval({ var arr: [i32, 2] = @fill(yield 16); arr[0] })
+    if k != 16 { return 11 }
+
+    if @eval(ret_binop()) != 9 { return 12 }
+    if @eval(ret_cond()) != 7 { return 13 }
+    if @eval(ret_call_arg()) != 9 { return 14 }
+    if @eval(ret_while_cond()) != 5 { return 15 }
+    if @eval(ret_var()) != 17 { return 16 }
+
+    var sc: bool = @eval({ (yield true) && false })
+    if !sc { return 17 }
+
+    if @eval(@choose(true)) != 1 { return 18 }
+    if @eval(@choose(false)) != 2 { return 19 }
+
+    return 0
+}

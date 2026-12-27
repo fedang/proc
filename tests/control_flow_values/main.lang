@@ -1,0 +1,97 @@
+struct Pair {
+    a: i32
+    b: i32
+}
+
+proc helper(x: i32): i32 {
+    return x
+}
+
+proc mixed(flag: bool): i32 {
+    var x: i32 = {
+        flag && (yield 1)
+        return 2
+    }
+    return x
+}
+
+proc branch_yields(flag: bool): i32 {
+    var x: i32 = if flag {
+        yield 1
+        return 2
+    } else {
+        yield 3
+        return 4
+    }
+    return x
+}
+
+proc unreachable_return(): i32 {
+    var x: i32 = {
+        return 5
+        yield 6
+    }
+    return x
+}
+
+proc main(): i32 {
+    var a: i32 = { 1 + (yield 7) }
+    if a != 7 { return 1 }
+
+    var b: i32 = { helper(yield 8) }
+    if b != 8 { return 2 }
+
+    var c: i32 = { [yield 9, 10][0] }
+    if c != 9 { return 3 }
+
+    var d: bool = { if (yield true) { } }
+    if !d { return 4 }
+
+    var e: i32 = { while (yield 11) { } }
+    if e != 11 { return 5 }
+
+    var f: i32 = { Pair { a = yield 12; b = 1 }.a }
+    if f != 12 { return 6 }
+
+    var g: i32 = { yield 1 + (yield 13) }
+    if g != 13 { return 7 }
+
+    var h: i32 = { - (yield 14) }
+    if h != 14 { return 8 }
+
+    var sc1: i32 = {
+        true || (yield 1)
+        yield 2
+    }
+    if sc1 != 2 { return 9 }
+
+    var sc2: i32 = {
+        false || (yield 3)
+        yield 4
+    }
+    if sc2 != 3 { return 10 }
+
+    if mixed(true) != 1 || mixed(false) != 2 { return 11 }
+    if branch_yields(true) != 1 || branch_yields(false) != 3 { return 12 }
+    if unreachable_return() != 5 { return 13 }
+
+    var arr: [i32, 2] = [10, 20]
+    var v: i32 = {
+        var y: i32 = yield 15
+        arr[y] = 99
+        yield y
+    }
+    if v != 15 || arr[0] != 10 || arr[1] != 20 { return 14 }
+
+    var i: i32 = 0
+    var sum: i32 = 0
+    while i < 5 {
+        i = i + 1
+        if i == 3 { 1 + break }
+        if i == 2 { 1 + continue }
+        sum = sum + i
+    }
+    if sum != 1 { return 15 }
+
+    return 0
+}

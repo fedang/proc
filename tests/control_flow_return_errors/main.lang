@@ -1,0 +1,47 @@
+proc helper(x: i32): i32 {
+    return x
+}
+
+proc yield_before_return(): i32 {
+    var x: i32 = {
+        yield 1
+        return 2
+    }
+    _ = x
+}
+
+proc call_arg_yield(): i32 {
+    var x: i32 = {
+        helper(yield 1)
+    }
+    _ = x
+}
+
+proc indexed_yield(): i32 {
+    var x: i32 = {
+        (yield 1)[0]
+    }
+    _ = x
+}
+
+proc return_yield_value(): i32 {
+    var x: i32 = {
+        return helper(yield 1)
+        yield 2
+    }
+    _ = x
+}
+
+proc branches_yield_before_return(flag: bool): i32 {
+    if flag {
+        yield 1
+        return 2
+    } else {
+        yield 3
+        return 4
+    }
+}
+
+proc main(): i32 {
+    return 0
+}
