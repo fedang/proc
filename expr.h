@@ -230,6 +230,7 @@ struct expr_if {
     struct expr *cond;
     struct expr *b_true;
     struct expr *b_false;
+    unsigned slot;
 };
 
 struct expr_while {

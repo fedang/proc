@@ -1575,12 +1575,16 @@ eval_expr_if(struct eval *state, struct expr_if *expr,
         status = eval_expr(state, expr->b_true, out);
     } else if (expr->b_false) {
         status = eval_expr(state, expr->b_false, out);
+    } else {
+        *out = value_make_void();
+        status = EVAL_OK;
     }
 
     if (status != EVAL_OK)
         return status;
 
-    *out = value_make_void();
+    if (TYPE_IS_VOID(expr->expr.type))
+        *out = value_make_void();
     return EVAL_OK;
 }
 

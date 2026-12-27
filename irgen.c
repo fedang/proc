@@ -1427,7 +1427,7 @@ irgen_expr_yield(struct irgen *state, struct expr_yield *expr)
 static struct irval
 irgen_expr_if(struct irgen *state, struct expr_if *expr)
 {
-    struct irval cond;
+    struct irval cond, val;
     unsigned t_label, f_label, merge_label;
     bool t_term, f_term;
 
@@ -1447,13 +1447,21 @@ irgen_expr_if(struct irgen *state, struct expr_if *expr)
     }
 
     irgen_emit_block(state, t_label);
-    irgen_expr(state, expr->b_true);
+    val = irgen_expr(state, expr->b_true);
+    if (!state->terminated && expr->slot) {
+        irgen_emit_store(state, expr->expr.type,
+                         IRVAL_REG(expr->slot), val);
+    }
     t_term = state->terminated;
     irgen_emit_br(state, merge_label);
 
     if (expr->b_false) {
         irgen_emit_block(state, f_label);
-        irgen_expr(state, expr->b_false);
+        val = irgen_expr(state, expr->b_false);
+        if (!state->terminated && expr->slot) {
+            irgen_emit_store(state, expr->expr.type,
+                             IRVAL_REG(expr->slot), val);
+        }
         f_term = state->terminated;
         irgen_emit_br(state, merge_label);
 
@@ -1464,6 +1472,10 @@ irgen_expr_if(struct irgen *state, struct expr_if *expr)
     }
 
     irgen_emit_block(state, merge_label);
+    if (expr->slot) {
+        return irgen_emit_load(state, expr->expr.type,
+                               IRVAL_REG(expr->slot));
+    }
     return IRVAL_POISON();
 }
 
@@ -1652,6 +1664,7 @@ irgen_hoist_expr(struct irgen *state, struct expr *expr)
     struct expr_struct *strukt;
     struct expr_macro *macro;
     struct expr_block *block;
+    struct expr_if *e_if;
     size_t i;
 
     if (!expr)
@@ -1743,9 +1756,13 @@ irgen_hoist_expr(struct irgen *state, struct expr *expr)
             break;
 
         case EXPR_IF:
-            irgen_hoist_expr(state, EXPR_AS_IF(expr)->cond);
-            irgen_hoist_expr(state, EXPR_AS_IF(expr)->b_true);
-            irgen_hoist_expr(state, EXPR_AS_IF(expr)->b_false);
+            e_if = EXPR_AS_IF(expr);
+            if (!TYPE_IS_NEVER(expr->type) && !type_is_zst(expr->type)) {
+                e_if->slot = irgen_emit_simple0(state, "alloca", expr->type).reg;
+            }
+            irgen_hoist_expr(state, e_if->cond);
+            irgen_hoist_expr(state, e_if->b_true);
+            irgen_hoist_expr(state, e_if->b_false);
             break;
 
         case EXPR_WHILE:

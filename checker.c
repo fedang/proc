@@ -5060,8 +5060,10 @@ checker_expr_block(struct checker *state, struct expr_block *expr,
 }
 
 static bool
-checker_expr_if(struct checker *state, struct expr_if *expr)
+checker_expr_if(struct checker *state, struct expr_if *expr,
+                struct type *target)
 {
+    struct type *true_type, *false_type;
     bool ok, diverges;
 
     ok = true;
@@ -5074,11 +5076,42 @@ checker_expr_if(struct checker *state, struct expr_if *expr)
         ok = false;
     }
 
-    if (!checker_expr(state, expr->b_true, NULL)) {
+    if (!expr->b_false) {
+        if (!checker_expr(state, expr->b_true, NULL)) {
+            ok = false;
+        }
+
+        if (!type_is_invalid(expr->b_true->type) &&
+            !TYPE_IS_VOID(expr->b_true->type) &&
+            !TYPE_IS_NEVER(expr->b_true->type)) {
+            report_error(&expr->b_true->span,
+                         "If expression without 'else' cannot produce a value of type '%pT'",
+                         expr->b_true->type);
+            ok = false;
+        }
+
+        if (!ok) {
+            expr->expr.type = type_get_invalid();
+            return false;
+        }
+
+        diverges = TYPE_IS_NEVER(expr->cond->type);
+        expr->expr.type = diverges ? type_get_never(NULL)
+                                   : type_get_void(NULL);
+        return true;
+    }
+
+
+    if (!checker_expr(state, expr->b_true, target)) {
         ok = false;
     }
 
-    if (expr->b_false && !checker_expr(state, expr->b_false, NULL)) {
+    true_type = expr->b_true->type;
+    if (!target && !type_is_invalid(true_type) && !TYPE_IS_NEVER(true_type)) {
+        target = true_type;
+    }
+
+    if (!checker_expr(state, expr->b_false, target)) {
         ok = false;
     }
 
@@ -5087,10 +5120,25 @@ checker_expr_if(struct checker *state, struct expr_if *expr)
         return false;
     }
 
-    diverges = TYPE_IS_NEVER(expr->cond->type)
-            || (TYPE_IS_NEVER(expr->b_true->type) &&
-                expr->b_false && TYPE_IS_NEVER(expr->b_false->type));
-    expr->expr.type = diverges ? type_get_never(NULL) : type_get_void(NULL);
+    false_type = expr->b_false->type;
+    if (TYPE_IS_NEVER(true_type) && TYPE_IS_NEVER(false_type)) {
+        expr->expr.type = type_get_never(NULL);
+    } else if (TYPE_IS_NEVER(true_type)) {
+        expr->expr.type = false_type;
+    } else if (TYPE_IS_NEVER(false_type)) {
+        expr->expr.type = true_type;
+    } else if (checker_cmp(state, true_type, false_type)) {
+        expr->expr.type = true_type;
+    } else {
+        report_error(&expr->expr.span,
+                     "If branches have incompatible types '%pT' and '%pT'",
+                     true_type, false_type);
+        expr->expr.type = type_get_invalid();
+        return false;
+    }
+
+    if (TYPE_IS_NEVER(expr->cond->type))
+        expr->expr.type = type_get_never(NULL);
     return true;
 }
 
@@ -5318,7 +5366,7 @@ checker_expr(struct checker *state, struct expr *expr,
             return checker_expr_block(state, EXPR_AS_BLOCK(expr), target);
 
         case EXPR_IF:
-            return checker_expr_if(state, EXPR_AS_IF(expr));
+            return checker_expr_if(state, EXPR_AS_IF(expr), target);
 
         case EXPR_RETURN:
             return checker_expr_return(state, EXPR_AS_RETURN(expr));
