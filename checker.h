@@ -19,6 +19,8 @@ struct local_var {
 // XXX: Mismatch between checker slot (size_t) and irgen
 struct local_frame {
     struct type *ret_type;
+    struct expr_block *block;
+    struct type *yield_target;
     size_t loop_depth;
     size_t locals_base;
     size_t next_slot;

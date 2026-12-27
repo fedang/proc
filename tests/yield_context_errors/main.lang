@@ -1,0 +1,6 @@
+proc main(): i32 {
+    var x: i32 = { g }
+    return x
+}
+
+var g: i32 = yield 1

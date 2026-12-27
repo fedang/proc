@@ -88,12 +88,16 @@ checker_local_begin(struct checker *state, struct local_frame *frame,
 {
     frame->loop_depth = state->loop_depth;
     frame->ret_type = state->ret_type;
+    frame->block = state->block;
+    frame->yield_target = state->yield_target;
     frame->locals_base = state->locals_base;
     frame->next_slot = state->next_slot;
     frame->ct_depth = state->ct_depth;
 
     state->loop_depth = 0;
     state->ret_type = ret_type;
+    state->block = NULL;
+    state->yield_target = NULL;
     state->locals_base = state->locals_count;
     state->next_slot = 0;
     state->ct_depth = 0;
@@ -105,6 +109,8 @@ checker_local_end(struct checker *state, struct local_frame *frame)
     checker_local_pop(state, state->locals_base);
     state->loop_depth = frame->loop_depth;
     state->ret_type = frame->ret_type;
+    state->block = frame->block;
+    state->yield_target = frame->yield_target;
     state->locals_base = frame->locals_base;
     state->next_slot = frame->next_slot;
     state->ct_depth = frame->ct_depth;

@@ -1,0 +1,5 @@
+=== COMPILE EXIT: 1 ===
+main.lang:6: error: Cannot use 'yield' outside of a block
+    6 | var g: i32 = yield 1
+      |              ^~~~~~~
+info: Failed semantic analysis
