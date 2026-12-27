@@ -1,0 +1,125 @@
+struct Pair {
+    a: i32
+    b: i32
+}
+
+proc add(x: i32): i32 {
+    return x + 1
+}
+
+macro ret_body(#body b): expr {
+    return b
+}
+
+macro yield_unquote(v: i32): expr {
+    return @quote({ yield @unquote(v) })
+}
+
+macro yield_arg(x: i32): expr {
+    if x != 5 { return @quote(1) }
+    return @quote(0)
+}
+
+proc ret_block(): i32 {
+    return { yield 4 }
+}
+
+proc nested_block(): i32 {
+    return { yield { yield 3 } }
+}
+
+proc while_nested(): i32 {
+    var total: i32 = 0
+    var i: i32 = 0
+    while i < 3 {
+        var x: i32 = { yield i + 1 }
+        total = total + x
+        i = i + 1
+    }
+    return total
+}
+
+proc if_in_while(): i32 {
+    var total: i32 = 0
+    var i: i32 = 0
+    while i < 3 {
+        if i == 0 { yield 1 } else { yield 2 }
+        total = total + 1
+        i = i + 1
+    }
+    return total
+}
+
+proc else_if(flag: i32): i32 {
+    return if flag == 0 {
+        yield 10
+    } else if flag == 1 {
+        yield 20
+    } else {
+        yield 30
+    }
+}
+
+proc void_if(flag: bool, base: i32): i32 {
+    if flag { yield }
+    return base
+}
+
+proc early_return(): i32 {
+    var x: i32 = {
+        if true { return 7 }
+        yield 8
+    }
+    return x
+}
+
+proc yields_in_condition(): i32 {
+    var n: i32 = 0
+    while ({ yield n < 2 }) {
+        n = n + 1
+    }
+    if ({ yield n == 2 }) {
+        return 1
+    }
+    return 2
+}
+
+proc main(): i32 {
+    if add({ yield 1 }) != 2 { return 1 }
+    var p: Pair = Pair { a = { yield 5 }; b = { yield 6 } }
+    if p.a != 5 || p.b != 6 { return 2 }
+    var arr: [i32, 2] = [{ yield 7 }, { yield 8 }]
+    if arr[0] != 7 || arr[1] != 8 { return 3 }
+    if ({ yield 4 }) != 4 { return 4 }
+    if 1 + ({ yield 9 }) != 10 { return 5 }
+    if ret_block() != 4 { return 6 }
+    if nested_block() != 3 { return 7 }
+    if while_nested() != 6 { return 8 }
+    if if_in_while() != 3 { return 9 }
+    if else_if(0) != 10 || else_if(1) != 20 || else_if(2) != 30 { return 10 }
+    if void_if(true, 11) != 11 || void_if(false, 11) != 11 { return 11 }
+    if early_return() != 7 { return 12 }
+    if yields_in_condition() != 1 { return 13 }
+    var x: i32 = 1
+    x = { yield 12 }
+    if x != 12 { return 14 }
+    let y: i32 = { yield 13 }
+    if y != 13 { return 15 }
+    var z: i32 = { @cast(i32, yield 14) }
+    if z != 14 { return 16 }
+    var q: i32 = @ret_body() { yield 15 }
+    if q != 15 { return 17 }
+    var u: i32 = @yield_unquote(16)
+    if u != 16 { return 18 }
+    if @yield_arg({ yield 5 }) != 0 { return 19 }
+    var nested_yield: i32 = { yield yield 17 }
+    if nested_yield != 17 { return 20 }
+    if g_if != 20 || g_eval != 22 || g_yield != 23 { return 21 }
+    var evvoid: void = @eval({ yield })
+    _ = evvoid
+    return 0
+}
+
+var g_if: i32 = if true { yield 20 } else { yield 21 }
+var g_eval: i32 = @eval({ yield 22 })
+var g_yield: i32 = @eval(if true { yield 23 } else { yield 24 })
