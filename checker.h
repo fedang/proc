@@ -34,6 +34,8 @@ struct checker {
     size_t locals_count;
     size_t locals_size;
     struct type *ret_type;
+    struct expr_block *block;
+    struct type *yield_target;
     size_t loop_depth;
     size_t locals_base;
     size_t next_slot;

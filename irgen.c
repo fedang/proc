@@ -1803,7 +1803,7 @@ irgen_decl_proc(struct irgen *state, struct decl_proc *decl)
     irgen_expr(state, decl->body);
 
     if (!state->terminated) {
-        if (decl->out && type_is_zst(decl->out) && !TYPE_IS_NEVER(decl->out)) {
+        if (type_is_zst(decl->out) && !TYPE_IS_NEVER(decl->out)) {
             IR_EMITF(state, "\tret void\n");
         } else {
             IR_EMITF(state, "\tunreachable\n");

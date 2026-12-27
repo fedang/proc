@@ -1023,6 +1023,24 @@ eval_expr_return(struct eval *state, struct expr_return *expr,
 }
 
 static enum eval_status
+eval_expr_yield(struct eval *state, struct expr_yield *expr,
+                struct value *out)
+{
+    enum eval_status status;
+
+    if (!expr->value) {
+        *out = value_make_void();
+        return EVAL_YIELD;
+    }
+
+    status = eval_expr(state, expr->value, out);
+    if (status != EVAL_OK)
+        return status;
+
+    return EVAL_YIELD;
+}
+
+static enum eval_status
 eval_expr_block(struct eval *state, struct expr_block *expr,
                 struct value *out)
 {
@@ -1065,6 +1083,10 @@ eval_expr_block(struct eval *state, struct expr_block *expr,
     *out = value_make_void();
 
 done:
+    if (status == EVAL_YIELD) {
+        *out = val;
+        return EVAL_OK;
+    }
     if (status == EVAL_RETURN) {
         *out = val;
     }
@@ -1175,6 +1197,7 @@ eval_quote_expr(struct eval *state, struct expr *expr,
     struct expr_if *e_if;
     struct expr_while *e_while;
     struct expr_return *e_ret;
+    struct expr_yield *e_yield;
     struct decl **items;
     enum eval_status status;
     size_t i;
@@ -1397,6 +1420,15 @@ eval_quote_expr(struct eval *state, struct expr *expr,
                 return status;
 
             copy = expr_make_return(lhs);
+            break;
+
+        case EXPR_YIELD:
+            e_yield = EXPR_AS_YIELD(expr);
+            status = eval_quote_expr(state, e_yield->value, &lhs, splice);
+            if (status != EVAL_OK)
+                return status;
+
+            copy = expr_make_yield(lhs);
             break;
 
         case EXPR_BREAK:
@@ -1638,6 +1670,9 @@ eval_expr(struct eval *state, struct expr *expr, struct value *out)
         case EXPR_RETURN:
             return eval_expr_return(state, EXPR_AS_RETURN(expr), out);
 
+        case EXPR_YIELD:
+            return eval_expr_yield(state, EXPR_AS_YIELD(expr), out);
+
         case EXPR_BREAK:
             *out = value_make_void();
             return EVAL_BREAK;
@@ -1679,6 +1714,11 @@ eval_run(struct eval *state, struct expr *expr, struct value *out,
         case EVAL_NOT_CONST:
             INVARIANT(!strict);
             return status;
+
+        case EVAL_YIELD:
+            report_error(&expr->span,
+                         "Unexpected control flow in constant expression");
+            return EVAL_ERROR;
 
         case EVAL_BREAK:
         case EVAL_CONTINUE:

@@ -1,0 +1,14 @@
+=== COMPILE EXIT: 1 ===
+main.lang:1: error: Cannot use 'yield' outside of a block
+    1 | var g: i32 = yield 1
+      |              ^~~~~~~
+main.lang:4: error: Cannot yield type 'bool' from block expecting 'i32'
+    4 |     var a: i32 = { yield true }
+      |                    ^~~~~~~~~~
+main.lang:5: error: Cannot yield without a value from block expecting 'i32'
+    5 |     var b: i32 = { yield }
+      |                    ^~~~~
+main.lang:6: error: Cannot yield type 'bool' from block expecting 'i32'
+    6 |     var c: i32 = { yield 1; yield false }
+      |                             ^~~~~~~~~~~
+info: Failed semantic analysis

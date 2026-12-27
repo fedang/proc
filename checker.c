@@ -117,6 +117,8 @@ checker_init(struct checker *state, struct modcache *cache)
 
     state->cache = cache;
     state->ret_type = NULL;
+    state->block = NULL;
+    state->yield_target = NULL;
     state->loop_depth = 0;
     state->locals = NULL;
     state->locals_count = 0;
@@ -4103,6 +4105,7 @@ checker_check_quote(struct checker *state, struct expr *expr)
     struct expr_if *e_if;
     struct expr_while *e_while;
     struct expr_return *e_ret;
+    struct expr_yield *e_yield;
     struct binding *bind;
     struct decl *item;
     size_t i;
@@ -4191,6 +4194,10 @@ checker_check_quote(struct checker *state, struct expr *expr)
         case EXPR_RETURN:
             e_ret = EXPR_AS_RETURN(expr);
             return checker_check_quote(state, e_ret->value);
+
+        case EXPR_YIELD:
+            e_yield = EXPR_AS_YIELD(expr);
+            return checker_check_quote(state, e_yield->value);
 
         case EXPR_MACRO:
             macro = EXPR_AS_MACRO(expr);
@@ -4999,14 +5006,22 @@ checker_block_item(struct checker *state, struct decl *decl)
 }
 
 static bool
-checker_expr_block(struct checker *state, struct expr_block *expr)
+checker_expr_block(struct checker *state, struct expr_block *expr,
+                   struct type *target)
 {
+    struct expr_block *saved_block;
+    struct type *saved_target;
     struct decl *item;
     struct expr *item_expr;
     size_t i, locals;
     bool ok, diverges;
 
     locals = state->locals_count;
+    saved_block = state->block;
+    saved_target = state->yield_target;
+    state->block = expr;
+    state->yield_target = target;
+    expr->yield_type = NULL;
     ok = true;
     diverges = false;
 
@@ -5029,22 +5044,27 @@ checker_expr_block(struct checker *state, struct expr_block *expr)
         }
     }
 
+    state->block = saved_block;
+    state->yield_target = saved_target;
     checker_local_pop(state, locals);
     if (!ok) {
         expr->expr.type = type_get_invalid();
         return false;
     }
 
-    expr->expr.type = diverges ? type_get_never(NULL) : type_get_void(NULL);
+    expr->expr.type = expr->yield_type;
+    if (!expr->yield_type)
+        expr->expr.type = diverges ? type_get_never(NULL)
+                                   : type_get_void(NULL);
     return true;
 }
 
 static bool
 checker_expr_if(struct checker *state, struct expr_if *expr)
 {
-    bool ok = true;
-    bool diverges;
+    bool ok, diverges;
 
+    ok = true;
     if (!checker_expr_typed(state, expr->cond, type_get_bool(NULL), NULL)) {
         if (!type_is_invalid(expr->cond->type)) {
             report_error(&expr->expr.span,
@@ -5108,6 +5128,68 @@ checker_expr_return(struct checker *state, struct expr_return *expr)
 }
 
 static bool
+checker_expr_yield(struct checker *state, struct expr_yield *expr)
+{
+    struct expr_block *block;
+    struct type *target;
+    struct type *value_type;
+
+    block = state->block;
+    if (!block) {
+        report_error(&expr->expr.span,
+                     "Cannot use 'yield' outside of a block");
+        expr->expr.type = type_get_invalid();
+        return false;
+    }
+
+    target = block->yield_type ? block->yield_type : state->yield_target;
+    if (!expr->value) {
+        if (target && !TYPE_IS_VOID(target)) {
+            report_error(&expr->expr.span,
+                         "Cannot yield without a value from block expecting '%pT'",
+                         target);
+            expr->expr.type = type_get_invalid();
+            return false;
+        }
+
+        block->yield_type = target ? target : type_get_void(NULL);
+        expr->expr.type = type_get_never(NULL);
+        return true;
+    }
+
+    if (!checker_expr_typed(state, expr->value, target, NULL)) {
+        if (target && !type_is_invalid(target) &&
+            !type_is_invalid(expr->value->type)) {
+            report_error(&expr->expr.span,
+                         "Cannot yield type '%pT' from block expecting '%pT'",
+                         expr->value->type, target);
+        }
+        expr->expr.type = type_get_invalid();
+        return false;
+    }
+
+    value_type = expr->value->type;
+    if (type_is_invalid(value_type)) {
+        expr->expr.type = type_get_invalid();
+        return false;
+    }
+
+    if (!block->yield_type) {
+        block->yield_type = target ? target : value_type;
+    } else if (!TYPE_IS_NEVER(value_type) &&
+               !checker_cmp(state, block->yield_type, value_type)) {
+        report_error(&expr->expr.span,
+                     "Cannot yield type '%pT' from block expecting '%pT'",
+                     value_type, block->yield_type);
+        expr->expr.type = type_get_invalid();
+        return false;
+    }
+
+    expr->expr.type = type_get_never(NULL);
+    return true;
+}
+
+static bool
 checker_expr_while(struct checker *state, struct expr_while *expr)
 {
     bool ok = true;
@@ -5127,6 +5209,13 @@ checker_expr_while(struct checker *state, struct expr_while *expr)
         ok = false;
     }
     state->loop_depth--;
+
+    if (ok && EXPR_IS_BLOCK(expr->body) &&
+        EXPR_AS_BLOCK(expr->body)->yield_type) {
+        report_error(&expr->body->span,
+                     "Cannot yield from a while body");
+        ok = false;
+    }
 
     if (!ok) {
         expr->expr.type = type_get_invalid();
@@ -5226,13 +5315,16 @@ checker_expr(struct checker *state, struct expr *expr,
             return checker_expr_macro(state, EXPR_AS_MACRO(expr), target);
 
         case EXPR_BLOCK:
-            return checker_expr_block(state, EXPR_AS_BLOCK(expr));
+            return checker_expr_block(state, EXPR_AS_BLOCK(expr), target);
 
         case EXPR_IF:
             return checker_expr_if(state, EXPR_AS_IF(expr));
 
         case EXPR_RETURN:
             return checker_expr_return(state, EXPR_AS_RETURN(expr));
+
+        case EXPR_YIELD:
+            return checker_expr_yield(state, EXPR_AS_YIELD(expr));
 
         case EXPR_WHILE:
             return checker_expr_while(state, EXPR_AS_WHILE(expr));
@@ -6083,6 +6175,13 @@ checker_validate_decl(struct checker *state, struct decl *decl)
             ok = checker_expr(state, proc->body, NULL);
             checker_local_end(state, &frame);
 
+            if (ok && EXPR_IS_BLOCK(proc->body) &&
+                EXPR_AS_BLOCK(proc->body)->yield_type) {
+                report_error(&proc->body->span,
+                             "Cannot yield from a procedure body");
+                ok = false;
+            }
+
             if (ok && !type_is_invalid(proc->out) && !TYPE_IS_VOID(proc->out)
                    && !expr_returns(proc->body)) {
                 report_error(&decl->span,
@@ -6127,6 +6226,13 @@ checker_validate_decl(struct checker *state, struct decl *decl)
             }
             state->ct_depth--;
             checker_local_end(state, &frame);
+
+            if (ok && EXPR_IS_BLOCK(macro->body) &&
+                EXPR_AS_BLOCK(macro->body)->yield_type) {
+                report_error(&macro->body->span,
+                             "Cannot yield from a macro body");
+                ok = false;
+            }
 
             if (ok && !type_is_invalid(macro->out) &&
                 !TYPE_IS_VOID(macro->out) &&

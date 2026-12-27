@@ -221,6 +221,7 @@ struct expr_block {
     struct expr expr;
     size_t items_count;
     struct decl **items;
+    struct type *yield_type;
     unsigned slot;
 };
 
