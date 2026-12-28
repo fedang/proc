@@ -1,14 +1,23 @@
 === COMPILE EXIT: 1 ===
+main.lang:2: error: Type 'expr' cannot be initialized with '@zero'
+    2 |     @zero(expr)
+      |     ^~~~~~~~~~~
 main.lang:3: error: Cannot discard compile-time type '*expr'
     3 |     _ = @zero(*expr)
       |         ^~~~~~~~~~~~
+main.lang:5: error: Type 'expr' cannot be initialized with '@zero'
+    5 |     *@zero(*expr) = @zero(expr)
+      |                     ^~~~~~~~~~~
 main.lang:6: error: Cannot apply binary operator to 'i32' and '*expr'
     6 |     v = @zero(*expr)
       |     ^~~~~~~~~~~~~~~~
+main.lang:8: error: Type 'expr' cannot be initialized with '@zero'
+    8 |     @zero(*proc(expr) -> i32)(@zero(expr))
+      |                               ^~~~~~~~~~~
 main.lang:11: error: Cannot discard compile-time type '*expr'
    11 |     _ = @cast(*expr, &v)
       |         ^~~~~~~~~~~~~~~~
-main.lang:12: error: Anonymous struct field 'a' has compile-time type 'expr'
+main.lang:12: error: Type 'expr' cannot be initialized with '@zero'
    12 |     _ = struct { a = @zero(expr) }
       |                      ^~~~~~~~~~~
 info: Failed semantic analysis

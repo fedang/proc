@@ -61,7 +61,7 @@ main.lang:21: error: Variable 'x' has compile-time type 'expr'
 main.lang:22: error: Variable 'y' has compile-time type '[expr]'
    22 |     var y: [expr] = @zero()
       |     ^~~~~~~~~~~~~~~~~~~~~~~
-main.lang:23: error: Variable 'inferred' has compile-time type 'expr'
+main.lang:23: error: Type 'expr' cannot be initialized with '@zero'
    23 |     var inferred = @zero(expr)
-      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~
+      |                    ^~~~~~~~~~~
 info: Failed semantic analysis

@@ -1,0 +1,20 @@
+macro ok(): expr {
+    var p: *expr = @zero(*expr)
+    var s: [expr] = @zero([expr])
+    var a: [expr, 0] = @zero([expr, 0])
+    var e: [never, 0] = @zero([never, 0])
+    var u: [expr] = @undef([expr])
+    var f: [expr, 0] = @fill(@quote(1), 0)
+    _ = p
+    _ = s
+    _ = a
+    _ = e
+    _ = u
+    _ = f
+    return @quote(1)
+}
+
+proc main(): i32 {
+    if @eval(@ok()) != 1 { return 1 }
+    return 0
+}

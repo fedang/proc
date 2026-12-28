@@ -1,0 +1,18 @@
+macro bad_zero(): expr {
+    var v: expr = @zero(expr)
+    return v
+}
+
+macro bad_undef(): expr {
+    var v: expr = @undef(expr)
+    return v
+}
+
+macro bad_fill(): expr {
+    var a: [expr, 1] = @fill(@quote(1), 1)
+    return a[0]
+}
+
+proc main(): i32 {
+    return 0
+}

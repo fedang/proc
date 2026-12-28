@@ -12,23 +12,23 @@
     static struct type type_ ## sym = { .tag = _tag, __VA_ARGS__ };
 
 TYPE_MAKE(invalid, TYPE_INVALID)
-TYPE_MAKE(any, TYPE_ANY, .untyped = true)
-TYPE_MAKE(any_int, TYPE_ANY_INT, .untyped = true)
-TYPE_MAKE(void, TYPE_VOID)
+TYPE_MAKE(any, TYPE_ANY, .untyped = true, .trivial = true)
+TYPE_MAKE(any_int, TYPE_ANY_INT, .untyped = true, .trivial = true)
+TYPE_MAKE(void, TYPE_VOID, .trivial = true)
 TYPE_MAKE(never, TYPE_NEVER)
-TYPE_MAKE(bool, TYPE_BOOL)
+TYPE_MAKE(bool, TYPE_BOOL, .trivial = true)
 TYPE_MAKE(expr, TYPE_EXPR, .comptime = true)
-TYPE_MAKE(range, TYPE_RANGE)
-TYPE_MAKE(int, TYPE_INT, .bit_width = 0)
-TYPE_MAKE(i8, TYPE_INT, .bit_width = 8)
-TYPE_MAKE(i16, TYPE_INT, .bit_width = 16)
-TYPE_MAKE(i32, TYPE_INT, .bit_width = 32)
-TYPE_MAKE(i64, TYPE_INT, .bit_width = 64)
-TYPE_MAKE(uint, TYPE_UINT, .bit_width = 0)
-TYPE_MAKE(u8, TYPE_UINT, .bit_width = 8)
-TYPE_MAKE(u16, TYPE_UINT, .bit_width = 16)
-TYPE_MAKE(u32, TYPE_UINT, .bit_width = 32)
-TYPE_MAKE(u64, TYPE_UINT, .bit_width = 64)
+TYPE_MAKE(range, TYPE_RANGE, .trivial = true)
+TYPE_MAKE(int, TYPE_INT, .bit_width = 0, .trivial = true)
+TYPE_MAKE(i8, TYPE_INT, .bit_width = 8, .trivial = true)
+TYPE_MAKE(i16, TYPE_INT, .bit_width = 16, .trivial = true)
+TYPE_MAKE(i32, TYPE_INT, .bit_width = 32, .trivial = true)
+TYPE_MAKE(i64, TYPE_INT, .bit_width = 64, .trivial = true)
+TYPE_MAKE(uint, TYPE_UINT, .bit_width = 0, .trivial = true)
+TYPE_MAKE(u8, TYPE_UINT, .bit_width = 8, .trivial = true)
+TYPE_MAKE(u16, TYPE_UINT, .bit_width = 16, .trivial = true)
+TYPE_MAKE(u32, TYPE_UINT, .bit_width = 32, .trivial = true)
+TYPE_MAKE(u64, TYPE_UINT, .bit_width = 64, .trivial = true)
 
 static struct type **type_table;
 static size_t type_count;
@@ -297,7 +297,8 @@ type_get_bool(struct attr_list *attrs)
 {
     struct type key = {
         .tag = TYPE_BOOL,
-        .attrs = attrs
+        .attrs = attrs,
+        .trivial = true
     };
 
     return attrs
@@ -324,7 +325,8 @@ type_get_void(struct attr_list *attrs)
 {
     struct type key = {
         .tag = TYPE_VOID,
-        .attrs = attrs
+        .attrs = attrs,
+        .trivial = true
     };
 
     return attrs
@@ -337,7 +339,8 @@ type_get_range(struct attr_list *attrs)
 {
     struct type key = {
         .tag = TYPE_RANGE,
-        .attrs = attrs
+        .attrs = attrs,
+        .trivial = true
     };
 
     return attrs
@@ -365,6 +368,7 @@ type_get_int(struct attr_list *attrs, size_t bit_width)
         .tag = TYPE_INT,
         .attrs = attrs,
         .bit_width = bit_width,
+        .trivial = true,
     };
 
     if (!attrs) {
@@ -394,6 +398,7 @@ type_get_uint(struct attr_list *attrs, size_t bit_width)
         .tag = TYPE_UINT,
         .attrs = attrs,
         .bit_width = bit_width,
+        .trivial = true,
     };
 
     if (!attrs) {
@@ -441,6 +446,18 @@ type_fields_untyped(const struct struct_field *fields, size_t fields_count)
 }
 
 static bool
+type_fields_trivial(const struct struct_field *fields, size_t fields_count)
+{
+    size_t i;
+
+    for (i = 0; fields && i < fields_count; i++) {
+        if (!fields[i].type || !type_is_trivial(fields[i].type))
+            return false;
+    }
+    return true;
+}
+
+static bool
 type_proc_comptime(struct type *out, struct type **args, size_t args_count)
 {
     size_t i;
@@ -463,6 +480,7 @@ type_get_ptr(struct attr_list *attrs, struct type *pointer)
         .attrs = attrs,
         .comptime = pointer && pointer->comptime,
         .untyped = pointer && pointer->untyped,
+        .trivial = true,
         .pointer = pointer,
     };
 
@@ -477,6 +495,7 @@ type_get_array(struct attr_list *attrs, struct type *item, size_t count)
         .attrs = attrs,
         .comptime = item && item->comptime,
         .untyped = item && item->untyped,
+        .trivial = count == 0 || (item && type_is_trivial(item)),
         .array = {
             .item = item,
             .count = count
@@ -494,6 +513,7 @@ type_get_slice(struct attr_list *attrs, struct type *item)
         .attrs = attrs,
         .comptime = item && item->comptime,
         .untyped = item && item->untyped,
+        .trivial = true,
         .slice = {
             .item = item
         },
@@ -511,6 +531,7 @@ type_get_struct(struct attr_list *attrs, struct decl *decl, struct symbol *name,
         .attrs = attrs,
         .comptime = type_fields_comptime(fields, fields_count),
         .untyped = !decl && type_fields_untyped(fields, fields_count),
+        .trivial = type_fields_trivial(fields, fields_count),
         .strukt = {
             .decl = DECL_AS_STRUCT(decl),
             .name = name,

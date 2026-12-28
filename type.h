@@ -70,6 +70,7 @@ struct type {
     enum type_tag tag;
     bool comptime;
     bool untyped;
+    bool trivial;
     uint32_t hash;
     union {
         size_t bit_width;
@@ -149,6 +150,13 @@ type_is_untyped(const struct type *type)
 {
     INVARIANT(type);
     return type->untyped;
+}
+
+static inline bool
+type_is_trivial(const struct type *type)
+{
+    INVARIANT(type);
+    return type->trivial;
 }
 
 static inline bool

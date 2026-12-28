@@ -1,0 +1,11 @@
+=== COMPILE EXIT: 1 ===
+main.lang:2: error: Type 'expr' cannot be initialized with '@zero'
+    2 |     var v: expr = @zero(expr)
+      |                   ^~~~~~~~~~~
+main.lang:7: error: Type 'expr' cannot be initialized with '@undef'
+    7 |     var v: expr = @undef(expr)
+      |                   ^~~~~~~~~~~~
+main.lang:12: error: Type '[expr, 1]' cannot be initialized with '@fill'
+   12 |     var a: [expr, 1] = @fill(@quote(1), 1)
+      |                        ^~~~~~~~~~~~~~~~~~~
+info: Failed semantic analysis

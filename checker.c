@@ -2104,6 +2104,15 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                 }
             }
 
+            type->trivial = true;
+            for (i = 0; i < type->strukt.fields_count; i++) {
+                if (!type->strukt.fields[i].type ||
+                    !type_is_trivial(type->strukt.fields[i].type)) {
+                    type->trivial = false;
+                    break;
+                }
+            }
+
             if (ok && !type_try_sizeof(type, NULL)) {
                 report_error(&bind->decl->span,
                              "Struct type is too large");
@@ -2727,6 +2736,14 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
                     return false;
                 }
 
+                if (type_is_inhabited(target) && !type_is_trivial(target)) {
+                    report_error(&expr->span,
+                                 "Type '%pT' cannot be initialized with '@%pS'",
+                                 target, expr_path_leaf(macro->callee));
+                    expr->type = type_get_invalid();
+                    return false;
+                }
+
                 expr->type = target;
                 return true;
             } else if (macro->macro->tag == MACRO_FILL) {
@@ -2739,6 +2756,13 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
                                                  macro->args[0]->type,
                                                  target->array.count);
                     if (!type) {
+                        expr->type = type_get_invalid();
+                        return false;
+                    }
+                    if (type_is_inhabited(type) && !type_is_trivial(type)) {
+                        report_error(&expr->span,
+                                     "Type '%pT' cannot be initialized with '@%pS'",
+                                     type, expr_path_leaf(macro->callee));
                         expr->type = type_get_invalid();
                         return false;
                     }
@@ -2764,6 +2788,13 @@ checker_expr_coerce(struct checker *state, struct expr *expr,
                                              macro->args[0]->type,
                                              expr->type->array.count);
                 if (!type) {
+                    expr->type = type_get_invalid();
+                    return false;
+                }
+                if (type_is_inhabited(type) && !type_is_trivial(type)) {
+                    report_error(&expr->span,
+                                 "Type '%pT' cannot be initialized with '@%pS'",
+                                 type, expr_path_leaf(macro->callee));
                     expr->type = type_get_invalid();
                     return false;
                 }
@@ -4912,6 +4943,13 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
                 expr->expr.type = type_get_invalid();
                 return false;
             }
+            if (type_is_inhabited(type) && !type_is_trivial(type)) {
+                report_error(&expr->expr.span,
+                             "Type '%pT' cannot be initialized with '@%pS'",
+                             type, name);
+                expr->expr.type = type_get_invalid();
+                return false;
+            }
         }
 
         expr->expr.type = type;
@@ -4961,6 +4999,14 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
                 return false;
             }
 
+            if (type_is_inhabited(target) && !type_is_trivial(target)) {
+                report_error(&expr->expr.span,
+                             "Type '%pT' cannot be initialized with '@%pS'",
+                             target, name);
+                expr->expr.type = type_get_invalid();
+                return false;
+            }
+
             if (!checker_expr_typed(state, expr->args[0], target->array.item, NULL)) {
                 if (!type_is_invalid(expr->args[0]->type)) {
                     report_error(&expr->args[0]->span,
@@ -4999,6 +5045,14 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
 
         type = checker_resolve_array(state, expr->expr.span, type, count);
         if (!type) {
+            expr->expr.type = type_get_invalid();
+            return false;
+        }
+
+        if (type_is_inhabited(type) && !type_is_trivial(type)) {
+            report_error(&expr->expr.span,
+                         "Type '%pT' cannot be initialized with '@%pS'",
+                         type, name);
             expr->expr.type = type_get_invalid();
             return false;
         }
