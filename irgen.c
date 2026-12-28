@@ -1262,6 +1262,10 @@ irgen_expr_macro(struct irgen *state, struct expr_macro *expr)
                                          IRVAL_INT(count), type_get_int(NULL, 0), 1);
             return val;
 
+        case MACRO_TRAP:
+            IR_EMITF(state, "\tcall void @llvm.trap()\n");
+            return IRVAL_POISON();
+
         case MACRO_ZERO:
             return type_is_zst(expr->expr.type)
                  ? IRVAL_POISON()
@@ -2162,6 +2166,8 @@ irgen_modcache(struct irgen *state, struct modcache *cache)
     for (i = 0; i < cache->mods_count; i++) {
         irgen_decl_bodies(state, cache->mods[i].decl);
     }
+
+    IR_EMITF(state, "\ndeclare void @llvm.trap()\n");
 
     /*
      * Emit collected string literals

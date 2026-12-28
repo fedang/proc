@@ -1,0 +1,10 @@
+macro bad(): expr {
+    @trap()
+}
+
+proc main(): i32 {
+    var v: i32 = @eval(@trap())
+    @trap(1)
+    _ = @bad()
+    return 0
+}

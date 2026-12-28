@@ -10,6 +10,7 @@ MACRO_MAKE(typeof, MACRO_TYPEOF)
 MACRO_MAKE(quote, MACRO_QUOTE)
 MACRO_MAKE(unquote, MACRO_UNQUOTE)
 MACRO_MAKE(unsplice, MACRO_UNSPLICE)
+MACRO_MAKE(trap, MACRO_TRAP)
 MACRO_MAKE(scope, MACRO_SCOPE)
 MACRO_MAKE(sizeof, MACRO_SIZEOF)
 MACRO_MAKE(alignof, MACRO_ALIGNOF)
@@ -44,6 +45,9 @@ macro_get_builtin(enum macro_tag tag)
 
         case MACRO_UNSPLICE:
             return &macro_unsplice;
+
+        case MACRO_TRAP:
+            return &macro_trap;
 
         case MACRO_SCOPE:
             return &macro_scope;
@@ -98,6 +102,7 @@ void macro_push_builtin(struct scope *scope)
     PUSH(quote, macro_get_builtin(MACRO_QUOTE));
     PUSH(unquote, macro_get_builtin(MACRO_UNQUOTE));
     PUSH(unsplice, macro_get_builtin(MACRO_UNSPLICE));
+    PUSH(trap, macro_get_builtin(MACRO_TRAP));
     PUSH(scope, macro_get_builtin(MACRO_SCOPE));
     PUSH(size_of, macro_get_builtin(MACRO_SIZEOF));
     PUSH(align_of, macro_get_builtin(MACRO_ALIGNOF));

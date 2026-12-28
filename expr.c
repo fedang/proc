@@ -460,6 +460,8 @@ expr_returns(const struct expr *expr)
                 return expr_returns(macro->expand);
             if (!macro->macro)
                 return false;
+            if (macro->macro->tag == MACRO_TRAP)
+                return true;
             if (macro->macro->tag == MACRO_CAST)
                 return expr_returns(macro->args[1]);
             if (macro->macro->tag == MACRO_SLICE ||

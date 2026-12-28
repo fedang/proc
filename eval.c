@@ -1566,6 +1566,11 @@ eval_expr_macro(struct eval *state, struct expr_macro *expr,
             INVARIANT(target != NULL, "Eval argument is missing");
             return eval_expr(state, target, out);
 
+        case MACRO_TRAP:
+            report_error(&expr->expr.span,
+                         "Tried to evaluate '@trap' here");
+            return EVAL_ERROR;
+
         case MACRO_ZERO:
         case MACRO_UNDEF:
             *out = value_zero(expr->expr.type);

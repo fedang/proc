@@ -1,0 +1,10 @@
+proc fail(): never {
+    @trap()
+}
+
+proc main(): i32 {
+    if false {
+        @trap()
+    }
+    return 0
+}

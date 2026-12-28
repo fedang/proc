@@ -1,0 +1,14 @@
+=== COMPILE EXIT: 1 ===
+main.lang:6: error: Tried to evaluate '@trap' here
+    6 |     var v: i32 = @eval(@trap())
+      |                        ^~~~~~~
+main.lang:7: error: Expected no arguments or block for '@trap'
+    7 |     @trap(1)
+      |     ^~~~~~~~
+main.lang:2: error: Tried to evaluate '@trap' here
+    2 |     @trap()
+      |     ^~~~~~~
+main.lang:8: info: Macro '@bad' was called here
+    8 |     _ = @bad()
+      |         ^~~~~~
+info: Failed semantic analysis

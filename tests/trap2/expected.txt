@@ -1,0 +1,3 @@
+=== COMPILE EXIT: 0 ===
+=== RUN EXIT: 132 ===
+Illegal instruction

@@ -4579,6 +4579,18 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
         return false;
     }
 
+    if (macro->tag == MACRO_TRAP) {
+        if (expr->body || expr->args_count != 0) {
+            report_error(&expr->expr.span,
+                         "Expected no arguments or block for '@%pS'",
+                         name);
+            expr->expr.type = type_get_invalid();
+            return false;
+        }
+        expr->expr.type = type_get_never(NULL);
+        return true;
+    }
+
     if (macro->tag == MACRO_EVAL) {
         if (expr->body && expr->args_count == 0) {
             arg = expr->body;
