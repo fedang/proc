@@ -1,0 +1,23 @@
+macro make(name: expr): expr {
+    return @quote() {
+        var @unquote(name) = 1
+        yield @unquote(name)
+    }
+}
+
+macro id(value: expr): expr {
+    return value
+}
+
+macro quoted_macro(): expr {
+    return @quote() {
+        var @id(answer) = 2
+        yield answer
+    }
+}
+
+proc main(): i32 {
+    var x = @make(42)
+    var y: i32 = @quoted_macro()
+    return 0
+}

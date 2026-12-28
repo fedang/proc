@@ -1,0 +1,20 @@
+=== COMPILE EXIT: 1 ===
+main.lang:1: error: Expected an identifier as declaration name
+    1 | var @unquote(name) = 10
+      |     ^~~~~~~~~~~~~~
+main.lang:3: error: Expected an identifier as procedure parameter name
+    3 | proc use(@unquote(param): i32): i32 {
+      |          ^~~~~~~~~~~~~~~
+main.lang:8: error: Expected field declaration 'name: type' in struct 'Bad'
+    8 |     @unquote(field): i32
+      |     ^~~~~~~~~~~~~~~~~~~~
+main.lang:12: error: Expected an identifier as declaration name
+   12 |     var @unquote(name) = missing
+      |         ^~~~~~~~~~~~~~
+main.lang:4: error: Undefined variable 'param'
+    4 |     return param
+      |            ^~~~~
+main.lang:12: error: Undefined variable 'missing'
+   12 |     var @unquote(name) = missing
+      |                          ^~~~~~~
+info: Failed semantic analysis

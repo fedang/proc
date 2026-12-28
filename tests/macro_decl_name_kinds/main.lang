@@ -1,0 +1,27 @@
+let @unquote(let_name) = 1
+
+proc @unquote(proc_name)(): i32 {
+    return 0
+}
+
+macro @unquote(macro_name)(): expr {
+    return @quote(1)
+}
+
+struct @unquote(struct_name) {
+    x: i32
+}
+
+type @unquote(type_name) = i32
+
+module @unquote(mod_name) {}
+
+sig @unquote(sig_name) {}
+
+attr @unquote(attr_name)
+
+var @(unquote)(parenthesized) = 1
+
+proc main(): i32 {
+    return 0
+}

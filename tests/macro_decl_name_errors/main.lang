@@ -1,0 +1,18 @@
+var @unquote(name) = 10
+
+proc use(@unquote(param): i32): i32 {
+    return param
+}
+
+struct Bad {
+    @unquote(field): i32
+}
+
+proc local_var(): i32 {
+    var @unquote(name) = missing
+    return 0
+}
+
+proc main(): i32 {
+    return 0
+}

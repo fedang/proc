@@ -1226,15 +1226,33 @@ static bool
 parser_decl_name(struct parser *state, struct expr **name_expr,
                  const char *msg)
 {
+    struct attr_list *attrs;
     struct symbol *sym;
     struct span start;
+    int flags;
 
+    attrs = NULL;
     start = parser_curr(state)->span;
-    if (!parser_check_sym(state, &sym, msg))
+    if (parser_peek(state, TOKEN_HASH) && !parser_attrs(state, &attrs))
         return false;
 
-    *name_expr = expr_make_ident(sym);
+    if (parser_peek_sym(state, &sym)) {
+        parser_advance(state);
+        *name_expr = expr_make_ident(sym);
+    } else if (parser_match(state, TOKEN_AT)) {
+        flags = parser_push_flags(state, PARSER_NOBLOCK);
+        if (!parser_expr_macro(state, name_expr)) {
+            parser_pop_flags(state, flags);
+            return false;
+        }
+        parser_pop_flags(state, flags);
+    } else {
+        parser_error(state, msg);
+        return false;
+    }
+
     expr_set_span(*name_expr, span_merge(start, parser_prev(state)->span));
+    expr_set_attrs(*name_expr, attrs);
     return true;
 }
 

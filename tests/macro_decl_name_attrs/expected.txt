@@ -1,0 +1,29 @@
+=== COMPILE EXIT: 1 ===
+main.lang:3: error: Attribute '#A' is not allowed on declaration names
+    3 | var #A bad_var: i32 = 1
+      |     ^~
+main.lang:5: error: Attribute '#A' is not allowed on declaration names
+    5 | proc #A bad_proc() {}
+      |      ^~
+main.lang:7: error: Attribute '#A' is not allowed on declaration names
+    7 | macro #A bad_macro(): expr {
+      |       ^~
+main.lang:11: error: Attribute '#A' is not allowed on declaration names
+   11 | struct #A BadStruct {
+      |        ^~
+main.lang:15: error: Attribute '#A' is not allowed on declaration names
+   15 | type #A BadType = i32
+      |      ^~
+main.lang:17: error: Attribute '#A' is not allowed on declaration names
+   17 | module #A BadMod {}
+      |        ^~
+main.lang:19: error: Attribute '#A' is not allowed on declaration names
+   19 | sig #A BadSig {}
+      |     ^~
+main.lang:21: error: Attribute '#A' is not allowed on declaration names
+   21 | attr #A BadAttr
+      |      ^~
+main.lang:24: error: Attribute '#A' is not allowed on declaration names
+   24 |     var #A local: i32 = 1
+      |         ^~
+info: Failed semantic analysis

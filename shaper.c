@@ -146,8 +146,14 @@ shaper_lower_expr_struct(struct expr_struct *strukt)
             binop = EXPR_AS_BINOP(expr);
             INVARIANT(binop->op_lhs != NULL);
 
-            if ((binop->binop == BINOP_SET || binop->binop == BINOP_COLON) &&
-                EXPR_IS_IDENT(binop->op_lhs)) {
+            if (binop->binop == BINOP_SET || binop->binop == BINOP_COLON) {
+                if (!EXPR_IS_IDENT(binop->op_lhs)) {
+                    report_error(&binop->op_lhs->span,
+                                 "Expected an identifier as field name");
+                    ok = false;
+                    continue;
+                }
+
                 slot = scratch_append(&scratch, sizeof(struct struct_init));
                 slot->name = EXPR_AS_IDENT(binop->op_lhs)->sym;
                 slot->name_expr = binop->op_lhs;
@@ -540,16 +546,15 @@ shaper_params(struct expr **args_expr, size_t args_count,
         slot = &args[i];
         INVARIANT(arg != NULL);
 
-        if (EXPR_IS_BINOP(arg) &&
-            EXPR_AS_BINOP(arg)->binop == BINOP_COLON) {
+        if (EXPR_IS_BINOP(arg) && EXPR_AS_BINOP(arg)->binop == BINOP_COLON) {
             binop = EXPR_AS_BINOP(arg);
             lhs = binop->op_lhs;
+            slot->name_expr = lhs;
 
-            if (!lhs || !EXPR_IS_IDENT(lhs)) {
-                report_error(lhs ? &lhs->span : &arg->span,
-                             "Expected %s parameter name before ':'",
+            if (!EXPR_IS_IDENT(lhs)) {
+                report_error(&lhs->span,
+                             "Expected an identifier as %s parameter name",
                              what);
-
                 slot->name = symbol_underscore;
                 slot->type = type_get_invalid();
                 ok = false;
@@ -566,6 +571,7 @@ shaper_params(struct expr **args_expr, size_t args_count,
         } else if (EXPR_IS_IDENT(arg)) {
             slot->name = EXPR_AS_IDENT(arg)->sym;
             slot->attrs = arg->attrs;
+            slot->name_expr = arg;
             if (!allow_untyped) {
                 report_error(&arg->span,
                              "Parameter '%pS' requires a type annotation",
@@ -573,6 +579,15 @@ shaper_params(struct expr **args_expr, size_t args_count,
                 slot->type = type_get_invalid();
                 ok = false;
             }
+        } else if (EXPR_IS_MACRO(arg)) {
+            report_error(&arg->span,
+                         "Expected an identifier as %s parameter name",
+                         what);
+            slot->name_expr = arg;
+            slot->name = symbol_underscore;
+            slot->type = type_get_invalid();
+            ok = false;
+            continue;
         } else {
             if (allow_untyped) {
                 report_error(&arg->span,

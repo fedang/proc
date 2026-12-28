@@ -1,0 +1,17 @@
+=== COMPILE EXIT: 1 ===
+main.lang:20: error: Expected an identifier as declaration name
+   20 |     var x = @make(42)
+      |                   ^~
+main.lang:20: info: Macro '@make' was called here
+   20 |     var x = @make(42)
+      |             ^~~~~~~~~
+main.lang:14: error: Expected an identifier as declaration name
+   14 |         var @id(answer) = 2
+      |             ^~~~~~~~~~~
+main.lang:15: error: Undefined variable 'answer'
+   15 |         yield answer
+      |               ^~~~~~
+main.lang:21: info: Macro '@quoted_macro' was called here
+   21 |     var y: i32 = @quoted_macro()
+      |                  ^~~~~~~~~~~~~~~
+info: Failed semantic analysis

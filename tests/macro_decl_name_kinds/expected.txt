@@ -1,0 +1,29 @@
+=== COMPILE EXIT: 1 ===
+main.lang:1: error: Expected an identifier as declaration name
+    1 | let @unquote(let_name) = 1
+      |     ^~~~~~~~~~~~~~~~~~
+main.lang:3: error: Expected an identifier as declaration name
+    3 | proc @unquote(proc_name)(): i32 {
+      |      ^~~~~~~~~~~~~~~~~~~
+main.lang:7: error: Expected an identifier as declaration name
+    7 | macro @unquote(macro_name)(): expr {
+      |       ^~~~~~~~~~~~~~~~~~~~
+main.lang:11: error: Expected an identifier as declaration name
+   11 | struct @unquote(struct_name) {
+      |        ^~~~~~~~~~~~~~~~~~~~~
+main.lang:15: error: Expected an identifier as declaration name
+   15 | type @unquote(type_name) = i32
+      |      ^~~~~~~~~~~~~~~~~~~
+main.lang:17: error: Expected an identifier as declaration name
+   17 | module @unquote(mod_name) {}
+      |        ^~~~~~~~~~~~~~~~~~
+main.lang:19: error: Expected an identifier as declaration name
+   19 | sig @unquote(sig_name) {}
+      |     ^~~~~~~~~~~~~~~~~~
+main.lang:21: error: Expected an identifier as declaration name
+   21 | attr @unquote(attr_name)
+      |      ^~~~~~~~~~~~~~~~~~~
+main.lang:23: error: Expected an identifier as declaration name
+   23 | var @(unquote)(parenthesized) = 1
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~
+info: Failed semantic analysis

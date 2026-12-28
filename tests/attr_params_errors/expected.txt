@@ -2,7 +2,7 @@
 main.lang:1: error: Expected attribute parameter of the form 'name' or 'name: type'
     1 | attr BadParam(1)
       |               ^
-main.lang:2: error: Expected attribute parameter name before ':'
+main.lang:2: error: Expected an identifier as attribute parameter name
     2 | attr BadName(1: int)
       |              ^
 main.lang:3: error: Invalid type expression

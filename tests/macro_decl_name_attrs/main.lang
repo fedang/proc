@@ -1,0 +1,26 @@
+attr A
+
+var #A bad_var: i32 = 1
+
+proc #A bad_proc() {}
+
+macro #A bad_macro(): expr {
+    return @quote(1)
+}
+
+struct #A BadStruct {
+    x: i32
+}
+
+type #A BadType = i32
+
+module #A BadMod {}
+
+sig #A BadSig {}
+
+attr #A BadAttr
+
+proc main(): i32 {
+    var #A local: i32 = 1
+    return 0
+}

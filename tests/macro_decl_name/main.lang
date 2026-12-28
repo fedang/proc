@@ -1,0 +1,28 @@
+macro make_var(name: expr, value: expr): expr {
+    return @quote() {
+        var @unquote(name) = @unquote(value)
+        yield @unquote(name)
+    }
+}
+
+macro make_struct(field: expr): expr {
+    return @quote(struct { first = 1; @unquote(field) = 2 })
+}
+
+macro make_let(name: expr, value: expr): expr {
+    return @quote() {
+        let @unquote(name) = @unquote(value)
+        yield @unquote(name)
+    }
+}
+
+proc main(): i32 {
+    if @make_var(answer, 42) != 42 { return 1 }
+
+    var pair: struct { first: i32; second: i32 } = @make_struct(second)
+    if pair.first != 1 || pair.second != 2 { return 2 }
+
+    if @make_let(other, 7) != 7 { return 3 }
+
+    return 0
+}
