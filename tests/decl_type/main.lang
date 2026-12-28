@@ -1,0 +1,11 @@
+type D = decl
+type DS = [decl]
+
+sig S {
+    macro declaration(): decl
+    macro declarations(): [decl]
+}
+
+proc main(): i32 {
+    return 0
+}

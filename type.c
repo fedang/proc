@@ -18,6 +18,7 @@ TYPE_MAKE(void, TYPE_VOID, .trivial = true)
 TYPE_MAKE(never, TYPE_NEVER)
 TYPE_MAKE(bool, TYPE_BOOL, .trivial = true)
 TYPE_MAKE(expr, TYPE_EXPR, .comptime = true)
+TYPE_MAKE(decl, TYPE_DECL, .comptime = true)
 TYPE_MAKE(range, TYPE_RANGE, .trivial = true)
 TYPE_MAKE(int, TYPE_INT, .bit_width = 0, .trivial = true)
 TYPE_MAKE(i8, TYPE_INT, .bit_width = 8, .trivial = true)
@@ -75,6 +76,7 @@ type_hash(const struct type *type)
         case TYPE_BOOL:
         case TYPE_RANGE:
         case TYPE_EXPR:
+        case TYPE_DECL:
             break;
 
         case TYPE_INT:
@@ -143,6 +145,7 @@ type_equal(const struct type *t1, const struct type *t2)
         case TYPE_BOOL:
         case TYPE_RANGE:
         case TYPE_EXPR:
+        case TYPE_DECL:
             return true;
 
         case TYPE_INT:
@@ -318,6 +321,20 @@ type_get_expr(struct attr_list *attrs)
     return attrs
         ? type_intern(&key)
         : &type_expr;
+}
+
+struct type *
+type_get_decl(struct attr_list *attrs)
+{
+    struct type key = {
+        .tag = TYPE_DECL,
+        .comptime = true,
+        .attrs = attrs
+    };
+
+    return attrs
+        ? type_intern(&key)
+        : &type_decl;
 }
 
 struct type *
@@ -662,6 +679,7 @@ type_try_sizeof(const struct type *type, size_t *out)
         case TYPE_VOID:
         case TYPE_NEVER:
         case TYPE_EXPR:
+        case TYPE_DECL:
             size = 0;
             break;
 
@@ -740,6 +758,7 @@ type_alignof(const struct type *type)
         case TYPE_NEVER:
         case TYPE_BOOL:
         case TYPE_EXPR:
+        case TYPE_DECL:
         case TYPE_OPAQUE:
             return 1;
 
@@ -905,6 +924,10 @@ type_format(FILE *out, const struct type *type)
             fprintf(out, "expr");
             break;
 
+        case TYPE_DECL:
+            fprintf(out, "decl");
+            break;
+
         case TYPE_VOID:
             fprintf(out, "void");
             break;
@@ -1050,6 +1073,7 @@ type_push_builtin(struct scope *scope)
     PUSH(uint, type_get_uint(NULL, 0));
     PUSH(bool, type_get_bool(NULL));
     PUSH(expr, type_get_expr(NULL));
+    PUSH(decl, type_get_decl(NULL));
     PUSH(void, type_get_void(NULL));
     PUSH(range, type_get_range(NULL));
     PUSH(never, type_get_never(NULL));

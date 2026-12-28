@@ -2868,6 +2868,10 @@ checker_expr_literal(struct checker *state, struct expr *expr)
             expr->type = type_get_expr(NULL);
             break;
 
+        case VALUE_DECL:
+            expr->type = type_get_decl(NULL);
+            break;
+
         default:
             IMPOSSIBLE("Unexpected constant value tag: %d", expr->ctval.tag);
     }
@@ -6424,7 +6428,7 @@ checker_validate_decl(struct checker *state, struct decl *decl)
             if (type_is_invalid(macro->out))
                 return false;
 
-            if (!TYPE_IS_EXPR(macro->out)) {
+            if (!TYPE_IS_EXPR(macro->out) && !TYPE_IS_DECL(macro->out)) {
                 report_error(&decl->span,
                              "Macro '@%pS' has non-expression return type '%pT'",
                              macro->decl.name, macro->out);

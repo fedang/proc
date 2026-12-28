@@ -26,6 +26,7 @@
 #define TYPE_IS_OPAQUE(x)  TYPE_IS_T(x, TYPE_OPAQUE)
 #define TYPE_IS_SIG(x)     TYPE_IS_T(x, TYPE_SIG)
 #define TYPE_IS_EXPR(x)    TYPE_IS_T(x, TYPE_EXPR)
+#define TYPE_IS_DECL(x)    TYPE_IS_T(x, TYPE_DECL)
 
 enum type_tag {
     TYPE_INVALID,
@@ -45,6 +46,7 @@ enum type_tag {
     TYPE_OPAQUE,
     TYPE_SIG,
     TYPE_EXPR,
+    TYPE_DECL,
 };
 
 struct struct_field {
@@ -233,6 +235,8 @@ struct type *type_get_any_int(void);
 struct type *type_get_bool(struct attr_list *attrs);
 
 struct type *type_get_expr(struct attr_list *attrs);
+
+struct type *type_get_decl(struct attr_list *attrs);
 
 struct type *type_get_void(struct attr_list *attrs);
 

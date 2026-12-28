@@ -44,6 +44,7 @@ value_zero(const struct type *type)
         case TYPE_VOID:
         case TYPE_NEVER:
         case TYPE_EXPR:
+        case TYPE_DECL:
         case TYPE_PROC:
         case TYPE_SIG:
         case TYPE_OPAQUE:
@@ -176,6 +177,9 @@ value_fits_type(struct value val, const struct type *type)
         case VALUE_EXPR:
             return TYPE_IS_EXPR(type);
 
+        case VALUE_DECL:
+            return TYPE_IS_DECL(type);
+
         default:
             return false;
     }
@@ -211,6 +215,10 @@ value_format(FILE *out, const struct value *val)
 
         case VALUE_EXPR:
             fprintf(out, "<expr>");
+            break;
+
+        case VALUE_DECL:
+            fprintf(out, "<decl>");
             break;
 
         default:
