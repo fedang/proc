@@ -1,0 +1,29 @@
+proc helper(x: bool, y: bool): bool {
+    return y
+}
+
+proc yield_then_return(flag: bool): bool {
+    var x: bool = {
+        flag && (yield true)
+        return true
+    }
+    _ = x
+}
+
+proc call_arg_yield_then_return(flag: bool): bool {
+    var x: bool = {
+        helper(flag && (yield true), return true)
+    }
+    _ = x
+}
+
+proc return_value_yield(flag: bool): bool {
+    var x: bool = {
+        return flag && (yield true)
+    }
+    _ = x
+}
+
+proc main(): i32 {
+    return 0
+}

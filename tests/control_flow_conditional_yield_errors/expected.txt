@@ -1,0 +1,26 @@
+=== COMPILE EXIT: 1 ===
+main.lang:5: error: Procedure 'yield_then_return' does not return a value on all branches
+    5 | proc yield_then_return(flag: bool): bool {
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    6 |     var x: bool = {
+      | ...
+   10 |     _ = x
+   11 | }
+      |
+main.lang:13: error: Procedure 'call_arg_yield_then_return' does not return a value on all branches
+   13 | proc call_arg_yield_then_return(flag: bool): bool {
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   14 |     var x: bool = {
+      | ...
+   17 |     _ = x
+   18 | }
+      |
+main.lang:20: error: Procedure 'return_value_yield' does not return a value on all branches
+   20 | proc return_value_yield(flag: bool): bool {
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   21 |     var x: bool = {
+      | ...
+   24 |     _ = x
+   25 | }
+      |
+info: Failed semantic analysis

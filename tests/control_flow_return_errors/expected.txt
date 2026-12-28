@@ -1,0 +1,42 @@
+=== COMPILE EXIT: 1 ===
+main.lang:5: error: Procedure 'yield_before_return' does not return a value on all branches
+    5 | proc yield_before_return(): i32 {
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    6 |     var x: i32 = {
+      | ...
+   10 |     _ = x
+   11 | }
+      |
+main.lang:13: error: Procedure 'call_arg_yield' does not return a value on all branches
+   13 | proc call_arg_yield(): i32 {
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   14 |     var x: i32 = {
+      | ...
+   17 |     _ = x
+   18 | }
+      |
+main.lang:20: error: Procedure 'indexed_yield' does not return a value on all branches
+   20 | proc indexed_yield(): i32 {
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   21 |     var x: i32 = {
+      | ...
+   24 |     _ = x
+   25 | }
+      |
+main.lang:27: error: Procedure 'return_yield_value' does not return a value on all branches
+   27 | proc return_yield_value(): i32 {
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   28 |     var x: i32 = {
+      | ...
+   32 |     _ = x
+   33 | }
+      |
+main.lang:35: error: Procedure 'branches_yield_before_return' does not return a value on all branches
+   35 | proc branches_yield_before_return(flag: bool): i32 {
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   36 |     if flag {
+      | ...
+   42 |     }
+   43 | }
+      |
+info: Failed semantic analysis

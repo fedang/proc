@@ -345,6 +345,16 @@ expr_is_mutable(const struct expr *expr)
     }
 }
 
+static bool
+expr_stops(const struct expr *expr)
+{
+    if (!expr)
+        return false;
+    if (expr->type && TYPE_IS_NEVER(expr->type))
+        return true;
+    return expr_yields(expr);
+}
+
 bool
 expr_returns(const struct expr *expr)
 {
@@ -357,6 +367,8 @@ expr_returns(const struct expr *expr)
     struct expr_array *array;
     struct expr_struct *strukt;
     struct expr_if *e_if;
+    struct expr_return *e_ret;
+    struct expr *item;
     size_t i;
 
     if (!expr)
@@ -383,34 +395,43 @@ expr_returns(const struct expr *expr)
                  */
                 return expr_returns(binop->op_lhs);
             }
-            return expr_returns(binop->op_lhs)
-                || expr_returns(binop->op_rhs);
+            if (expr_returns(binop->op_lhs))
+                return true;
+            if (expr_stops(binop->op_lhs))
+                return false;
+            return expr_returns(binop->op_rhs);
 
         case EXPR_UNOP:
             return expr_returns(EXPR_AS_UNOP(expr)->op);
 
         case EXPR_CALL:
             call = EXPR_AS_CALL(expr);
-            if (call->expr.type && TYPE_IS_NEVER(call->expr.type))
-                return true;
             if (expr_returns(call->op))
                 return true;
+            if (expr_stops(call->op))
+                return false;
 
             for (i = 0; i < call->args_count; i++) {
                 if (expr_returns(call->args[i]))
                     return true;
+                if (expr_stops(call->args[i]))
+                    return false;
             }
-            return false;
+
+            /*
+             * All operands complete normally, so a never result can only
+             * come from a noreturn procedure return type.
+             */
+            return call->expr.type && TYPE_IS_NEVER(call->expr.type);
 
         case EXPR_INDEX:
-            if (expr->type && TYPE_IS_NEVER(expr->type))
+            if (expr_returns(EXPR_AS_INDEX(expr)->op))
                 return true;
-            return expr_returns(EXPR_AS_INDEX(expr)->op)
-                || expr_returns(EXPR_AS_INDEX(expr)->index);
+            if (expr_stops(EXPR_AS_INDEX(expr)->op))
+                return false;
+            return expr_returns(EXPR_AS_INDEX(expr)->index);
 
         case EXPR_ACCESS:
-            if (expr->type && TYPE_IS_NEVER(expr->type))
-                return true;
             return expr_returns(EXPR_AS_ACCESS(expr)->op);
 
         case EXPR_ARRAY:
@@ -418,6 +439,8 @@ expr_returns(const struct expr *expr)
             for (i = 0; i < array->args_count; i++) {
                 if (expr_returns(array->args[i]))
                     return true;
+                if (expr_stops(array->args[i]))
+                    return false;
             }
             return false;
 
@@ -426,6 +449,8 @@ expr_returns(const struct expr *expr)
             for (i = 0; i < strukt->fields_count; i++) {
                 if (expr_returns(strukt->fields[i].value))
                     return true;
+                if (expr_stops(strukt->fields[i].value))
+                    return false;
             }
             return false;
 
@@ -433,6 +458,8 @@ expr_returns(const struct expr *expr)
             macro = EXPR_AS_MACRO(expr);
             if (macro->expand)
                 return expr_returns(macro->expand);
+            if (!macro->macro)
+                return false;
             if (macro->macro->tag == MACRO_CAST)
                 return expr_returns(macro->args[1]);
             if (macro->macro->tag == MACRO_SLICE ||
@@ -442,16 +469,29 @@ expr_returns(const struct expr *expr)
 
         case EXPR_BLOCK:
             block = EXPR_AS_BLOCK(expr);
+            /*
+             * A block that yields is typed as its explicit yield type, even
+             * if a yield is unreachable, so it cannot be assumed to escape
+             */
+            if (block->yield_type)
+                return false;
+
             for (i = 0; i < block->items_count; i++) {
+                item = NULL;
                 if (DECL_IS_EXPR(block->items[i])) {
                     d_expr = DECL_AS_EXPR(block->items[i]);
-                    if (expr_returns(d_expr->expr))
-                        return true;
+                    item = d_expr->expr;
                 } else if (DECL_IS_VAR(block->items[i])) {
                     d_var = DECL_AS_VAR(block->items[i]);
-                    if (d_var->value && expr_returns(d_var->value))
-                        return true;
+                    item = d_var->value;
                 }
+
+                if (!item)
+                    continue;
+                if (expr_returns(item))
+                    return true;
+                if (expr_stops(item))
+                    return false;
             }
             return false;
 
@@ -459,11 +499,16 @@ expr_returns(const struct expr *expr)
             e_if = EXPR_AS_IF(expr);
             if (expr_returns(e_if->cond))
                 return true;
+            if (expr_stops(e_if->cond))
+                return false;
             return expr_returns(e_if->b_false)
                 && expr_returns(e_if->b_true);
 
         case EXPR_RETURN:
-            return true;
+            e_ret = EXPR_AS_RETURN(expr);
+            if (!e_ret->value || expr_returns(e_ret->value))
+                return true;
+            return !expr_stops(e_ret->value);
 
         case EXPR_YIELD:
             return expr_returns(EXPR_AS_YIELD(expr)->value);
@@ -501,8 +546,8 @@ expr_yields(const struct expr *expr)
                  */
                 return expr_yields(binop->op_lhs);
             }
-            return expr_yields(binop->op_lhs) ||
-                   expr_yields(binop->op_rhs);
+            return expr_yields(binop->op_lhs)
+                || expr_yields(binop->op_rhs);
 
         case EXPR_UNOP:
             return expr_yields(EXPR_AS_UNOP(expr)->op);
@@ -556,6 +601,8 @@ expr_yields(const struct expr *expr)
             macro = EXPR_AS_MACRO(expr);
             if (macro->expand)
                 return expr_yields(macro->expand);
+            if (!macro->macro)
+                return false;
             if (macro->macro->tag == MACRO_CAST)
                 return expr_yields(macro->args[1]);
             if (macro->macro->tag == MACRO_SLICE ||

@@ -5103,7 +5103,11 @@ checker_expr_block(struct checker *state, struct expr_block *expr,
     }
 
     if (expr->yield_type) {
-        if (!exits) {
+        /*
+         * Either an item definitely yields, or the block cannot fall
+         * through past an item with type 'never'
+         */
+        if (!diverges && !exits) {
             report_error(&expr->expr.span,
                          "Block with 'yield' does not return a value on all branches");
             expr->expr.type = type_get_invalid();
