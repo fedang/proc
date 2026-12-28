@@ -565,13 +565,13 @@ checker_check_params(struct checker *state, struct decl *decl, const char *what,
     for (i = 0; i < args_count; i++) {
         ptr = &args[i];
 
-        if (ptr->sym != symbol_underscore && ptr->sym) {
+        if (ptr->name != symbol_underscore && ptr->name) {
             for (j = 0; j < i; j++) {
                 prev = &args[j];
-                if (prev->sym == ptr->sym) {
+                if (prev->name == ptr->name) {
                     report_error(&decl->span,
                                  "Duplicate parameter '%pS' in %s '%pS'",
-                                 ptr->sym, what, decl_get_symbol(decl));
+                                 ptr->name, what, decl->name);
                     ok = false;
                     break;
                 }
@@ -612,7 +612,7 @@ checker_check_params(struct checker *state, struct decl *decl, const char *what,
                 if (body_arg && *body_arg == ptr) {
                     report_error(&node->span,
                                  "Parameter '%pS' cannot be both '#rest' and '#body'",
-                                 ptr->sym);
+                                 ptr->name);
                     ptr->type = type_get_invalid();
                     ok = false;
                     continue;
@@ -648,7 +648,7 @@ checker_check_params(struct checker *state, struct decl *decl, const char *what,
                 if (rest_arg && *rest_arg == ptr) {
                     report_error(&node->span,
                                  "Parameter '%pS' cannot be both '#rest' and '#body'",
-                                 ptr->sym);
+                                 ptr->name);
                     ptr->type = type_get_invalid();
                     ok = false;
                     continue;
@@ -673,7 +673,7 @@ checker_check_params(struct checker *state, struct decl *decl, const char *what,
             ((body_arg && *body_arg) || (rest_arg && *rest_arg))) {
             report_error(&decl->span,
                          "Positional %s parameter '%pS' cannot follow '#rest' or '#body'",
-                         what, ptr->sym);
+                         what, ptr->name);
             ok = false;
         }
     }
@@ -1770,11 +1770,11 @@ checker_seal_module(struct checker *state, struct decl_module *mod)
             if (sig_scope->name) {
                 report_error(&mod->decl.span,
                              "Module '%pS' is missing '%pS' required by signature '%pS'",
-                             mod->sym, sig_bind->sym, sig_scope->name);
+                             mod->decl.name, sig_bind->sym, sig_scope->name);
             } else {
                 report_error(&mod->decl.span,
                              "Module '%pS' is missing '%pS' required by anonymous signature",
-                             mod->sym, sig_bind->sym);
+                             mod->decl.name, sig_bind->sym);
             }
 
             if (sig_bind->decl) {
@@ -1794,7 +1794,8 @@ checker_seal_module(struct checker *state, struct decl_module *mod)
         if (!kind_same(bind->kind, sig_bind->kind)) {
             report_error(&bind->decl->span,
                          "Symbol '%pS' in module '%pS' has kind %pK, but signature expects %pK",
-                         sig_bind->sym, mod->sym, bind->kind, sig_bind->kind);
+                         sig_bind->sym, mod->decl.name, bind->kind,
+                         sig_bind->kind);
 
             if (sig_bind->decl) {
                 report_info(&sig_bind->decl->span,
@@ -1808,7 +1809,7 @@ checker_seal_module(struct checker *state, struct decl_module *mod)
         if (BIND_IS_MUTABLE(sig_bind) != BIND_IS_MUTABLE(bind)) {
             report_error(&bind->decl->span,
                          "Mutability mismatch for '%pS' in module '%pS', signature expects %s",
-                         sig_bind->sym, mod->sym,
+                         sig_bind->sym, mod->decl.name,
                          BIND_IS_MUTABLE(sig_bind) ? "mutable" : "immutable");
 
             if (sig_bind->decl) {
@@ -1851,7 +1852,7 @@ checker_seal_module(struct checker *state, struct decl_module *mod)
         if (!checker_cmp(state, type, sig_type)) {
             report_error(&bind->decl->span,
                          "Type mismatch for '%pS' in module '%pS': got '%pT', but signature expects '%pT'",
-                         sig_bind->sym, mod->sym, type, sig_type);
+                         sig_bind->sym, mod->decl.name, type, sig_type);
 
             if (sig_bind->decl) {
                 report_info(&sig_bind->decl->span,
@@ -1899,7 +1900,7 @@ checker_resolve_module(struct checker *state, struct decl_module *mod)
         } else if (!TYPE_IS_SIG(mod->module.sig)) {
             report_error(&mod->decl.span,
                          "Expected signature type to seal module '%pS', but got '%pT'",
-                         mod->sym, mod->module.sig);
+                         mod->decl.name, mod->module.sig);
             mod->module.sig = type_get_invalid();
             ok = false;
         }
@@ -2138,13 +2139,13 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
             } else if (type_is_comptime(proc->out)) {
                 report_error(&proc->decl.span,
                              "Procedure '%pS' has compile-time return type '%pT'",
-                             proc->sym, proc->out);
+                             proc->decl.name, proc->out);
                 ok = false;
                 proc->out = type_get_invalid();
             } else if (!type_is_sized(proc->out)) {
                 report_error(&proc->decl.span,
                              "Procedure '%pS' has unsized return type '%pT'",
-                             proc->sym, proc->out);
+                             proc->decl.name, proc->out);
                 ok = false;
                 proc->out = type_get_invalid();
             }
@@ -2164,13 +2165,13 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                 } else if (type_is_comptime(ptr->type)) {
                     report_error(&proc->decl.span,
                                  "Parameter '%pS' has compile-time type '%pT'",
-                                 ptr->sym, ptr->type);
+                                 ptr->name, ptr->type);
                     ok = false;
                     ptr->type = type_get_invalid();
                 } else if (!type_is_sized(ptr->type)) {
                     report_error(&proc->decl.span,
                                  "Parameter '%pS' has unsized type '%pT', consider using a pointer instead",
-                                 ptr->sym, ptr->type);
+                                 ptr->name, ptr->type);
                     ok = false;
                     ptr->type = type_get_invalid();
                 }
@@ -2235,13 +2236,13 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                              TYPE_IS_EXPR(ptr->type->slice.item))) {
                     report_error(&d_attr->decl.span,
                                  "'#rest' parameter '%pS' must have type '[expr]', but got '%pT'",
-                                 ptr->sym, ptr->type);
+                                 ptr->name, ptr->type);
                     ok = false;
                     ptr->type = type_get_invalid();
                 } else if (!type_is_sized(ptr->type)) {
                     report_error(&d_attr->decl.span,
                                  "Parameter '%pS' has unsized type '%pT', consider using a pointer instead",
-                                 ptr->sym, ptr->type);
+                                 ptr->name, ptr->type);
                     ok = false;
                     ptr->type = type_get_invalid();
                 }
@@ -2267,7 +2268,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
             } else if (!type_is_sized(macro->out)) {
                 report_error(&macro->decl.span,
                              "Macro '%pS' has unsized return type '%pT'",
-                             macro->sym, macro->out);
+                             macro->decl.name, macro->out);
                 ok = false;
                 macro->out = type_get_invalid();
             }
@@ -2296,7 +2297,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                 } else if (ptr == macro->body_arg && !TYPE_IS_EXPR(ptr->type)) {
                     report_error(&macro->decl.span,
                                  "'#body' parameter '%pS' must have type 'expr', but got '%pT'",
-                                 ptr->sym, ptr->type);
+                                 ptr->name, ptr->type);
                     ok = false;
                     ptr->type = type_get_invalid();
                 } else if (ptr == macro->rest_arg &&
@@ -2304,13 +2305,13 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                              TYPE_IS_EXPR(ptr->type->slice.item))) {
                     report_error(&macro->decl.span,
                                  "'#rest' parameter '%pS' must have type '[expr]', but got '%pT'",
-                                 ptr->sym, ptr->type);
+                                 ptr->name, ptr->type);
                     ok = false;
                     ptr->type = type_get_invalid();
                 } else if (!type_is_sized(ptr->type)) {
                     report_error(&macro->decl.span,
                                  "Parameter '%pS' has unsized type '%pT', consider using a pointer instead",
-                                 ptr->sym, ptr->type);
+                                 ptr->name, ptr->type);
                     ok = false;
                     ptr->type = type_get_invalid();
                 }
@@ -2328,7 +2329,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
             if (!var->type && !var->type_expr) {
                 report_error(&var->decl.span,
                              "Global variable '%pS' requires explicit type annotation",
-                             var->sym);
+                             var->decl.name);
                 var->type = type_get_invalid();
                 ok = false;
             } else {
@@ -2341,13 +2342,13 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                 } else if (type_is_comptime(var->type)) {
                     report_error(&var->decl.span,
                                  "Global variable '%pS' has compile-time type '%pT'",
-                                 var->sym, var->type);
+                                 var->decl.name, var->type);
                     ok = false;
                     var->type = type_get_invalid();
                 } else if (!type_is_sized(var->type)) {
                     report_error(&var->decl.span,
                                  "Global variable '%pS' has unsized type '%pT'",
-                                 var->sym, var->type);
+                                 var->decl.name, var->type);
                     ok = false;
                     var->type = type_get_invalid();
                 }
@@ -4214,9 +4215,16 @@ checker_check_quote(struct checker *state, struct expr *expr,
                         return false;
                 } else if (DECL_IS_VAR(item)) {
                     var = DECL_AS_VAR(item);
-                    if (!checker_check_quote(state, var->type_expr, false) ||
-                        !checker_check_quote(state, var->value, false))
+                    if (item->name_expr != NULL &&
+                        !checker_reject_attrs(state, item->name_expr->attrs,
+                                              "declaration names")) {
                         return false;
+                    }
+                    if (!checker_check_quote(state, item->name_expr, false) ||
+                        !checker_check_quote(state, var->type_expr, false) ||
+                        !checker_check_quote(state, var->value, false)) {
+                        return false;
+                    }
                 }
             }
             return true;
@@ -4494,7 +4502,7 @@ checker_expand_macro(struct checker *state, struct expr_macro *expr,
     eval_env_push(&state->eval, &env);
     for (i = 0; i < decl->args_count; i++) {
         ptr = &decl->args[i];
-        if (ptr->sym != symbol_underscore)
+        if (ptr->name != symbol_underscore)
             eval_env_bind(&state->eval, ptr->slot, args[i]);
     }
     scratch_end(&scratch);
@@ -5686,8 +5694,19 @@ checker_decl_var(struct checker *state, struct decl_var *decl)
 {
     bool ok = true;
 
-    if (!checker_reject_attrs(state, decl->decl.attrs, "local variables"))
+    if (decl->decl.name_expr != NULL &&
+        !checker_reject_attrs(state, decl->decl.name_expr->attrs,
+                              "declaration names")) {
         ok = false;
+    }
+
+    if (decl->decl.name_expr != NULL && decl->decl.name == NULL) {
+        ok = false;
+    }
+
+    if (!checker_reject_attrs(state, decl->decl.attrs, "local variables")) {
+        ok = false;
+    }
 
     /*
      * The user could have provided an explicit type
@@ -5698,14 +5717,14 @@ checker_decl_var(struct checker *state, struct decl_var *decl)
                type_is_comptime(decl->type) && !state->ct_depth) {
         report_error(&decl->decl.span,
                      "Variable '%pS' has compile-time type '%pT'",
-                     decl->sym, decl->type);
+                     decl->decl.name, decl->type);
         ok = false;
         decl->type = type_get_invalid();
     } else if (decl->type && !type_is_invalid(decl->type) &&
                !type_is_sized(decl->type)) {
         report_error(&decl->decl.span,
                      "Variable '%pS' has unsized type '%pT', consider using a pointer instead",
-                     decl->sym, decl->type);
+                     decl->decl.name, decl->type);
         ok = false;
         decl->type = type_get_invalid();
     }
@@ -5716,7 +5735,7 @@ checker_decl_var(struct checker *state, struct decl_var *decl)
                 if (!type_is_invalid(decl->value->type)) {
                     report_error(&decl->value->span,
                                  "Cannot infer type of variable '%pS'",
-                                 decl->sym);
+                                 decl->decl.name);
                 }
                 ok = false;
                 decl->type = type_get_invalid();
@@ -5745,7 +5764,7 @@ checker_decl_var(struct checker *state, struct decl_var *decl)
     } else {
         report_error(&decl->decl.span,
                      "Variable '%pS' requires an initializer",
-                     decl->sym);
+                     decl->decl.name);
         ok = false;
 
         if (!decl->type) {
@@ -5757,21 +5776,21 @@ checker_decl_var(struct checker *state, struct decl_var *decl)
         if (!type_is_sized(decl->type)) {
             report_error(&decl->decl.span,
                          "Variable '%pS' has unsized type '%pT', consider using a pointer instead",
-                         decl->sym, decl->type);
+                         decl->decl.name, decl->type);
             ok = false;
             decl->type = type_get_invalid();
         } else if (!state->ct_depth && type_is_comptime(decl->type)) {
             report_error(&decl->decl.span,
                          "Variable '%pS' has compile-time type '%pT'",
-                         decl->sym, decl->type);
+                         decl->decl.name, decl->type);
             ok = false;
             decl->type = type_get_invalid();
         }
     }
 
     // TODO: Allow underscore redefinition? (var _ = ...)
-    if (decl->sym != symbol_underscore) {
-        decl->slot = checker_local_push(state, decl->sym, decl->type,
+    if (decl->decl.name != NULL && decl->decl.name != symbol_underscore) {
+        decl->slot = checker_local_push(state, decl->decl.name, decl->type,
                                         decl->mutable);
     }
     return ok;
@@ -5787,7 +5806,7 @@ checker_register_module(struct checker *state, struct decl_module *decl)
     if (!decl->block || !EXPR_IS_BLOCK(decl->block)) {
         report_error(&decl->decl.span,
                      "Module '%pS' has a malformed body",
-                     decl->sym);
+                     decl->decl.name);
         return false;
     }
 
@@ -5814,7 +5833,7 @@ checker_register_sig(struct checker *state, struct decl_sig *decl)
     if (!decl->block || !EXPR_IS_BLOCK(decl->block)) {
         report_error(&decl->decl.span,
                      "Signature '%pS' has a malformed body",
-                     decl->sym);
+                     decl->decl.name);
         return false;
     }
 
@@ -5828,7 +5847,7 @@ checker_register_sig(struct checker *state, struct decl_sig *decl)
                 if (proc->body) {
                     report_error(&item->span,
                                  "Procedure '%pS' in signature cannot have a body",
-                                 proc->sym);
+                                 proc->decl.name);
                     ok = false;
                 }
                 break;
@@ -5838,7 +5857,7 @@ checker_register_sig(struct checker *state, struct decl_sig *decl)
                 if (!var->type && !var->type_expr) {
                     report_error(&item->span,
                                  "Variable '%pS' in signature must have a type",
-                                 var->sym);
+                                 var->decl.name);
                     ok = false;
                     var->type = type_get_invalid();
                 }
@@ -5846,7 +5865,7 @@ checker_register_sig(struct checker *state, struct decl_sig *decl)
                 if (var->value) {
                     report_error(&item->span,
                                  "Variable '%pS' in signature cannot have an initializer",
-                                 var->sym);
+                                 var->decl.name);
                     ok = false;
                     var->type = type_get_invalid();
                 }
@@ -5897,33 +5916,33 @@ checker_seal_file(struct checker *state, struct decl_module *mod)
         !DECL_IS_MODULE(state->curr_scope->decl)) {
         report_error(&mod->decl.span,
                      "Nested module '%pS' must have a body",
-                     mod->sym);
+                     mod->decl.name);
         return false;
     }
 
     file_mod = DECL_AS_MODULE(state->curr_scope->decl);
-    if (mod->sym != file_mod->sym) {
+    if (mod->decl.name != file_mod->decl.name) {
         report_error(&mod->decl.span,
                      "Module header '%pS' does not match file module name '%pS'",
-                     mod->sym, file_mod->sym);
+                     mod->decl.name, file_mod->decl.name);
         return false;
     }
 
     if (!mod->module.sig && !mod->module.sig_expr) {
         report_error(&mod->decl.span,
                      "Module header '%pS' must specify a signature",
-                     mod->sym);
+                     mod->decl.name);
         return false;
     }
 
     if (file_mod->module.sig || file_mod->module.sig_expr) {
         report_error(&mod->decl.span,
                      "Duplicate signature specification for module '%pS'",
-                     mod->sym);
+                     mod->decl.name);
 
         report_info(&file_mod->decl.span,
                     "Signature for module '%pS' was previously specified here",
-                    mod->sym);
+                    mod->decl.name);
         return false;
     }
 
@@ -5949,10 +5968,20 @@ checker_register_decl(struct checker *state, struct decl *decl)
     struct symbol *prefix;
     bool ok = true;
 
+    if (decl->name_expr != NULL && decl->name == NULL) {
+        return false;
+    }
+
+    if (decl->name_expr != NULL &&
+        !checker_reject_attrs(state, decl->name_expr->attrs,
+                              "declaration names")) {
+        ok = false;
+    }
+
     switch (decl->tag) {
         case DECL_PROC:
             proc = DECL_AS_PROC(decl);
-            if (!checker_register_binding(state, decl, proc->sym)) {
+            if (!checker_register_binding(state, decl, proc->decl.name)) {
                 ok = false;
             }
 
@@ -5965,20 +5994,20 @@ checker_register_decl(struct checker *state, struct decl *decl)
                 /*
                  * Procs inside a signature should not be linked
                  */
-                bind = scope_push(state->curr_scope, proc->sym,
+                bind = scope_push(state->curr_scope, proc->decl.name,
                                   kind_get_value(), decl, 0);
             } else if (!proc->body) {
                 // XXX: do this with attrs/#extern
-                bind = scope_push(state->curr_scope, proc->sym,
+                bind = scope_push(state->curr_scope, proc->decl.name,
                                   kind_get_value(), decl,
                                   BIND_LINKED | BIND_EMIT | BIND_EXTERN);
-            } else if (!strcmp(proc->sym->str, "main")) {
+            } else if (!strcmp(proc->decl.name->str, "main")) {
                 // XXX: do this with attrs/#export
-                bind = scope_push(state->curr_scope, proc->sym,
+                bind = scope_push(state->curr_scope, proc->decl.name,
                                   kind_get_value(), decl,
                                   BIND_LINKED | BIND_EMIT | BIND_EXPORT);
             } else {
-                bind = scope_push(state->curr_scope, proc->sym,
+                bind = scope_push(state->curr_scope, proc->decl.name,
                                   kind_get_value(), decl,
                                   BIND_LINKED | BIND_EMIT);
             }
@@ -5992,18 +6021,18 @@ checker_register_decl(struct checker *state, struct decl *decl)
                 ok = false;
             }
 
-            if (!checker_register_binding(state, decl, strukt->sym)) {
+            if (!checker_register_binding(state, decl, strukt->decl.name)) {
                 ok = false;
             }
 
             if (!strukt->type) {
                 strukt->type = strukt->fields
-                             ? type_get_struct(NULL, decl, strukt->sym,
+                             ? type_get_struct(NULL, decl, strukt->decl.name,
                                                strukt->fields, strukt->fields_count)
                              : type_get_invalid();
             }
 
-            bind = scope_push(state->curr_scope, strukt->sym,
+            bind = scope_push(state->curr_scope, strukt->decl.name,
                               kind_get_type(), decl,
                               BIND_LINKED | BIND_EMIT);
             bind->type = strukt->type;
@@ -6017,11 +6046,11 @@ checker_register_decl(struct checker *state, struct decl *decl)
                 ok = false;
             }
 
-            if (!checker_register_binding(state, decl, d_type->sym)) {
+            if (!checker_register_binding(state, decl, d_type->decl.name)) {
                 ok = false;
             }
 
-            bind = scope_push(state->curr_scope, d_type->sym,
+            bind = scope_push(state->curr_scope, d_type->decl.name,
                               kind_get_type(), decl, 0);
 
             /*
@@ -6053,7 +6082,7 @@ checker_register_decl(struct checker *state, struct decl *decl)
                 return checker_seal_file(state, mod) && ok;
             }
 
-            if (!checker_register_binding(state, decl, mod->sym)) {
+            if (!checker_register_binding(state, decl, mod->decl.name)) {
                 ok = false;
             }
 
@@ -6062,14 +6091,16 @@ checker_register_decl(struct checker *state, struct decl *decl)
                  * File modules are handled in checker_register_file, while
                  * module decls inherit the prefix from the enclosing scope
                  */
-                prefix = symbol_mangle(state->curr_scope->prefix, mod->sym);
+                prefix = symbol_mangle(state->curr_scope->prefix,
+                                       mod->decl.name);
 
-                scope = scope_make(mod->sym, prefix, state->curr_scope, NULL);
+                scope = scope_make(mod->decl.name, prefix,
+                                   state->curr_scope, NULL);
                 mod->module.scope = scope;
                 scope->decl = decl;
             }
 
-            bind = scope_push(state->curr_scope, mod->sym,
+            bind = scope_push(state->curr_scope, mod->decl.name,
                               kind_get_module(), decl, 0);
             bind->module = &mod->module;
             BIND_SET_FLAG(bind, BIND_FORWARDED);
@@ -6091,7 +6122,7 @@ checker_register_decl(struct checker *state, struct decl *decl)
                 ok = false;
             }
 
-            if (!checker_register_binding(state, decl, sig->sym)) {
+            if (!checker_register_binding(state, decl, sig->decl.name)) {
                 ok = false;
             }
 
@@ -6100,14 +6131,16 @@ checker_register_decl(struct checker *state, struct decl *decl)
                  * Signature declarations always inherit the prefix from their
                  * enclosing scope just like modules
                  */
-                prefix = symbol_mangle(state->curr_scope->prefix, sig->sym);
+                prefix = symbol_mangle(state->curr_scope->prefix,
+                                       sig->decl.name);
 
-                scope = scope_make(sig->sym, prefix, state->curr_scope, NULL);
+                scope = scope_make(sig->decl.name, prefix,
+                                   state->curr_scope, NULL);
                 sig->type = type_get_sig(NULL, scope);
                 scope->decl = decl;
             }
 
-            bind = scope_push(state->curr_scope, sig->sym,
+            bind = scope_push(state->curr_scope, sig->decl.name,
                               kind_get_sig(), decl, 0);
             bind->type = sig->type;
             BIND_SET_FLAG(bind, BIND_FORWARDED);
@@ -6128,7 +6161,7 @@ checker_register_decl(struct checker *state, struct decl *decl)
 
         case DECL_VAR:
             var = DECL_AS_VAR(decl);
-            if (!checker_register_binding(state, decl, var->sym)) {
+            if (!checker_register_binding(state, decl, var->decl.name)) {
                 ok = false;
             }
 
@@ -6137,11 +6170,11 @@ checker_register_decl(struct checker *state, struct decl *decl)
                 /*
                  * Globals inside a signature should not be linked
                  */
-                bind = scope_push(state->curr_scope, var->sym,
+                bind = scope_push(state->curr_scope, var->decl.name,
                                   kind_get_value(), decl,
                                   var->mutable ? BIND_MUTABLE : 0);
             } else {
-                bind = scope_push(state->curr_scope, var->sym,
+                bind = scope_push(state->curr_scope, var->decl.name,
                                   kind_get_value(), decl,
                                   BIND_LINKED | BIND_EMIT |
                                   (var->mutable ? BIND_MUTABLE : 0));
@@ -6158,11 +6191,11 @@ checker_register_decl(struct checker *state, struct decl *decl)
 
         case DECL_ATTR:
             attr = DECL_AS_ATTR(decl);
-            if (!checker_register_binding(state, decl, attr->sym)) {
+            if (!checker_register_binding(state, decl, attr->decl.name)) {
                 ok = false;
             }
 
-            bind = scope_push(state->curr_scope, attr->sym,
+            bind = scope_push(state->curr_scope, attr->decl.name,
                               kind_get_attr(), decl, 0);
             bind->attr = &attr->attr;
             decl->bind = bind;
@@ -6170,7 +6203,7 @@ checker_register_decl(struct checker *state, struct decl *decl)
 
         case DECL_MACRO:
             macro = DECL_AS_MACRO(decl);
-            if (!checker_register_binding(state, decl, macro->sym)) {
+            if (!checker_register_binding(state, decl, macro->decl.name)) {
                 ok = false;
             }
 
@@ -6178,7 +6211,7 @@ checker_register_decl(struct checker *state, struct decl *decl)
                 macro->out = type_get_expr(NULL);
             }
 
-            bind = scope_push(state->curr_scope, macro->sym,
+            bind = scope_push(state->curr_scope, macro->decl.name,
                               kind_get_macro(), decl, 0);
             bind->macro = &macro->macro;
             decl->bind = bind;
@@ -6208,12 +6241,13 @@ checker_register_file(struct checker *state, struct modfile *file)
         /*
          * Principal modules calculate their prefix from their file path
          */
-        scope = scope_make(mod->sym, file->prefix, state->root_scope, file);
+        scope = scope_make(mod->decl.name, file->prefix,
+                           state->root_scope, file);
         SCOPE_SET_FLAG(scope, SCOPE_FILE);
         mod->module.scope = scope;
         scope->decl = file->decl;
 
-        bind = binding_make(scope, mod->sym, kind_get_module(),
+        bind = binding_make(scope, mod->decl.name, kind_get_module(),
                             file->decl, 0);
         bind->module = &mod->module;
         bind->resolve = RESOLVE_DONE;
@@ -6245,7 +6279,7 @@ checker_validate_var(struct checker *state, struct decl_var *var)
             if (!type_is_invalid(var->value->type)) {
                 report_info(&var->value->span,
                              "Global variable '%pS' does not have a constant initializer",
-                             var->sym);
+                             var->decl.name);
             }
             return false;
 
@@ -6280,7 +6314,7 @@ checker_validate_decl(struct checker *state, struct decl *decl)
             if (!mod->module.scope) {
                 report_error(&decl->span,
                              "Module '%pS' was not registered",
-                             mod->sym);
+                             mod->decl.name);
                 return false;
             }
 
@@ -6295,7 +6329,7 @@ checker_validate_decl(struct checker *state, struct decl *decl)
                 if (var->value) {
                     report_error(&var->value->span,
                                  "External variable '%pS' cannot have an initializer",
-                                 var->sym);
+                                 var->decl.name);
                     return false;
                 }
                 if (!checker_resolve_layout(state, var->type))
@@ -6303,7 +6337,7 @@ checker_validate_decl(struct checker *state, struct decl *decl)
                 if (!type_is_inhabited(var->type)) {
                     report_error(&var->decl.span,
                                  "External variable '%pS' has uninhabited type '%pT'",
-                                 var->sym, var->type);
+                                 var->decl.name, var->type);
                     return false;
                 }
                 return true;
@@ -6312,7 +6346,7 @@ checker_validate_decl(struct checker *state, struct decl *decl)
             if (!var->value) {
                 report_error(&var->decl.span,
                              "Global variable '%pS' requires an initializer",
-                             var->sym);
+                             var->decl.name);
                 return false;
             }
 
@@ -6345,8 +6379,8 @@ checker_validate_decl(struct checker *state, struct decl *decl)
             checker_local_begin(state, &frame, proc->out);
             for (i = 0; i < proc->args_count; i++) {
                 ptr = &proc->args[i];
-                if (ptr->sym != symbol_underscore) {
-                    ptr->slot = checker_local_push(state, ptr->sym, ptr->type, false);
+                if (ptr->name != symbol_underscore) {
+                    ptr->slot = checker_local_push(state, ptr->name, ptr->type, false);
                 }
             }
 
@@ -6364,7 +6398,7 @@ checker_validate_decl(struct checker *state, struct decl *decl)
                    && !expr_returns(proc->body)) {
                 report_error(&decl->span,
                              "Procedure '%pS' does not return a value on all branches",
-                             proc->sym);
+                             proc->decl.name);
                 ok = false;
             }
             return ok;
@@ -6385,15 +6419,15 @@ checker_validate_decl(struct checker *state, struct decl *decl)
             if (!TYPE_IS_EXPR(macro->out)) {
                 report_error(&decl->span,
                              "Macro '@%pS' has non-expression return type '%pT'",
-                             macro->sym, macro->out);
+                             macro->decl.name, macro->out);
                 ok = false;
             }
 
             checker_local_begin(state, &frame, macro->out);
             for (i = 0; i < macro->args_count; i++) {
                 ptr = &macro->args[i];
-                if (ptr->sym != symbol_underscore) {
-                    ptr->slot = checker_local_push(state, ptr->sym,
+                if (ptr->name != symbol_underscore) {
+                    ptr->slot = checker_local_push(state, ptr->name,
                                                    ptr->type, false);
                 }
             }
@@ -6417,7 +6451,7 @@ checker_validate_decl(struct checker *state, struct decl *decl)
                 !expr_returns(macro->body)) {
                 report_error(&decl->span,
                              "Macro '%pS' does not return a value on all branches",
-                             macro->sym);
+                             macro->decl.name);
                 ok = false;
             }
             return ok;

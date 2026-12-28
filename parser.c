@@ -1223,9 +1223,25 @@ parser_expr_prec(struct parser *state, struct expr **expr, unsigned base_prec)
  * Declarations
  */
 static bool
-parser_decl_proc(struct parser *state, struct decl **decl)
+parser_decl_name(struct parser *state, struct expr **name_expr,
+                 const char *msg)
 {
     struct symbol *sym;
+    struct span start;
+
+    start = parser_curr(state)->span;
+    if (!parser_check_sym(state, &sym, msg))
+        return false;
+
+    *name_expr = expr_make_ident(sym);
+    expr_set_span(*name_expr, span_merge(start, parser_prev(state)->span));
+    return true;
+}
+
+static bool
+parser_decl_proc(struct parser *state, struct decl **decl)
+{
+    struct expr *name_expr;
     struct expr *out;
     struct expr *body;
     struct scratch_frame scratch;
@@ -1235,7 +1251,7 @@ parser_decl_proc(struct parser *state, struct decl **decl)
 
     start = parser_prev(state)->span;
 
-    if (!parser_check_sym(state, &sym, "Expected procedure name"))
+    if (!parser_decl_name(state, &name_expr, "Expected procedure name"))
         return false;
 
     if (!parser_check(state, TOKEN_LPAREN, "Expected '(' after function name"))
@@ -1269,7 +1285,8 @@ parser_decl_proc(struct parser *state, struct decl **decl)
             goto fail;
     }
 
-    *decl = decl_make_proc(sym, out, scratch_data(&scratch), args_count, body);
+    *decl = decl_make_proc(name_expr, out, scratch_data(&scratch),
+                          args_count, body);
     decl_set_span(*decl, span_merge(start, parser_prev(state)->span));
     scratch_end(&scratch);
     return true;
@@ -1282,7 +1299,7 @@ fail:
 static bool
 parser_decl_macro(struct parser *state, struct decl **decl)
 {
-    struct symbol *sym;
+    struct expr *name_expr;
     struct expr *out;
     struct expr *body;
     struct scratch_frame scratch;
@@ -1292,7 +1309,7 @@ parser_decl_macro(struct parser *state, struct decl **decl)
 
     start = parser_prev(state)->span;
 
-    if (!parser_check_sym(state, &sym, "Expected macro name"))
+    if (!parser_decl_name(state, &name_expr, "Expected macro name"))
         return false;
 
     if (!parser_check(state, TOKEN_LPAREN, "Expected '(' after macro name"))
@@ -1326,7 +1343,8 @@ parser_decl_macro(struct parser *state, struct decl **decl)
             goto fail;
     }
 
-    *decl = decl_make_macro(sym, out, scratch_data(&scratch), args_count, body);
+    *decl = decl_make_macro(name_expr, out, scratch_data(&scratch),
+                            args_count, body);
     decl_set_span(*decl, span_merge(start, parser_prev(state)->span));
     scratch_end(&scratch);
     return true;
@@ -1339,13 +1357,13 @@ fail:
 static bool
 parser_decl_struct(struct parser *state, struct decl **decl)
 {
-    struct symbol *sym;
+    struct expr *name_expr;
     struct expr *block;
     struct span start;
 
     start = parser_prev(state)->span;
 
-    if (!parser_check_sym(state, &sym, "Expected structure name"))
+    if (!parser_decl_name(state, &name_expr, "Expected structure name"))
         return false;
 
     if (!parser_check(state, TOKEN_LBRACE, "Expected '{' after structure"))
@@ -1357,7 +1375,7 @@ parser_decl_struct(struct parser *state, struct decl **decl)
     if (!parser_check_end(state, "Expected newline or ';' after declaration"))
         return false;
 
-    *decl = decl_make_struct(sym, block);
+    *decl = decl_make_struct(name_expr, block);
     decl_set_span(*decl, span_merge(start, parser_prev(state)->span));
     return true;
 }
@@ -1365,13 +1383,13 @@ parser_decl_struct(struct parser *state, struct decl **decl)
 static bool
 parser_decl_type(struct parser *state, struct decl **decl)
 {
-    struct symbol *sym;
+    struct expr *name_expr;
     struct expr *type;
     struct span start;
 
     start = parser_prev(state)->span;
 
-    if (!parser_check_sym(state, &sym, "Expected type name"))
+    if (!parser_decl_name(state, &name_expr, "Expected type name"))
         return false;
 
     type = NULL;
@@ -1383,7 +1401,7 @@ parser_decl_type(struct parser *state, struct decl **decl)
     if (!parser_check_end(state, "Expected newline or ';' after declaration"))
         return false;
 
-    *decl = decl_make_type(sym, type);
+    *decl = decl_make_type(name_expr, type);
     decl_set_span(*decl, span_merge(start, parser_prev(state)->span));
     return true;
 }
@@ -1391,14 +1409,14 @@ parser_decl_type(struct parser *state, struct decl **decl)
 static bool
 parser_decl_module(struct parser *state, struct decl **decl)
 {
-    struct symbol *sym;
+    struct expr *name_expr;
     struct expr *sig;
     struct expr *block;
     struct span start;
 
     start = parser_prev(state)->span;
 
-    if (!parser_check_sym(state, &sym, "Expected module name"))
+    if (!parser_decl_name(state, &name_expr, "Expected module name"))
         return false;
 
     // module name [: sig] [ { ... } ]
@@ -1418,7 +1436,7 @@ parser_decl_module(struct parser *state, struct decl **decl)
     if (!parser_check_end(state, "Expected newline or ';' after declaration"))
         return false;
 
-    *decl = decl_make_module(sym, sig, block);
+    *decl = decl_make_module(name_expr, sig, block);
     decl_set_span(*decl, span_merge(start, parser_prev(state)->span));
     return true;
 }
@@ -1426,13 +1444,13 @@ parser_decl_module(struct parser *state, struct decl **decl)
 static bool
 parser_decl_sig(struct parser *state, struct decl **decl)
 {
-    struct symbol *sym;
+    struct expr *name_expr;
     struct expr *block;
     struct span start;
 
     start = parser_prev(state)->span;
 
-    if (!parser_check_sym(state, &sym, "Expected signature name"))
+    if (!parser_decl_name(state, &name_expr, "Expected signature name"))
         return false;
 
     block = NULL;
@@ -1444,7 +1462,7 @@ parser_decl_sig(struct parser *state, struct decl **decl)
     if (!parser_check_end(state, "Expected newline or ';' after declaration"))
         return false;
 
-    *decl = decl_make_sig(sym, block);
+    *decl = decl_make_sig(name_expr, block);
     decl_set_span(*decl, span_merge(start, parser_prev(state)->span));
     return true;
 }
@@ -1476,7 +1494,7 @@ parser_decl_import(struct parser *state, struct decl **decl)
 static bool
 parser_decl_attr(struct parser *state, struct decl **decl)
 {
-    struct symbol *sym;
+    struct expr *name_expr;
     struct scratch_frame scratch;
     size_t args_count;
     struct span start;
@@ -1484,7 +1502,7 @@ parser_decl_attr(struct parser *state, struct decl **decl)
 
     start = parser_prev(state)->span;
 
-    if (!parser_check_sym(state, &sym, "Expected attribute name"))
+    if (!parser_decl_name(state, &name_expr, "Expected attribute name"))
         return false;
 
     args_count = 0;
@@ -1505,7 +1523,7 @@ parser_decl_attr(struct parser *state, struct decl **decl)
         return false;
     }
 
-    *decl = decl_make_attr(sym, scratch_data(&scratch), args_count);
+    *decl = decl_make_attr(name_expr, scratch_data(&scratch), args_count);
     decl_set_span(*decl, span_merge(start, parser_prev(state)->span));
     scratch_end(&scratch);
     return true;
@@ -1515,14 +1533,14 @@ static bool
 parser_decl_var(struct parser *state, struct decl **decl,
                 bool mutable)
 {
-    struct symbol *name;
+    struct expr *name_expr;
     struct expr *type;
     struct expr *value;
     struct span start;
 
     start = parser_prev(state)->span;
 
-    if (!parser_check_sym(state, &name, "Expected variable name"))
+    if (!parser_decl_name(state, &name_expr, "Expected variable name"))
         return false;
 
     type = NULL;
@@ -1540,7 +1558,7 @@ parser_decl_var(struct parser *state, struct decl **decl,
     if (!parser_check_end(state, "Expected newline or ';' after statement"))
         return false;
 
-    *decl = decl_make_var(name, type, value, mutable);
+    *decl = decl_make_var(name_expr, type, value, mutable);
     decl_set_span(*decl, span_merge(start, parser_prev(state)->span));
     return true;
 }

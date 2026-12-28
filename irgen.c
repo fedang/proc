@@ -1308,7 +1308,7 @@ irgen_block_item(struct irgen *state, struct decl *decl)
     switch (decl->tag) {
         case DECL_VAR:
             var = DECL_AS_VAR(decl);
-            if (var->sym == symbol_underscore) {
+            if (var->decl.name == symbol_underscore) {
                 if (var->value)
                     irgen_expr(state, var->value);
                 break;
@@ -1643,7 +1643,7 @@ irgen_hoist_decl(struct irgen *state, struct decl *decl)
     switch (decl->tag) {
         case DECL_VAR:
             var = DECL_AS_VAR(decl);
-            if (var->sym != symbol_underscore) {
+            if (var->decl.name != symbol_underscore) {
                 slot = irgen_emit_simple0(state, "alloca", var->type);
                 irgen_alloc_slot(state, var->slot, slot);
             }
@@ -1806,7 +1806,8 @@ irgen_decl_proc(struct irgen *state, struct decl_proc *decl)
         return;
 
     INVARIANT(decl->args_count == 0 || decl->args,
-              "Procedure '%pS' has unlowered parameters", decl->sym);
+              "Procedure '%pS' has unlowered parameters",
+              decl->decl.name);
     link_sym = irgen_link_sym(state, &decl->decl);
 
     /*
@@ -1866,7 +1867,7 @@ irgen_decl_proc(struct irgen *state, struct decl_proc *decl)
 
     for (i = 0; i < decl->args_count; i++) {
         ptr = &decl->args[i];
-        if (ptr->sym == symbol_underscore) {
+        if (ptr->name == symbol_underscore) {
             if (!type_is_zst(ptr->type))
                 reg++;
             continue;
@@ -1902,7 +1903,8 @@ irgen_decl_struct(struct irgen *state, struct decl_struct *decl)
     if (!BIND_IS_EMIT(decl->decl.bind))
         return;
 
-    INVARIANT(decl->fields, "Struct '%pS' has unlowered fields", decl->sym);
+    INVARIANT(decl->fields, "Struct '%pS' has unlowered fields",
+              decl->decl.name);
     link_sym = irgen_link_sym(state, &decl->decl);
     IR_EMITF(state, "\n%%\"%s\" = type { ", link_sym->str);
 

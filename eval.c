@@ -957,13 +957,13 @@ eval_expr_call(struct eval *state, struct expr_call *expr,
     if (!proc->body) {
         EVAL_UNSUPPORTED(state, &expr->expr.span,
                          "Procedure '%pS' has no body and cannot be evaluated",
-                         proc->sym);
+                         proc->decl.name);
     }
 
     if (expr->args_count != proc->args_count) {
         EVAL_UNSUPPORTED(state, &expr->expr.span,
                          "Procedure '%pS' argument count does not match",
-                         proc->sym);
+                         proc->decl.name);
     }
 
     if (state->depth >= MAX_EVAL_DEPTH) {
@@ -987,7 +987,7 @@ eval_expr_call(struct eval *state, struct expr_call *expr,
 
     eval_env_push(state, &env);
     for (i = 0; i < expr->args_count; i++) {
-        if (proc->args[i].sym != symbol_underscore) {
+        if (proc->args[i].name != symbol_underscore) {
             eval_env_bind(state, proc->args[i].slot,
                           value_clone(args[i]));
         }
@@ -1069,14 +1069,14 @@ eval_expr_block(struct eval *state, struct expr_block *expr,
             if (!var->value) {
                 EVAL_UNSUPPORTED(state, &var->decl.span,
                                  "Variable '%pS' requires an initializer in compile-time evaluation",
-                                 var->sym);
+                                 var->decl.name);
             }
 
             status = eval_expr(state, var->value, &val);
             if (status != EVAL_OK)
                 goto done;
 
-            if (var->sym != symbol_underscore) {
+            if (var->decl.name != symbol_underscore) {
                 eval_env_bind(state, var->slot,
                               eval_expr_take(var->value, val));
             }
@@ -1138,7 +1138,7 @@ eval_quote_decl(struct eval *state, struct decl *decl,
 {
     struct decl_var *var;
     struct decl *copy;
-    struct expr *type_expr, *value;
+    struct expr *name_expr, *type_expr, *value;
     enum eval_status status;
 
     *out = NULL;
@@ -1157,6 +1157,14 @@ eval_quote_decl(struct eval *state, struct decl *decl,
 
         case DECL_VAR:
             var = DECL_AS_VAR(decl);
+            INVARIANT(decl->name_expr,
+                      "Variable declaration is missing a name");
+
+            status = eval_quote_expr(state, decl->name_expr,
+                                     &name_expr, true);
+            if (status != EVAL_OK)
+                return status;
+
             status = eval_quote_expr(state, var->type_expr,
                                      &type_expr, splice);
             if (status != EVAL_OK)
@@ -1166,7 +1174,7 @@ eval_quote_decl(struct eval *state, struct decl *decl,
             if (status != EVAL_OK)
                 return status;
 
-            copy = decl_make_var(var->sym, type_expr, value, var->mutable);
+            copy = decl_make_var(name_expr, type_expr, value, var->mutable);
             break;
 
         default:

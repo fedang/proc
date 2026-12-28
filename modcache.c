@@ -37,7 +37,7 @@ modcache_root_name(struct modcache *cache)
         return NULL;
 
     mod = DECL_AS_MODULE(cache->mods[0].decl);
-    return mod->sym->str;
+    return mod->decl.name->str;
 }
 
 static bool
@@ -229,10 +229,10 @@ modcache_load(struct modcache *cache, const char *path,
     for (i = 0; i < cache->mods_count; i++) {
         if (!strcmp(cache->mods[i].abs_path, abs_buf)) {
             mod = DECL_AS_MODULE(cache->mods[i].decl);
-            if (name && name != mod->sym) {
+            if (name && name != mod->decl.name) {
                 report_error(NULL,
                              "Module '%pS' already loaded as '%pS'",
-                             name, mod->sym);
+                             name, mod->decl.name);
                 return false;
             }
 
@@ -280,7 +280,7 @@ modcache_load(struct modcache *cache, const char *path,
 
     INVARIANT(decl && DECL_IS_MODULE(decl));
     mod = DECL_AS_MODULE(decl);
-    mod->sym = name;
+    mod->decl.name = name;
 
     file = arena_append(&cache->arena, sizeof(struct modfile));
     memset(file, 0, sizeof(struct modfile));

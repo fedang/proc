@@ -30,7 +30,7 @@ shaper_lower_decl_struct(struct decl_struct *strukt)
     if (!strukt->block || !EXPR_IS_BLOCK(strukt->block)) {
         report_error(&strukt->decl.span,
                      "Struct '%pS' has a malformed body",
-                     strukt->sym);
+                     strukt->decl.name);
         return false;
     }
 
@@ -43,7 +43,7 @@ shaper_lower_decl_struct(struct decl_struct *strukt)
         if (!DECL_IS_EXPR(item)) {
             report_error(&item->span,
                          "Expected field declaration 'name: type' in struct '%pS'",
-                         strukt->sym);
+                         strukt->decl.name);
             ok = false;
             continue;
         }
@@ -53,7 +53,7 @@ shaper_lower_decl_struct(struct decl_struct *strukt)
             EXPR_AS_BINOP(expr)->binop != BINOP_COLON) {
             report_error(&expr->span,
                          "Expected field declaration 'name: type' in struct '%pS'",
-                         strukt->sym);
+                         strukt->decl.name);
             ok = false;
             continue;
         }
@@ -62,7 +62,7 @@ shaper_lower_decl_struct(struct decl_struct *strukt)
         if (!binop->op_lhs || !EXPR_IS_IDENT(binop->op_lhs)) {
             report_error(&expr->span,
                          "Expected field declaration 'name: type' in struct '%pS'",
-                         strukt->sym);
+                         strukt->decl.name);
             if (binop->op_rhs)
                 shaper_type(binop->op_rhs);
             ok = false;
@@ -550,13 +550,13 @@ shaper_params(struct expr **args_expr, size_t args_count,
                              "Expected %s parameter name before ':'",
                              what);
 
-                slot->sym = symbol_underscore;
+                slot->name = symbol_underscore;
                 slot->type = type_get_invalid();
                 ok = false;
                 continue;
             }
 
-            slot->sym = EXPR_AS_IDENT(lhs)->sym;
+            slot->name = EXPR_AS_IDENT(lhs)->sym;
             slot->attrs = lhs->attrs;
             slot->type_expr = binop->op_rhs;
             if (!slot->type_expr) {
@@ -564,12 +564,12 @@ shaper_params(struct expr **args_expr, size_t args_count,
                 ok = false;
             }
         } else if (EXPR_IS_IDENT(arg)) {
-            slot->sym = EXPR_AS_IDENT(arg)->sym;
+            slot->name = EXPR_AS_IDENT(arg)->sym;
             slot->attrs = arg->attrs;
             if (!allow_untyped) {
                 report_error(&arg->span,
                              "Parameter '%pS' requires a type annotation",
-                             slot->sym);
+                             slot->name);
                 slot->type = type_get_invalid();
                 ok = false;
             }
@@ -583,7 +583,7 @@ shaper_params(struct expr **args_expr, size_t args_count,
                              "Expected %s parameter of the form 'name: type'",
                              what);
             }
-            slot->sym = symbol_underscore;
+            slot->name = symbol_underscore;
             slot->type = type_get_invalid();
             ok = false;
             continue;
@@ -709,6 +709,15 @@ shaper_decl(struct decl *decl)
 
     if (!decl)
         return false;
+
+    if (decl->name_expr != NULL) {
+        if (!EXPR_IS_IDENT(decl->name_expr)) {
+            report_error(&decl->name_expr->span,
+                         "Expected an identifier as declaration name");
+        } else {
+            decl->name = EXPR_AS_IDENT(decl->name_expr)->sym;
+        }
+    }
 
     switch (decl->tag) {
         case DECL_MODULE:

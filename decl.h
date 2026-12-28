@@ -50,7 +50,8 @@ struct param {
     struct attr_list *attrs;
     struct expr *type_expr;
     struct type *type;
-    struct symbol *sym;
+    struct symbol *name;
+    struct expr *name_expr;
     unsigned slot;
 };
 
@@ -72,12 +73,13 @@ struct decl {
     struct span span;
     enum decl_tag tag;
     struct attr_list *attrs;
+    struct symbol *name;
+    struct expr *name_expr;
     struct binding *bind;
 };
 
 struct decl_proc {
     struct decl decl;
-    struct symbol *sym;
     struct expr *out_expr;
     struct type *out;
     struct expr *body;
@@ -88,7 +90,6 @@ struct decl_proc {
 
 struct decl_macro {
     struct decl decl;
-    struct symbol *sym;
     struct macro macro;
     struct expr *out_expr;
     struct type *out;
@@ -102,7 +103,6 @@ struct decl_macro {
 
 struct decl_struct {
     struct decl decl;
-    struct symbol *sym;
     struct type *type;
     struct expr *block;
     size_t fields_count;
@@ -111,21 +111,18 @@ struct decl_struct {
 
 struct decl_type {
     struct decl decl;
-    struct symbol *sym;
     struct expr *type_expr;
     struct type *type;
 };
 
 struct decl_module {
     struct decl decl;
-    struct symbol *sym;
     struct expr *block;
     struct module module;
 };
 
 struct decl_sig {
     struct decl decl;
-    struct symbol *sym;
     struct expr *block;
     struct type *type;
 };
@@ -139,7 +136,6 @@ struct decl_import {
 
 struct decl_var {
     struct decl decl;
-    struct symbol *sym;
     struct expr *type_expr;
     struct type *type;
     struct expr *value;
@@ -154,34 +150,11 @@ struct decl_expr {
 
 struct decl_attr {
     struct decl decl;
-    struct symbol *sym;
     struct attr attr;
     size_t args_count;
     struct expr **args_expr;
     struct param *args;
 };
-
-static inline struct symbol *
-decl_get_symbol(const struct decl *decl)
-{
-    if (DECL_IS_PROC(decl))
-        return DECL_AS_PROC(decl)->sym;
-    if (DECL_IS_MACRO(decl))
-        return DECL_AS_MACRO(decl)->sym;
-    if (DECL_IS_STRUCT(decl))
-        return DECL_AS_STRUCT(decl)->sym;
-    if (DECL_IS_TYPE(decl))
-        return DECL_AS_TYPE(decl)->sym;
-    if (DECL_IS_MODULE(decl))
-        return DECL_AS_MODULE(decl)->sym;
-    if (DECL_IS_SIG(decl))
-        return DECL_AS_SIG(decl)->sym;
-    if (DECL_IS_VAR(decl))
-        return DECL_AS_VAR(decl)->sym;
-    if (DECL_IS_ATTR(decl))
-        return DECL_AS_ATTR(decl)->sym;
-    return NULL;
-}
 
 static inline void
 decl_set_span(struct decl *decl, struct span span)
@@ -195,32 +168,32 @@ decl_set_attrs(struct decl *decl, struct attr_list *attrs)
     decl->attrs = attrs;
 }
 
-struct decl *decl_make_proc(struct symbol *sym, struct expr *out,
+struct decl *decl_make_proc(struct expr *name_expr, struct expr *out,
                             struct expr **args, size_t args_count,
                             struct expr *body);
 
-struct decl *decl_make_macro(struct symbol *sym, struct expr *out,
+struct decl *decl_make_macro(struct expr *name_expr, struct expr *out,
                              struct expr **args, size_t args_count,
                              struct expr *body);
 
-struct decl *decl_make_struct(struct symbol *sym, struct expr *block);
+struct decl *decl_make_struct(struct expr *name_expr, struct expr *block);
 
-struct decl *decl_make_type(struct symbol *sym, struct expr *type);
+struct decl *decl_make_type(struct expr *name_expr, struct expr *type);
 
-struct decl *decl_make_module(struct symbol *sym, struct expr *sig,
+struct decl *decl_make_module(struct expr *name_expr, struct expr *sig,
                               struct expr *block);
 
-struct decl *decl_make_sig(struct symbol *sym, struct expr *block);
+struct decl *decl_make_sig(struct expr *name_expr, struct expr *block);
 
 struct decl *decl_make_import(struct expr *expr);
 
 
-struct decl *decl_make_var(struct symbol *sym, struct expr *type,
+struct decl *decl_make_var(struct expr *name_expr, struct expr *type,
                            struct expr *value, bool mutable);
 
 struct decl *decl_make_expr(struct expr *expr);
 
-struct decl *decl_make_attr(struct symbol *sym, struct expr **args,
+struct decl *decl_make_attr(struct expr *name_expr, struct expr **args,
                             size_t args_count);
 
 #endif
