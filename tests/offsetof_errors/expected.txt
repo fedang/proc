@@ -18,7 +18,7 @@ main.lang:28: error: Cannot take field offset of non-struct type '*M.Node'
 main.lang:29: error: Unknown type 'n'
    29 |     var d = @offset_of(n, val)
       |                        ^
-main.lang:30: error: Expected a field name in @offset_of
+main.lang:30: error: Expected a field name in '@offset_of'
    30 |     var e = @offset_of(M.Node, 123)
       |                                ^~~
 main.lang:31: error: Struct 'M.Node' has no field named '_'

@@ -344,7 +344,7 @@ shaper_expr(struct expr *expr)
     struct expr_block *block;
     struct expr_if *e_if;
     struct expr_while *e_while;
-    struct expr_return *e_return;
+    struct expr_return *e_ret;
     struct expr_yield *e_yield;
     size_t i;
     bool ok = true;
@@ -479,10 +479,10 @@ shaper_expr(struct expr *expr)
             return ok;
 
         case EXPR_RETURN:
-            e_return = EXPR_AS_RETURN(expr);
-            if (!e_return->value)
+            e_ret = EXPR_AS_RETURN(expr);
+            if (!e_ret->value)
                 return true;
-            return shaper_expr(e_return->value);
+            return shaper_expr(e_ret->value);
 
         case EXPR_YIELD:
             e_yield = EXPR_AS_YIELD(expr);

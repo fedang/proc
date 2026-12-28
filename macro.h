@@ -14,6 +14,7 @@ enum macro_tag {
     MACRO_TYPEOF,
     MACRO_QUOTE,
     MACRO_UNQUOTE,
+    MACRO_UNSPLICE,
     MACRO_SCOPE,
     MACRO_SIZEOF,
     MACRO_ALIGNOF,

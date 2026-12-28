@@ -4073,7 +4073,7 @@ checker_offset_path(struct checker *state, struct type *type,
         field = access->field;
     } else {
         report_error(&path->span,
-                     "Expected a field name in @offset_of");
+                     "Expected a field name in '@offset_of'");
         return NULL;
     }
 
@@ -4096,7 +4096,8 @@ checker_offset_path(struct checker *state, struct type *type,
 }
 
 static bool
-checker_check_quote(struct checker *state, struct expr *expr)
+checker_check_quote(struct checker *state, struct expr *expr,
+                    bool allow_unsplice)
 {
     struct expr_binop *binop;
     struct expr_unop *unop;
@@ -4113,6 +4114,7 @@ checker_check_quote(struct checker *state, struct expr *expr)
     struct expr_return *e_ret;
     struct expr_yield *e_yield;
     struct binding *bind;
+    struct decl_var *var;
     struct decl *item;
     size_t i;
 
@@ -4128,59 +4130,61 @@ checker_check_quote(struct checker *state, struct expr *expr)
 
         case EXPR_BINOP:
             binop = EXPR_AS_BINOP(expr);
-            return checker_check_quote(state, binop->op_lhs)
-                && checker_check_quote(state, binop->op_rhs);
+            return checker_check_quote(state, binop->op_lhs, false)
+                && checker_check_quote(state, binop->op_rhs, false);
 
         case EXPR_UNOP:
             unop = EXPR_AS_UNOP(expr);
-            return checker_check_quote(state, unop->op);
+            return checker_check_quote(state, unop->op, false);
 
         case EXPR_CALL:
             call = EXPR_AS_CALL(expr);
-            if (!checker_check_quote(state, call->op))
+            if (!checker_check_quote(state, call->op, false))
                 return false;
             for (i = 0; i < call->args_count; i++) {
-                if (!checker_check_quote(state, call->args[i]))
+                if (!checker_check_quote(state, call->args[i], true))
                     return false;
             }
             return true;
 
         case EXPR_INDEX:
             index = EXPR_AS_INDEX(expr);
-            return checker_check_quote(state, index->op)
-                && checker_check_quote(state, index->index);
+            return checker_check_quote(state, index->op, false)
+                && checker_check_quote(state, index->index, false);
 
         case EXPR_ACCESS:
             access = EXPR_AS_ACCESS(expr);
-            return checker_check_quote(state, access->op);
+            return checker_check_quote(state, access->op, false);
 
         case EXPR_ARRAY:
             array = EXPR_AS_ARRAY(expr);
             for (i = 0; i < array->args_count; i++) {
-                if (!checker_check_quote(state, array->args[i]))
+                if (!checker_check_quote(state, array->args[i], true))
                     return false;
             }
             return true;
 
         case EXPR_STRUCT:
             strukt = EXPR_AS_STRUCT(expr);
-            return checker_check_quote(state, strukt->op)
-                && checker_check_quote(state, strukt->block);
+            return checker_check_quote(state, strukt->op, false)
+                && checker_check_quote(state, strukt->block, false);
 
         case EXPR_SIG:
             e_sig = EXPR_AS_SIG(expr);
-            return checker_check_quote(state, e_sig->block);
+            return checker_check_quote(state, e_sig->block, false);
 
         case EXPR_BLOCK:
             block = EXPR_AS_BLOCK(expr);
             for (i = 0; i < block->items_count; i++) {
                 item = block->items[i];
                 if (DECL_IS_EXPR(item)) {
-                    if (!checker_check_quote(state, DECL_AS_EXPR(item)->expr))
+                    if (!checker_check_quote(state, DECL_AS_EXPR(item)->expr,
+                                             false))
                         return false;
                 } else if (DECL_IS_VAR(item)) {
-                    if (!checker_check_quote(state, DECL_AS_VAR(item)->type_expr) ||
-                        !checker_check_quote(state, DECL_AS_VAR(item)->value))
+                    var = DECL_AS_VAR(item);
+                    if (!checker_check_quote(state, var->type_expr, false) ||
+                        !checker_check_quote(state, var->value, false))
                         return false;
                 }
             }
@@ -4188,27 +4192,28 @@ checker_check_quote(struct checker *state, struct expr *expr)
 
         case EXPR_IF:
             e_if = EXPR_AS_IF(expr);
-            return checker_check_quote(state, e_if->cond)
-                && checker_check_quote(state, e_if->b_true)
-                && checker_check_quote(state, e_if->b_false);
+            return checker_check_quote(state, e_if->cond, false)
+                && checker_check_quote(state, e_if->b_true, false)
+                && checker_check_quote(state, e_if->b_false, false);
 
         case EXPR_WHILE:
             e_while = EXPR_AS_WHILE(expr);
-            return checker_check_quote(state, e_while->cond)
-                && checker_check_quote(state, e_while->body);
+            return checker_check_quote(state, e_while->cond, false)
+                && checker_check_quote(state, e_while->body, false);
 
         case EXPR_RETURN:
             e_ret = EXPR_AS_RETURN(expr);
-            return checker_check_quote(state, e_ret->value);
+            return checker_check_quote(state, e_ret->value, false);
 
         case EXPR_YIELD:
             e_yield = EXPR_AS_YIELD(expr);
-            return checker_check_quote(state, e_yield->value);
+            return checker_check_quote(state, e_yield->value, false);
 
         case EXPR_MACRO:
             macro = EXPR_AS_MACRO(expr);
             if (macro->expand)
-                return checker_check_quote(state, macro->expand);
+                return checker_check_quote(state, macro->expand,
+                                           allow_unsplice);
 
             if (!macro->macro) {
                 bind = checker_try_resolve_binding(state, macro->callee);
@@ -4224,7 +4229,7 @@ checker_check_quote(struct checker *state, struct expr *expr)
             if (macro->macro && macro->macro->tag == MACRO_UNQUOTE) {
                 if (macro->body || macro->args_count != 1) {
                     report_error(&expr->span,
-                                 "Expected 1 argument and no block for @unquote()");
+                                 "Expected 1 argument and no block for '@unquote'");
                     return false;
                 }
 
@@ -4240,7 +4245,7 @@ checker_check_quote(struct checker *state, struct expr *expr)
                 if (!type_is_scalar(macro->args[0]->type) &&
                     !TYPE_IS_EXPR(macro->args[0]->type)) {
                     report_error(&macro->args[0]->span,
-                                 "Expected argument of type 'expr' for @unquote, but got '%pT'",
+                                 "Expected argument of type 'expr' for '@unquote', but got '%pT'",
                                  macro->args[0]->type);
                     return false;
                 }
@@ -4248,12 +4253,45 @@ checker_check_quote(struct checker *state, struct expr *expr)
                 return true;
             }
 
-            if (!checker_check_quote(state, macro->callee) ||
-                !checker_check_quote(state, macro->body))
+            if (macro->macro && macro->macro->tag == MACRO_UNSPLICE) {
+                if (!allow_unsplice) {
+                    report_error(&expr->span,
+                                 "Macro '@unsplice' can only be used in an argument list or array literal");
+                    return false;
+                }
+
+                if (macro->body || macro->args_count != 1) {
+                    report_error(&expr->span,
+                                 "Expected 1 argument and no block for '@unsplice'");
+                    return false;
+                }
+
+                if (!shaper_expr(macro->args[0]))
+                    return false;
+
+                if (!checker_expr(state, macro->args[0], NULL))
+                    return false;
+
+                if (type_is_invalid(macro->args[0]->type))
+                    return false;
+
+                if (!TYPE_IS_SLICE(macro->args[0]->type) ||
+                    !TYPE_IS_EXPR(macro->args[0]->type->slice.item)) {
+                    report_error(&macro->args[0]->span,
+                                 "Expected argument of type '[expr]' for '@unsplice', but got '%pT'",
+                                 macro->args[0]->type);
+                    return false;
+                }
+
+                return true;
+            }
+
+            if (!checker_check_quote(state, macro->callee, false) ||
+                !checker_check_quote(state, macro->body, false))
                 return false;
 
             for (i = 0; i < macro->args_count; i++) {
-                if (!checker_check_quote(state, macro->args[i]))
+                if (!checker_check_quote(state, macro->args[i], true))
                     return false;
             }
             return true;
@@ -4584,7 +4622,7 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
             return false;
         }
 
-        if (!checker_check_quote(state, arg)) {
+        if (!checker_check_quote(state, arg, false)) {
             expr->expr.type = type_get_invalid();
             return false;
         }
@@ -4593,7 +4631,7 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
         return true;
     }
 
-    if (macro->tag == MACRO_UNQUOTE) {
+    if (macro->tag == MACRO_UNQUOTE || macro->tag == MACRO_UNSPLICE) {
         report_error(&expr->expr.span,
                      "Macro '@%pS' cannot be used outside of quoted expression",
                      name);

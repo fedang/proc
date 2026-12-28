@@ -1,0 +1,46 @@
+proc sum(a: i32, b: i32): i32 {
+    return a + b
+}
+
+proc sum3(a: i32, b: i32, c: i32): i32 {
+    return a + b + c
+}
+
+proc zero(): i32 {
+    return 0
+}
+
+macro call_sum(#rest args): expr {
+    return @quote(sum(@unsplice(args)))
+}
+
+macro call_sum3(#rest args): expr {
+    return @quote(sum3(@unsplice(args)))
+}
+
+macro call_zero(#rest args): expr {
+    return @quote(zero(@unsplice(args)))
+}
+
+macro array_of(#rest args): expr {
+    return @quote([@unsplice(args)])
+}
+
+macro mixed_array(first: expr, #rest args): expr {
+    return @quote([@unquote(first), @unsplice(args), 99])
+}
+
+proc main(): i32 {
+    if @call_sum(2, 3) != 5 { return 1 }
+    if @call_sum3(1, 2, 3) != 6 { return 2 }
+    if @call_zero() != 0 { return 3 }
+
+    var arr: [i32, 3] = @array_of(4, 5, 6)
+    if arr[0] != 4 || arr[1] != 5 || arr[2] != 6 { return 4 }
+
+    var mixed: [i32, 4] = @mixed_array(1, 2, 3)
+    if mixed[0] != 1 || mixed[1] != 2 ||
+       mixed[2] != 3 || mixed[3] != 99 { return 5 }
+
+    return 0
+}

@@ -1,5 +1,5 @@
 === COMPILE EXIT: 1 ===
-main.lang:6: error: Expected 1 argument and no block for @unquote()
+main.lang:6: error: Expected 1 argument and no block for '@unquote'
     6 |     return @quote() { @unquote() }
       |                       ^~~~~~~~~~
 main.lang:10: error: Macro '@unquote' cannot be used outside of quoted expression

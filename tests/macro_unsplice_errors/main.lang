@@ -1,0 +1,22 @@
+macro outside_quote(#rest args): expr {
+    return @unsplice(args)
+}
+
+macro wrong_type(x: i32): expr {
+    return @quote([@unsplice(x)])
+}
+
+macro wrong_context(#rest args): expr {
+    return @quote(1 + @unsplice(args))
+}
+
+macro block_context(#rest args): expr {
+    return @quote() {
+        @unsplice(args)
+    }
+}
+
+proc main(): i32 {
+    var value = @wrong_context(1)
+    return value
+}

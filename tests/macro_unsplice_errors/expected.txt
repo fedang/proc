@@ -1,0 +1,14 @@
+=== COMPILE EXIT: 1 ===
+main.lang:2: error: Macro '@unsplice' cannot be used outside of quoted expression
+    2 |     return @unsplice(args)
+      |            ^~~~~~~~~~~~~~~
+main.lang:6: error: Expected argument of type '[expr]' for '@unsplice', but got 'i32'
+    6 |     return @quote([@unsplice(x)])
+      |                              ^
+main.lang:10: error: Macro '@unsplice' can only be used in an argument list or array literal
+   10 |     return @quote(1 + @unsplice(args))
+      |                       ^~~~~~~~~~~~~~~
+main.lang:15: error: Macro '@unsplice' can only be used in an argument list or array literal
+   15 |         @unsplice(args)
+      |         ^~~~~~~~~~~~~~~
+info: Failed semantic analysis

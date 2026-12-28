@@ -1181,6 +1181,80 @@ eval_quote_decl(struct eval *state, struct decl *decl,
 }
 
 static enum eval_status
+eval_quote_unsplice_value(struct eval *state, const struct expr *expr,
+                          struct value *out)
+{
+    struct expr_macro *macro;
+    enum eval_status status;
+
+    macro = EXPR_AS_MACRO(expr);
+    INVARIANT(!macro->body && macro->args_count == 1,
+              "Unsplice call has invalid shape");
+
+    status = eval_expr(state, macro->args[0], out);
+    if (status != EVAL_OK)
+        return status;
+
+    if (!VALUE_IS_AGGREGATE(*out)) {
+        report_error(&expr->span,
+                     "Expected an '[expr]' value for @unsplice");
+        return EVAL_ERROR;
+    }
+
+    return EVAL_OK;
+}
+
+static enum eval_status
+eval_quote_expr_list(struct eval *state, struct scratch_frame *scratch,
+                     struct expr **args, size_t args_count, bool splice,
+                     struct expr ***out_args, size_t *out_count)
+{
+    struct macro *macro;
+    struct expr **slot;
+    struct value val;
+    enum eval_status status;
+    size_t count, i, j;
+
+    count = 0;
+    for (i = 0; i < args_count; i++) {
+        macro = EXPR_IS_MACRO(args[i])
+              ? EXPR_AS_MACRO(args[i])->macro
+              : NULL;
+
+        if (splice && macro && macro->tag == MACRO_UNSPLICE) {
+            status = eval_quote_unsplice_value(state, args[i], &val);
+            if (status != EVAL_OK)
+                return status;
+
+            for (j = 0; j < val.agg.count; j++) {
+                INVARIANT(VALUE_IS_EXPR(val.agg.items[j]) && val.agg.items[j].expr,
+                          "Expected only 'expr' elements during splicing");
+
+                slot = scratch_append(scratch, sizeof(*slot));
+                status = eval_quote_expr(state, val.agg.items[j].expr,
+                                         slot, false);
+                if (status != EVAL_OK)
+                    return status;
+
+                count++;
+            }
+            continue;
+        }
+
+        slot = scratch_append(scratch, sizeof(*slot));
+        status = eval_quote_expr(state, args[i], slot, splice);
+        if (status != EVAL_OK)
+            return status;
+
+        count++;
+    }
+
+    *out_args = scratch_data(scratch);
+    *out_count = count;
+    return EVAL_OK;
+}
+
+static enum eval_status
 eval_quote_expr(struct eval *state, struct expr *expr,
                 struct expr **out, bool splice)
 {
@@ -1203,6 +1277,7 @@ eval_quote_expr(struct eval *state, struct expr *expr,
     struct expr_yield *e_yield;
     struct decl **items;
     enum eval_status status;
+    size_t args_count;
     size_t i;
 
     *out = NULL;
@@ -1248,16 +1323,14 @@ eval_quote_expr(struct eval *state, struct expr *expr,
                 return status;
 
             scratch_begin(&scratch);
-            args = scratch_alloc(&scratch, call->args_count * sizeof(*args));
-            for (i = 0; i < call->args_count; i++) {
-                status = eval_quote_expr(state, call->args[i],
-                                         &args[i], splice);
-                if (status != EVAL_OK) {
-                    scratch_end(&scratch);
-                    return status;
-                }
+            status = eval_quote_expr_list(state, &scratch,
+                                          call->args, call->args_count, splice,
+                                          &args, &args_count);
+            if (status != EVAL_OK) {
+                scratch_end(&scratch);
+                return status;
             }
-            copy = expr_make_call(lhs, args, call->args_count);
+            copy = expr_make_call(lhs, args, args_count);
             scratch_end(&scratch);
             break;
 
@@ -1286,16 +1359,14 @@ eval_quote_expr(struct eval *state, struct expr *expr,
         case EXPR_ARRAY:
             array = EXPR_AS_ARRAY(expr);
             scratch_begin(&scratch);
-            args = scratch_alloc(&scratch, array->args_count * sizeof(*args));
-            for (i = 0; i < array->args_count; i++) {
-                status = eval_quote_expr(state, array->args[i],
-                                         &args[i], splice);
-                if (status != EVAL_OK) {
-                    scratch_end(&scratch);
-                    return status;
-                }
+            status = eval_quote_expr_list(state, &scratch,
+                                          array->args, array->args_count, splice,
+                                          &args, &args_count);
+            if (status != EVAL_OK) {
+                scratch_end(&scratch);
+                return status;
             }
-            copy = expr_make_array(args, array->args_count);
+            copy = expr_make_array(args, args_count);
             scratch_end(&scratch);
             break;
 
@@ -1336,6 +1407,12 @@ eval_quote_expr(struct eval *state, struct expr *expr,
                 return eval_quote_unquote(state, macro, expr, out);
             }
 
+            if (splice && macro->macro &&
+                macro->macro->tag == MACRO_UNSPLICE) {
+                EVAL_UNSUPPORTED(state, &expr->span,
+                                 "Cannot use '@unsplice' in this context in @quote");
+            }
+
             if (macro->expand)
                 return eval_quote_expr(state, macro->expand, out, splice);
 
@@ -1351,16 +1428,14 @@ eval_quote_expr(struct eval *state, struct expr *expr,
                 return status;
 
             scratch_begin(&scratch);
-            args = scratch_alloc(&scratch, macro->args_count * sizeof(*args));
-            for (i = 0; i < macro->args_count; i++) {
-                status = eval_quote_expr(state, macro->args[i],
-                                         &args[i], splice);
-                if (status != EVAL_OK) {
-                    scratch_end(&scratch);
-                    return status;
-                }
+            status = eval_quote_expr_list(state, &scratch,
+                                          macro->args, macro->args_count, splice,
+                                          &args, &args_count);
+            if (status != EVAL_OK) {
+                scratch_end(&scratch);
+                return status;
             }
-            copy = expr_make_macro(lhs, rhs, args, macro->args_count);
+            copy = expr_make_macro(lhs, rhs, args, args_count);
             scratch_end(&scratch);
             EXPR_AS_MACRO(copy)->macro = macro->macro;
             EXPR_AS_MACRO(copy)->bind = macro->bind;
