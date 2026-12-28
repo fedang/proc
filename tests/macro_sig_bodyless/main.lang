@@ -1,0 +1,7 @@
+sig S {
+    macro ext(x: expr): expr
+}
+
+proc main(): i32 {
+    return 0
+}

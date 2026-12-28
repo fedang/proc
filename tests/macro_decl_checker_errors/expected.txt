@@ -25,4 +25,7 @@ main.lang:15: error: Macro 'missing_return' does not return a value on all branc
 main.lang:19: error: Cannot return type '<integer>' from procedure expecting 'expr'
    19 |     return 1
       |     ^~~~~~~~
+main.lang:22: error: Macro '@external_ok' must have a body outside of signatures
+   22 | macro external_ok(x): expr
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~
 info: Failed semantic analysis

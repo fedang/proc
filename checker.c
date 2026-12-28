@@ -6405,8 +6405,16 @@ checker_validate_decl(struct checker *state, struct decl *decl)
 
         case DECL_MACRO:
             macro = DECL_AS_MACRO(decl);
-            if (!macro->body)
+            if (!macro->body) {
+                if (!state->curr_scope->decl ||
+                    !DECL_IS_SIG(state->curr_scope->decl)) {
+                    report_error(&decl->span,
+                                 "Macro '@%pS' must have a body outside of signatures",
+                                 macro->decl.name);
+                    return false;
+                }
                 return true;
+            }
 
             for (i = 0; i < macro->args_count; i++) {
                 if (type_is_invalid(macro->args[i].type))

@@ -5,4 +5,7 @@ main.lang:1: error: Macro '@twice' has non-expression return type 'i32'
     2 |     return x + x
     3 | }
       |
+main.lang:9: error: Macro '@external' must have a body outside of signatures
+    9 | macro external(a: expr): expr
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 info: Failed semantic analysis

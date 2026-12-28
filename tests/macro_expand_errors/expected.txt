@@ -2,6 +2,9 @@
 main.lang:6: error: Recursive macro expansion of '@recursive'
     6 |     return @recursive(x)
       |            ^~~~~~~~~~~~~
+main.lang:9: error: Macro '@bodyless' must have a body outside of signatures
+    9 | macro bodyless(x: expr): expr
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 main.lang:12: error: Cannot return type '<integer>' from procedure expecting 'expr'
    12 |     return 1
       |     ^~~~~~~~
@@ -14,7 +17,4 @@ main.lang:17: error: Macro '@unquote' cannot be used outside of quoted expressio
 main.lang:18: error: Macro '@add' expects 2 arguments, but 1 were provided
    18 |     var c: i32 = @add(1)
       |                  ^~~~~~~
-main.lang:20: error: Macro '@bodyless' has no body and cannot be expanded
-   20 |     var e: i32 = @bodyless(1)
-      |                  ^~~~~~~~~~~~
 info: Failed semantic analysis
