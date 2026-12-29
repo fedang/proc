@@ -4151,8 +4151,16 @@ checker_check_quote(struct checker *state, struct expr *expr,
     struct expr_yield *e_yield;
     struct binding *bind;
     struct decl_var *var;
+    struct decl_proc *proc;
+    struct decl_macro *d_macro;
+    struct decl_type *d_type;
+    struct decl_struct *d_strukt;
+    struct decl_attr *attr;
+    struct decl_sig *sig;
+    struct decl_module *mod;
+    struct decl_import *import;
     struct decl *item;
-    size_t i;
+    size_t i, j;
 
     if (!expr)
         return true;
@@ -4213,22 +4221,90 @@ checker_check_quote(struct checker *state, struct expr *expr,
             block = EXPR_AS_BLOCK(expr);
             for (i = 0; i < block->items_count; i++) {
                 item = block->items[i];
-                if (DECL_IS_EXPR(item)) {
-                    if (!checker_check_quote(state, DECL_AS_EXPR(item)->expr,
-                                             false))
+                if (item->name_expr != NULL) {
+                    if (!checker_reject_attrs(state, item->name_expr->attrs, "declaration names") ||
+                        !checker_check_quote(state, item->name_expr, false))
                         return false;
-                } else if (DECL_IS_VAR(item)) {
-                    var = DECL_AS_VAR(item);
-                    if (item->name_expr != NULL &&
-                        !checker_reject_attrs(state, item->name_expr->attrs,
-                                              "declaration names")) {
-                        return false;
-                    }
-                    if (!checker_check_quote(state, item->name_expr, false) ||
-                        !checker_check_quote(state, var->type_expr, false) ||
-                        !checker_check_quote(state, var->value, false)) {
-                        return false;
-                    }
+                }
+
+                switch (item->tag) {
+                    case DECL_EXPR:
+                        if (!checker_check_quote(state, DECL_AS_EXPR(item)->expr, false))
+                            return false;
+                        break;
+
+                    case DECL_VAR:
+                        var = DECL_AS_VAR(item);
+                        if (!checker_check_quote(state, var->type_expr, false) ||
+                            !checker_check_quote(state, var->value, false))
+                            return false;
+                        break;
+
+                    case DECL_PROC:
+                        proc = DECL_AS_PROC(item);
+                        if (!checker_check_quote(state, proc->out_expr, false))
+                            return false;
+                        for (j = 0; j < proc->args_count; j++) {
+                            if (!checker_check_quote(state, proc->args_expr[j], true))
+                                return false;
+                        }
+                        if (!checker_check_quote(state, proc->body, false))
+                            return false;
+                        break;
+
+                    case DECL_MACRO:
+                        d_macro = DECL_AS_MACRO(item);
+                        if (!checker_check_quote(state, d_macro->out_expr, false))
+                            return false;
+                        for (j = 0; j < d_macro->args_count; j++) {
+                            if (!checker_check_quote(state, d_macro->args_expr[j], true))
+                                return false;
+                        }
+                        if (!checker_check_quote(state, d_macro->body, false))
+                            return false;
+                        break;
+
+                    case DECL_TYPE:
+                        d_type = DECL_AS_TYPE(item);
+                        if (!checker_check_quote(state, d_type->type_expr, false))
+                            return false;
+                        break;
+
+                    case DECL_STRUCT:
+                        d_strukt = DECL_AS_STRUCT(item);
+                        if (!checker_check_quote(state, d_strukt->block, false))
+                            return false;
+                        break;
+
+                    case DECL_ATTR:
+                        attr = DECL_AS_ATTR(item);
+                        for (j = 0; j < attr->args_count; j++) {
+                            if (!checker_check_quote(state, attr->args_expr[j], true))
+                                return false;
+                        }
+                        break;
+
+                    case DECL_SIG:
+                        sig = DECL_AS_SIG(item);
+                        if (!checker_check_quote(state, sig->block, false))
+                            return false;
+                        break;
+
+                    case DECL_MODULE:
+                        mod = DECL_AS_MODULE(item);
+                        if (!checker_check_quote(state, mod->module.sig_expr, false) ||
+                            !checker_check_quote(state, mod->block, false))
+                            return false;
+                        break;
+
+                    case DECL_IMPORT:
+                        import = DECL_AS_IMPORT(item);
+                        if (!checker_check_quote(state, import->expr, false))
+                            return false;
+                        break;
+
+                    default:
+                        IMPOSSIBLE();
                 }
             }
             return true;

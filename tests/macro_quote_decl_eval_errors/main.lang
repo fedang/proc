@@ -1,0 +1,66 @@
+macro block_proc(): expr {
+    return @quote() {
+        proc p(): i32 { return 0 }
+    }
+}
+
+macro block_macro(): expr {
+    return @quote() {
+        macro m(x: expr): expr { return x }
+    }
+}
+
+macro block_macro_unsplice(#rest xs): expr {
+    return @quote() {
+        macro m(@unsplice(xs)): expr { return @quote(1) }
+    }
+}
+
+macro block_type(): expr {
+    return @quote() {
+        type T = i32
+    }
+}
+
+macro block_struct(): expr {
+    return @quote() {
+        struct S { f: i32 }
+    }
+}
+
+macro block_attr(): expr {
+    return @quote() {
+        attr A
+    }
+}
+
+macro block_sig(): expr {
+    return @quote() {
+        sig S { proc p() }
+    }
+}
+
+macro block_module(): expr {
+    return @quote() {
+        module M { var y: i32 = 2 }
+    }
+}
+
+macro block_import(): expr {
+    return @quote() {
+        import M
+    }
+}
+
+proc main(): i32 {
+    @block_proc()
+    @block_macro()
+    @block_macro_unsplice(a, b)
+    @block_type()
+    @block_struct()
+    @block_attr()
+    @block_sig()
+    @block_module()
+    @block_import()
+    return 0
+}

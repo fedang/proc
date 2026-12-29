@@ -1,0 +1,41 @@
+macro with_params(xs: [expr]): expr {
+    return @quote() {
+        proc p(@unsplice(xs)): i32 { return 0 }
+    }
+}
+
+macro with_macro_params(xs: [expr]): expr {
+    return @quote() {
+        macro m(@unsplice(xs)): expr { return @quote(1) }
+    }
+}
+
+macro with_attr_params(xs: [expr]): expr {
+    return @quote() {
+        attr A(@unsplice(xs))
+    }
+}
+
+macro with_dynamic_name(name: expr): expr {
+    return @quote() {
+        var @unquote(name): i32 = 1
+    }
+}
+
+macro all_decls(): expr {
+    return @quote() {
+        var x: i32 = 1
+        type T = i32
+        struct S { f: i32 }
+        attr A
+        proc q(a: i32): i32 { return a }
+        macro m(a: expr): expr { return a }
+        sig S2 { proc r() }
+        module M { var y: i32 = 2 }
+        import M
+    }
+}
+
+proc main(): i32 {
+    return 0
+}

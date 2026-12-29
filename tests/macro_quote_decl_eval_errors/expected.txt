@@ -1,0 +1,56 @@
+=== COMPILE EXIT: 1 ===
+main.lang:3: error: Declaration of this kind is not allowed inside blocks
+    3 |         proc p(): i32 { return 0 }
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:56: info: Macro '@block_proc' was called here
+   56 |     @block_proc()
+      |     ^~~~~~~~~~~~~
+main.lang:9: error: Declaration of this kind is not allowed inside blocks
+    9 |         macro m(x: expr): expr { return x }
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:57: info: Macro '@block_macro' was called here
+   57 |     @block_macro()
+      |     ^~~~~~~~~~~~~~
+main.lang:15: error: Declaration of this kind is not allowed inside blocks
+   15 |         macro m(@unsplice(xs)): expr { return @quote(1) }
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:58: info: Macro '@block_macro_unsplice' was called here
+   58 |     @block_macro_unsplice(a, b)
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:21: error: Declaration of this kind is not allowed inside blocks
+   21 |         type T = i32
+      |         ^~~~~~~~~~~~
+main.lang:59: info: Macro '@block_type' was called here
+   59 |     @block_type()
+      |     ^~~~~~~~~~~~~
+main.lang:27: error: Declaration of this kind is not allowed inside blocks
+   27 |         struct S { f: i32 }
+      |         ^~~~~~~~~~~~~~~~~~~
+main.lang:60: info: Macro '@block_struct' was called here
+   60 |     @block_struct()
+      |     ^~~~~~~~~~~~~~~
+main.lang:33: error: Declaration of this kind is not allowed inside blocks
+   33 |         attr A
+      |         ^~~~~~
+main.lang:61: info: Macro '@block_attr' was called here
+   61 |     @block_attr()
+      |     ^~~~~~~~~~~~~
+main.lang:39: error: Declaration of this kind is not allowed inside blocks
+   39 |         sig S { proc p() }
+      |         ^~~~~~~~~~~~~~~~~~
+main.lang:62: info: Macro '@block_sig' was called here
+   62 |     @block_sig()
+      |     ^~~~~~~~~~~~
+main.lang:45: error: Declaration of this kind is not allowed inside blocks
+   45 |         module M { var y: i32 = 2 }
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:63: info: Macro '@block_module' was called here
+   63 |     @block_module()
+      |     ^~~~~~~~~~~~~~~
+main.lang:51: error: Declaration of this kind is not allowed inside blocks
+   51 |         import M
+      |         ^~~~~~~~
+main.lang:64: info: Macro '@block_import' was called here
+   64 |     @block_import()
+      |     ^~~~~~~~~~~~~~~
+info: Failed semantic analysis

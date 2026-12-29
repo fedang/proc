@@ -1133,12 +1133,28 @@ eval_quote_unquote(struct eval *state, struct expr_macro *macro,
 }
 
 static enum eval_status
+eval_quote_expr_list(struct eval *state, struct scratch_frame *scratch,
+                     struct expr **args, size_t args_count, bool splice,
+                     struct expr ***out_args, size_t *out_count);
+
+static enum eval_status
 eval_quote_decl(struct eval *state, struct decl *decl,
                 struct decl **out, bool splice)
 {
+    struct scratch_frame scratch;
+    struct decl_proc *proc;
+    struct decl_macro *macro;
+    struct decl_struct *strukt;
+    struct decl_type *d_type;
+    struct decl_attr *attr;
+    struct decl_sig *sig;
+    struct decl_module *mod;
+    struct decl_import *import;
     struct decl_var *var;
     struct decl *copy;
-    struct expr *name_expr, *type_expr, *value;
+    struct expr **args;
+    struct expr *name_expr, *out_expr, *value, *body;
+    size_t args_count;
     enum eval_status status;
 
     *out = NULL;
@@ -1157,16 +1173,14 @@ eval_quote_decl(struct eval *state, struct decl *decl,
 
         case DECL_VAR:
             var = DECL_AS_VAR(decl);
-            INVARIANT(decl->name_expr,
-                      "Variable declaration is missing a name");
-
+            INVARIANT(decl->name_expr, "Declaration is missing a name");
             status = eval_quote_expr(state, decl->name_expr,
                                      &name_expr, true);
             if (status != EVAL_OK)
                 return status;
 
             status = eval_quote_expr(state, var->type_expr,
-                                     &type_expr, splice);
+                                     &out_expr, splice);
             if (status != EVAL_OK)
                 return status;
 
@@ -1174,7 +1188,165 @@ eval_quote_decl(struct eval *state, struct decl *decl,
             if (status != EVAL_OK)
                 return status;
 
-            copy = decl_make_var(name_expr, type_expr, value, var->mutable);
+            copy = decl_make_var(name_expr, out_expr, value, var->mutable);
+            break;
+
+        case DECL_PROC:
+            proc = DECL_AS_PROC(decl);
+            INVARIANT(decl->name_expr, "Declaration is missing a name");
+            status = eval_quote_expr(state, decl->name_expr,
+                                     &name_expr, true);
+            if (status != EVAL_OK)
+                return status;
+
+            status = eval_quote_expr(state, proc->out_expr, &out_expr, splice);
+            if (status != EVAL_OK)
+                return status;
+
+            scratch_begin(&scratch);
+            status = eval_quote_expr_list(state, &scratch, proc->args_expr,
+                                          proc->args_count, splice,
+                                          &args, &args_count);
+            if (status != EVAL_OK) {
+                scratch_end(&scratch);
+                return status;
+            }
+
+            status = eval_quote_expr(state, proc->body, &body, splice);
+            if (status != EVAL_OK) {
+                scratch_end(&scratch);
+                return status;
+            }
+
+            copy = decl_make_proc(name_expr, out_expr, args, args_count, body);
+            scratch_end(&scratch);
+            break;
+
+        case DECL_MACRO:
+            macro = DECL_AS_MACRO(decl);
+            INVARIANT(decl->name_expr, "Declaration is missing a name");
+            status = eval_quote_expr(state, decl->name_expr,
+                                     &name_expr, true);
+            if (status != EVAL_OK)
+                return status;
+
+            status = eval_quote_expr(state, macro->out_expr, &out_expr, splice);
+            if (status != EVAL_OK)
+                return status;
+
+            scratch_begin(&scratch);
+            status = eval_quote_expr_list(state, &scratch, macro->args_expr,
+                                          macro->args_count, splice,
+                                          &args, &args_count);
+            if (status != EVAL_OK) {
+                scratch_end(&scratch);
+                return status;
+            }
+
+            status = eval_quote_expr(state, macro->body, &body, splice);
+            if (status != EVAL_OK) {
+                scratch_end(&scratch);
+                return status;
+            }
+
+            copy = decl_make_macro(name_expr, out_expr, args,
+                                   args_count, body);
+            scratch_end(&scratch);
+            break;
+
+        case DECL_STRUCT:
+            strukt = DECL_AS_STRUCT(decl);
+            INVARIANT(decl->name_expr, "Declaration is missing a name");
+            status = eval_quote_expr(state, decl->name_expr,
+                                     &name_expr, true);
+            if (status != EVAL_OK)
+                return status;
+
+            status = eval_quote_expr(state, strukt->block, &value, splice);
+            if (status != EVAL_OK)
+                return status;
+
+            copy = decl_make_struct(name_expr, value);
+            break;
+
+        case DECL_TYPE:
+            d_type = DECL_AS_TYPE(decl);
+            INVARIANT(decl->name_expr, "Declaration is missing a name");
+            status = eval_quote_expr(state, decl->name_expr,
+                                     &name_expr, true);
+            if (status != EVAL_OK)
+                return status;
+
+            status = eval_quote_expr(state, d_type->type_expr, &value, splice);
+            if (status != EVAL_OK)
+                return status;
+
+            copy = decl_make_type(name_expr, value);
+            break;
+
+        case DECL_ATTR:
+            attr = DECL_AS_ATTR(decl);
+            INVARIANT(decl->name_expr, "Declaration is missing a name");
+            status = eval_quote_expr(state, decl->name_expr,
+                                     &name_expr, true);
+            if (status != EVAL_OK)
+                return status;
+
+            scratch_begin(&scratch);
+            status = eval_quote_expr_list(state, &scratch, attr->args_expr,
+                                          attr->args_count, splice,
+                                          &args, &args_count);
+            if (status != EVAL_OK) {
+                scratch_end(&scratch);
+                return status;
+            }
+
+            copy = decl_make_attr(name_expr, args, args_count);
+            scratch_end(&scratch);
+            break;
+
+        case DECL_SIG:
+            sig = DECL_AS_SIG(decl);
+            INVARIANT(decl->name_expr, "Declaration is missing a name");
+            status = eval_quote_expr(state, decl->name_expr,
+                                     &name_expr, true);
+            if (status != EVAL_OK)
+                return status;
+
+            status = eval_quote_expr(state, sig->block, &value, splice);
+            if (status != EVAL_OK)
+                return status;
+
+            copy = decl_make_sig(name_expr, value);
+            break;
+
+        case DECL_MODULE:
+            mod = DECL_AS_MODULE(decl);
+            INVARIANT(decl->name_expr, "Declaration is missing a name");
+            status = eval_quote_expr(state, decl->name_expr,
+                                     &name_expr, true);
+            if (status != EVAL_OK)
+                return status;
+
+            status = eval_quote_expr(state, mod->module.sig_expr,
+                                     &out_expr, splice);
+            if (status != EVAL_OK)
+                return status;
+
+            status = eval_quote_expr(state, mod->block, &value, splice);
+            if (status != EVAL_OK)
+                return status;
+
+            copy = decl_make_module(name_expr, out_expr, value);
+            break;
+
+        case DECL_IMPORT:
+            import = DECL_AS_IMPORT(decl);
+            status = eval_quote_expr(state, import->expr, &value, splice);
+            if (status != EVAL_OK)
+                return status;
+
+            copy = decl_make_import(value);
             break;
 
         default:
