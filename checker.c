@@ -5844,6 +5844,10 @@ checker_register_sig(struct checker *state, struct decl_sig *decl)
     block = EXPR_AS_BLOCK(decl->block);
     for (i = 0; i < block->items_count; i++) {
         item = block->items[i];
+        if (item->name_expr != NULL && item->name == NULL) {
+            ok = false;
+            continue;
+        }
 
         switch (item->tag) {
             case DECL_PROC:
@@ -5972,14 +5976,14 @@ checker_register_decl(struct checker *state, struct decl *decl)
     struct symbol *prefix;
     bool ok = true;
 
-    if (decl->name_expr != NULL && decl->name == NULL) {
-        return false;
-    }
-
     if (decl->name_expr != NULL &&
         !checker_reject_attrs(state, decl->name_expr->attrs,
                               "declaration names")) {
         ok = false;
+    }
+
+    if (decl->name_expr != NULL && decl->name == NULL) {
+        return false;
     }
 
     switch (decl->tag) {

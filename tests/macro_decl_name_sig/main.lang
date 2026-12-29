@@ -1,0 +1,10 @@
+sig S {
+    proc @unquote(proc_name)() {
+    }
+
+    var @unquote(var_name): i32 = 1
+}
+
+proc main(): i32 {
+    return 0
+}

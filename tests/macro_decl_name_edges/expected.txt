@@ -1,0 +1,23 @@
+=== COMPILE EXIT: 1 ===
+main.lang:3: error: Expected an identifier as declaration name
+    3 | var #A @unquote(name) = 1
+      |     ^~~~~~~~~~~~~~~~~
+main.lang:5: error: Expected an identifier as procedure parameter name
+    5 | proc bare(@unquote(param)) {
+      |           ^~~~~~~~~~~~~~~
+main.lang:3: error: Attribute '#A' is not allowed on declaration names
+    3 | var #A @unquote(name) = 1
+      |     ^~
+main.lang:10: error: Attribute '#A' is not allowed on declaration names
+   10 |         var #A quoted: i32 = 1
+      |             ^~
+main.lang:17: error: Undefined variable 'missing'
+   17 |         var @unquote(missing) = 1
+      |                      ^~~~~~~
+main.lang:24: error: Division by zero in constant expression
+   24 |         var @unquote(1 / 0) = 1
+      |                      ^~~~~
+main.lang:29: info: Macro '@quoted_eval_error' was called here
+   29 |     var x = @quoted_eval_error()
+      |             ^~~~~~~~~~~~~~~~~~~~
+info: Failed semantic analysis

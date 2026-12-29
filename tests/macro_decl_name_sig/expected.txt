@@ -1,0 +1,8 @@
+=== COMPILE EXIT: 1 ===
+main.lang:2: error: Expected an identifier as declaration name
+    2 |     proc @unquote(proc_name)() {
+      |          ^~~~~~~~~~~~~~~~~~~
+main.lang:5: error: Expected an identifier as declaration name
+    5 |     var @unquote(var_name): i32 = 1
+      |         ^~~~~~~~~~~~~~~~~~
+info: Failed semantic analysis

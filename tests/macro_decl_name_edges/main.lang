@@ -1,0 +1,31 @@
+attr A
+
+var #A @unquote(name) = 1
+
+proc bare(@unquote(param)) {
+}
+
+macro quoted_attr(): expr {
+    return @quote() {
+        var #A quoted: i32 = 1
+        yield quoted
+    }
+}
+
+macro quoted_bad_name(): expr {
+    return @quote() {
+        var @unquote(missing) = 1
+        yield 0
+    }
+}
+
+macro quoted_eval_error(): expr {
+    return @quote() {
+        var @unquote(1 / 0) = 1
+    }
+}
+
+proc main(): i32 {
+    var x = @quoted_eval_error()
+    return 0
+}

@@ -1,0 +1,7 @@
+=== COMPILE EXIT: 1 ===
+main.lang:1: error: Expected attribute name immediately after '#'
+    1 | var # = 1
+      |       ^
+main.lang:3: error: Expected macro name after '@'
+    3 | var @ = 1
+      |       ^
