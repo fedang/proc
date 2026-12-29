@@ -5173,28 +5173,29 @@ static bool
 checker_block_item(struct checker *state, struct decl *decl)
 {
     struct expr *expr;
+    bool ok = true;
 
     switch (decl->tag) {
         case DECL_VAR:
-            return checker_decl_var(state, DECL_AS_VAR(decl));
+            if (!checker_decl_var(state, DECL_AS_VAR(decl))) {
+                ok = false;
+            }
+            return ok;
 
         case DECL_EXPR:
             expr = DECL_AS_EXPR(decl)->expr;
-            if (!checker_expr_typed(state, expr, NULL,
-                                    "expression statement"))
-                return false;
+            if (!checker_expr_typed(state, expr, NULL, "expression statement")) {
+                ok = false;
+            }
 
-            if (type_is_invalid(expr->type))
-                return true;
-
-            if (!type_is_sized(expr->type)) {
+            if (!type_is_invalid(expr->type) && !type_is_sized(expr->type)) {
                 report_error(&expr->span,
                              "Expression statement has unsized type '%pT'",
                              expr->type);
                 expr->type = type_get_invalid();
-                return false;
+                ok = false;
             }
-            return true;
+            return ok;
 
         default:
             report_error(&decl->span,
