@@ -2181,14 +2181,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                 }
             }
 
-            type->trivial = true;
-            for (i = 0; i < type->strukt.fields_count; i++) {
-                if (!type->strukt.fields[i].type ||
-                    !type_is_trivial(type->strukt.fields[i].type)) {
-                    type->trivial = false;
-                    break;
-                }
-            }
+            type_refresh_traits(type);
 
             if (ok && !type_try_sizeof(type, NULL)) {
                 report_error(&bind->decl->span,

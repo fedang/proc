@@ -28,6 +28,10 @@
 #define TYPE_IS_EXPR(x)    TYPE_IS_T(x, TYPE_EXPR)
 #define TYPE_IS_DECL(x)    TYPE_IS_T(x, TYPE_DECL)
 
+#define TRAIT_COMPTIME (1 << 0)
+#define TRAIT_UNTYPED  (1 << 1)
+#define TRAIT_TRIVIAL  (1 << 2)
+
 enum type_tag {
     TYPE_INVALID,
     TYPE_BOOL,
@@ -70,9 +74,7 @@ struct decl;
 struct type {
     struct attr_list *attrs;
     enum type_tag tag;
-    bool comptime;
-    bool untyped;
-    bool trivial;
+    int traits;
     uint32_t hash;
     union {
         size_t bit_width;
@@ -144,21 +146,21 @@ static inline bool
 type_is_comptime(const struct type *type)
 {
     INVARIANT(type);
-    return type->comptime;
+    return (type->traits & TRAIT_COMPTIME) != 0;
 }
 
 static inline bool
 type_is_untyped(const struct type *type)
 {
     INVARIANT(type);
-    return type->untyped;
+    return (type->traits & TRAIT_UNTYPED) != 0;
 }
 
 static inline bool
 type_is_trivial(const struct type *type)
 {
     INVARIANT(type);
-    return type->trivial;
+    return (type->traits & TRAIT_TRIVIAL) != 0;
 }
 
 static inline bool
@@ -197,7 +199,7 @@ type_is_sized(const struct type *type)
     return !type_is_invalid(type)
         && !type_is_untyped(type)
         && !TYPE_IS_PROC(type)
-        && (!TYPE_IS_OPAQUE(type) || type->comptime)
+        && (!TYPE_IS_OPAQUE(type) || type_is_comptime(type))
         && !TYPE_IS_SIG(type);
 }
 
@@ -271,6 +273,8 @@ struct type *type_get_proc(struct attr_list *attrs, struct type *out,
 struct type *type_get_opaque(struct attr_list *attrs, struct binding *bind);
 
 struct type *type_get_sig(struct attr_list *attrs, struct scope *scope);
+
+void type_refresh_traits(struct type *type);
 
 void type_format(FILE *out, const struct type *type);
 

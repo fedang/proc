@@ -12,24 +12,24 @@
     static struct type type_ ## sym = { .tag = _tag, __VA_ARGS__ };
 
 TYPE_MAKE(invalid, TYPE_INVALID)
-TYPE_MAKE(any, TYPE_ANY, .untyped = true, .trivial = true)
-TYPE_MAKE(any_int, TYPE_ANY_INT, .untyped = true, .trivial = true)
-TYPE_MAKE(void, TYPE_VOID, .trivial = true)
+TYPE_MAKE(any, TYPE_ANY, .traits = TRAIT_UNTYPED | TRAIT_TRIVIAL)
+TYPE_MAKE(any_int, TYPE_ANY_INT, .traits = TRAIT_UNTYPED | TRAIT_TRIVIAL)
+TYPE_MAKE(void, TYPE_VOID, .traits = TRAIT_TRIVIAL)
 TYPE_MAKE(never, TYPE_NEVER)
-TYPE_MAKE(bool, TYPE_BOOL, .trivial = true)
-TYPE_MAKE(expr, TYPE_EXPR, .comptime = true)
-TYPE_MAKE(decl, TYPE_DECL, .comptime = true)
-TYPE_MAKE(range, TYPE_RANGE, .trivial = true)
-TYPE_MAKE(int, TYPE_INT, .bit_width = 0, .trivial = true)
-TYPE_MAKE(i8, TYPE_INT, .bit_width = 8, .trivial = true)
-TYPE_MAKE(i16, TYPE_INT, .bit_width = 16, .trivial = true)
-TYPE_MAKE(i32, TYPE_INT, .bit_width = 32, .trivial = true)
-TYPE_MAKE(i64, TYPE_INT, .bit_width = 64, .trivial = true)
-TYPE_MAKE(uint, TYPE_UINT, .bit_width = 0, .trivial = true)
-TYPE_MAKE(u8, TYPE_UINT, .bit_width = 8, .trivial = true)
-TYPE_MAKE(u16, TYPE_UINT, .bit_width = 16, .trivial = true)
-TYPE_MAKE(u32, TYPE_UINT, .bit_width = 32, .trivial = true)
-TYPE_MAKE(u64, TYPE_UINT, .bit_width = 64, .trivial = true)
+TYPE_MAKE(bool, TYPE_BOOL, .traits = TRAIT_TRIVIAL)
+TYPE_MAKE(expr, TYPE_EXPR, .traits = TRAIT_COMPTIME)
+TYPE_MAKE(decl, TYPE_DECL, .traits = TRAIT_COMPTIME)
+TYPE_MAKE(range, TYPE_RANGE, .traits = TRAIT_TRIVIAL)
+TYPE_MAKE(int, TYPE_INT, .bit_width = 0, .traits = TRAIT_TRIVIAL)
+TYPE_MAKE(i8, TYPE_INT, .bit_width = 8, .traits = TRAIT_TRIVIAL)
+TYPE_MAKE(i16, TYPE_INT, .bit_width = 16, .traits = TRAIT_TRIVIAL)
+TYPE_MAKE(i32, TYPE_INT, .bit_width = 32, .traits = TRAIT_TRIVIAL)
+TYPE_MAKE(i64, TYPE_INT, .bit_width = 64, .traits = TRAIT_TRIVIAL)
+TYPE_MAKE(uint, TYPE_UINT, .bit_width = 0, .traits = TRAIT_TRIVIAL)
+TYPE_MAKE(u8, TYPE_UINT, .bit_width = 8, .traits = TRAIT_TRIVIAL)
+TYPE_MAKE(u16, TYPE_UINT, .bit_width = 16, .traits = TRAIT_TRIVIAL)
+TYPE_MAKE(u32, TYPE_UINT, .bit_width = 32, .traits = TRAIT_TRIVIAL)
+TYPE_MAKE(u64, TYPE_UINT, .bit_width = 64, .traits = TRAIT_TRIVIAL)
 
 static struct type **type_table;
 static size_t type_count;
@@ -72,10 +72,8 @@ type_hash(const struct type *type)
      * Nominal types are identified by their declaration or binding.
      * Their traits and layout are resolved lazily and may change in place
      */
-    if (!type_is_nominal(type)) {
-        hash = hash_mix(hash, (uint64_t)type->comptime);
-        hash = hash_mix(hash, (uint64_t)type->untyped);
-    }
+    if (!type_is_nominal(type))
+        hash = hash_mix(hash, (uint64_t)type->traits);
 
     switch (type->tag) {
         case TYPE_VOID:
@@ -146,7 +144,7 @@ type_equal(const struct type *t1, const struct type *t2)
         return false;
 
     if (!type_is_nominal(t1) && !type_is_nominal(t2) &&
-        (t1->comptime != t2->comptime || t1->untyped != t2->untyped)) {
+        t1->traits != t2->traits) {
         return false;
     }
 
@@ -312,7 +310,7 @@ type_get_bool(struct attr_list *attrs)
     struct type key = {
         .tag = TYPE_BOOL,
         .attrs = attrs,
-        .trivial = true
+        .traits = TRAIT_TRIVIAL
     };
 
     return attrs
@@ -325,7 +323,7 @@ type_get_expr(struct attr_list *attrs)
 {
     struct type key = {
         .tag = TYPE_EXPR,
-        .comptime = true,
+        .traits = TRAIT_COMPTIME,
         .attrs = attrs
     };
 
@@ -339,7 +337,7 @@ type_get_decl(struct attr_list *attrs)
 {
     struct type key = {
         .tag = TYPE_DECL,
-        .comptime = true,
+        .traits = TRAIT_COMPTIME,
         .attrs = attrs
     };
 
@@ -354,7 +352,7 @@ type_get_void(struct attr_list *attrs)
     struct type key = {
         .tag = TYPE_VOID,
         .attrs = attrs,
-        .trivial = true
+        .traits = TRAIT_TRIVIAL
     };
 
     return attrs
@@ -368,7 +366,7 @@ type_get_range(struct attr_list *attrs)
     struct type key = {
         .tag = TYPE_RANGE,
         .attrs = attrs,
-        .trivial = true
+        .traits = TRAIT_TRIVIAL
     };
 
     return attrs
@@ -396,7 +394,7 @@ type_get_int(struct attr_list *attrs, size_t bit_width)
         .tag = TYPE_INT,
         .attrs = attrs,
         .bit_width = bit_width,
-        .trivial = true,
+        .traits = TRAIT_TRIVIAL,
     };
 
     if (!attrs) {
@@ -426,7 +424,7 @@ type_get_uint(struct attr_list *attrs, size_t bit_width)
         .tag = TYPE_UINT,
         .attrs = attrs,
         .bit_width = bit_width,
-        .trivial = true,
+        .traits = TRAIT_TRIVIAL,
     };
 
     if (!attrs) {
@@ -449,55 +447,13 @@ type_get_uint(struct attr_list *attrs, size_t bit_width)
     return type_intern(&key);
 }
 
-static bool
-type_fields_comptime(const struct struct_field *fields, size_t fields_count)
+static int
+type_traits_merge(struct type *child, int traits, int propagate, int clear)
 {
-    size_t i;
-
-    for (i = 0; fields && i < fields_count; i++) {
-        if (fields[i].type && fields[i].type->comptime)
-            return true;
-    }
-    return false;
-}
-
-static bool
-type_fields_untyped(const struct struct_field *fields, size_t fields_count)
-{
-    size_t i;
-
-    for (i = 0; fields && i < fields_count; i++) {
-        if (fields[i].type && fields[i].type->untyped)
-            return true;
-    }
-    return false;
-}
-
-static bool
-type_fields_trivial(const struct struct_field *fields, size_t fields_count)
-{
-    size_t i;
-
-    for (i = 0; fields && i < fields_count; i++) {
-        if (!fields[i].type || !type_is_trivial(fields[i].type))
-            return false;
-    }
-    return true;
-}
-
-static bool
-type_proc_comptime(struct type *out, struct type **args, size_t args_count)
-{
-    size_t i;
-
-    if (out && out->comptime)
-        return true;
-
-    for (i = 0; args && i < args_count; i++) {
-        if (args[i] && args[i]->comptime)
-            return true;
-    }
-    return false;
+    int child_mask = child ? child->traits : 0;
+    traits |= child_mask & propagate;
+    traits &= child_mask | ~clear;
+    return traits;
 }
 
 struct type *
@@ -506,9 +462,8 @@ type_get_ptr(struct attr_list *attrs, struct type *pointer)
     struct type key = {
         .tag = TYPE_PTR,
         .attrs = attrs,
-        .comptime = pointer && pointer->comptime,
-        .untyped = pointer && pointer->untyped,
-        .trivial = true,
+        .traits = type_traits_merge(pointer, TRAIT_TRIVIAL,
+                                    TRAIT_COMPTIME | TRAIT_UNTYPED, 0),
         .pointer = pointer,
     };
 
@@ -521,9 +476,9 @@ type_get_array(struct attr_list *attrs, struct type *item, size_t count)
     struct type key = {
         .tag = TYPE_ARRAY,
         .attrs = attrs,
-        .comptime = item && item->comptime,
-        .untyped = item && item->untyped,
-        .trivial = count == 0 || (item && type_is_trivial(item)),
+        .traits = type_traits_merge(item, TRAIT_TRIVIAL,
+                                    TRAIT_COMPTIME | TRAIT_UNTYPED,
+                                    count == 0 ? 0 : TRAIT_TRIVIAL),
         .array = {
             .item = item,
             .count = count
@@ -539,9 +494,8 @@ type_get_slice(struct attr_list *attrs, struct type *item)
     struct type key = {
         .tag = TYPE_SLICE,
         .attrs = attrs,
-        .comptime = item && item->comptime,
-        .untyped = item && item->untyped,
-        .trivial = true,
+        .traits = type_traits_merge(item, TRAIT_TRIVIAL,
+                                    TRAIT_COMPTIME | TRAIT_UNTYPED, 0),
         .slice = {
             .item = item
         },
@@ -554,12 +508,21 @@ struct type *
 type_get_struct(struct attr_list *attrs, struct decl *decl, struct symbol *name,
                 struct struct_field *fields, size_t fields_count)
 {
-    struct type key = {
+    struct type key;
+    int traits, propagate;
+    size_t i;
+
+    traits = TRAIT_TRIVIAL;
+    propagate = TRAIT_COMPTIME | (decl ? 0 : TRAIT_UNTYPED);
+    for (i = 0; fields && i < fields_count; i++) {
+        traits = type_traits_merge(fields[i].type, traits,
+                                   propagate, TRAIT_TRIVIAL);
+    }
+
+    key = (struct type) {
         .tag = TYPE_STRUCT,
         .attrs = attrs,
-        .comptime = type_fields_comptime(fields, fields_count),
-        .untyped = !decl && type_fields_untyped(fields, fields_count),
-        .trivial = type_fields_trivial(fields, fields_count),
+        .traits = traits,
         .strukt = {
             .decl = DECL_AS_STRUCT(decl),
             .name = name,
@@ -576,10 +539,19 @@ struct type *
 type_get_proc(struct attr_list *attrs, struct type *out,
               struct type **args, size_t args_count)
 {
-    struct type key = {
+    int traits = 0;
+    struct type key;
+    size_t i;
+
+    traits = type_traits_merge(out, traits, TRAIT_COMPTIME, 0);
+    for (i = 0; args && i < args_count; i++) {
+        traits = type_traits_merge(args[i], traits, TRAIT_COMPTIME, 0);
+    }
+
+    key = (struct type) {
         .tag = TYPE_PROC,
         .attrs = attrs,
-        .comptime = type_proc_comptime(out, args, args_count),
+        .traits = traits,
         .proc = {
             .out = out,
             .args = args,
@@ -620,6 +592,26 @@ type_get_sig(struct attr_list *attrs, struct scope *scope)
               DECL_IS_MODULE(scope->decl)),
               "Signature scope has an unexpected declaration");
     return type_intern(&key);
+}
+
+void
+type_refresh_traits(struct type *type)
+{
+    int traits;
+    size_t i;
+
+    INVARIANT(type_is_nominal(type),
+              "Cannot refresh traits of a non-nominal type");
+
+    if (!TYPE_IS_STRUCT(type))
+        return;
+
+    traits = TRAIT_TRIVIAL;
+    for (i = 0; type->strukt.fields && i < type->strukt.fields_count; i++) {
+        traits = type_traits_merge(type->strukt.fields[i].type, traits,
+                                   TRAIT_COMPTIME, TRAIT_TRIVIAL);
+    }
+    type->traits = traits;
 }
 
 size_t
@@ -731,7 +723,7 @@ type_try_sizeof(const struct type *type, size_t *out)
             return type_struct_layout(type, type->strukt.fields_count, out);
 
         case TYPE_OPAQUE:
-            if (!type->comptime)
+            if (!type_is_comptime(type))
                 return false;
             size = 0;
             break;
