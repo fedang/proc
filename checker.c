@@ -1031,18 +1031,10 @@ static struct binding *
 checker_try_resolve_binding(struct checker *state, struct expr *expr)
 {
     struct expr_access *access;
-    struct expr_macro *macro;
     struct binding *bind;
 
     if (!expr)
         return NULL;
-
-    if (EXPR_IS_MACRO(expr)) {
-        macro = EXPR_AS_MACRO(expr);
-        if (!macro->expand)
-            return NULL;
-        return checker_try_resolve_binding(state, macro->expand);
-    }
 
     if (EXPR_IS_IDENT(expr)) {
         bind = scope_lookup(state->curr_scope, EXPR_AS_IDENT(expr)->sym);
@@ -1055,7 +1047,7 @@ checker_try_resolve_binding(struct checker *state, struct expr *expr)
         return NULL;
 
     access = EXPR_AS_ACCESS(expr);
-    bind = checker_try_resolve_binding(state, access->op);
+    bind = checker_try_resolve_binding(state, expr_expand(access->op));
     if (!bind || !bind_is_module(bind) || !bind->module ||
         !bind->module->scope)
         return NULL;
@@ -1302,7 +1294,7 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
                 return checker_binding_type(state, bind, expr->span);
             }
 
-            bind = expr_get_binding(access->op);
+            bind = expr_get_binding(expr_expand(access->op));
             if (bind) {
                 if (!checker_binding_visible(state, bind, access->op->span))
                     return NULL;
@@ -3526,6 +3518,7 @@ checker_expr_unop(struct checker *state, struct expr_unop *expr,
 static bool
 checker_expr_call(struct checker *state, struct expr_call *expr)
 {
+    struct expr *callee;
     struct binding *bind;
     struct type *proc;
     size_t i;
@@ -3535,6 +3528,7 @@ checker_expr_call(struct checker *state, struct expr_call *expr)
                             "callee expression"))
         return false;
 
+    callee = expr_expand(expr->op);
     proc = expr->op->type;
     if (type_is_invalid(proc)) {
         expr->expr.type = type_get_invalid();
@@ -3565,7 +3559,7 @@ checker_expr_call(struct checker *state, struct expr_call *expr)
         return false;
     }
 
-    bind = expr_get_binding(expr->op);
+    bind = expr_get_binding(callee);
     if (bind && bind->decl && DECL_IS_PROC(bind->decl) &&
         !checker_validate_binding_span(state, bind, &expr->expr.span)) {
         expr->expr.type = type_get_invalid();
@@ -3577,7 +3571,6 @@ checker_expr_call(struct checker *state, struct expr_call *expr)
                      "Procedure expects %zu arguments, but %zu were provided",
                      proc->proc.args_count, expr->args_count);
 
-        bind = expr_get_binding(expr->op);
         if (bind) {
             INVARIANT(bind->decl,
                       "Procedure binding is missing its declaration");
@@ -3730,6 +3723,7 @@ checker_expr_index(struct checker *state, struct expr_index *expr)
 static bool
 checker_expr_access(struct checker *state, struct expr_access *expr)
 {
+    struct expr *op;
     struct type *type, *field_type;
     struct binding *bind, *member;
     unsigned index;
@@ -3737,6 +3731,7 @@ checker_expr_access(struct checker *state, struct expr_access *expr)
     if (!checker_expr(state, expr->op, NULL))
         return false;
 
+    op = expr_expand(expr->op);
     type = expr->op->type;
     if (type_is_invalid(type)) {
         expr->expr.type = type_get_invalid();
@@ -3748,7 +3743,7 @@ checker_expr_access(struct checker *state, struct expr_access *expr)
         return true;
     }
 
-    bind = expr_get_binding(expr->op);
+    bind = expr_get_binding(op);
     if (bind && bind_is_module(bind)) {
         member = checker_resolve_path(state, &expr->expr, false);
         if (!member) {

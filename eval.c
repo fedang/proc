@@ -939,6 +939,7 @@ eval_expr_call(struct eval *state, struct expr_call *expr,
                struct value *out)
 {
     struct scratch_frame scratch;
+    struct expr *op;
     struct binding *bind;
     struct decl_proc *proc;
     struct environ env;
@@ -946,7 +947,8 @@ eval_expr_call(struct eval *state, struct expr_call *expr,
     enum eval_status status;
     size_t i;
 
-    bind = expr_get_binding(expr->op);
+    op = expr_expand(expr->op);
+    bind = expr_get_binding(op);
     if (!bind) {
         EVAL_UNSUPPORTED(state, &expr->expr.span,
                          "Cannot call this expression at compile time");

@@ -271,8 +271,8 @@ expr_get_binding(struct expr *expr)
 
     if (EXPR_IS_MACRO(expr)) {
         macro = EXPR_AS_MACRO(expr);
-        if (macro->expand)
-            return expr_get_binding(macro->expand);
+        INVARIANT(!macro->expand,
+                  "Expanded expression macro must be expanded before binding lookup");
         return macro->bind;
     }
     if (EXPR_IS_IDENT(expr))
