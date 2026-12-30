@@ -339,25 +339,42 @@ checker_resolve_attr(struct checker *state, struct attr_list *attrs)
 }
 
 static bool
+checker_resolve_attrs(struct checker *state, struct attr_list *attrs)
+{
+    struct attr_list *node;
+    struct attr *attr;
+    bool ok = true;
+
+    for (node = attrs; node != NULL; node = node->next) {
+        attr = checker_resolve_attr(state, node);
+        if (attr_is_invalid(attr)) {
+            ok = false;
+        }
+    }
+    return ok;
+}
+
+static bool
 checker_reject_attrs(struct checker *state, struct attr_list *attrs,
                      const char *where)
 {
-    struct attr *attr;
     struct attr_list *node;
+    bool ok;
 
     if (!attrs)
         return true;
 
+    ok = checker_resolve_attrs(state, attrs);
     for (node = attrs; node != NULL; node = node->next) {
-        attr = checker_resolve_attr(state, node);
-        if (attr_is_invalid(attr))
+        if (attr_is_invalid(node->attr))
             continue;
 
         report_error(&node->span,
                      "Attribute '#%pS' is not allowed on %s",
                      expr_path_leaf(node->callee), where);
+        ok = false;
     }
-    return false;
+    return ok;
 }
 
 static bool
@@ -2199,7 +2216,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                     slot = scratch_append(&scratch, sizeof(struct type *));
                     *slot = proc->args[i].type;
                 }
-                bind->type = type_get_proc(proc->decl.attrs, proc->out,
+                bind->type = type_get_proc(NULL, proc->out,
                                            scratch_data(&scratch), proc->args_count);
                 scratch_end(&scratch);
 
@@ -5189,16 +5206,23 @@ static bool
 checker_block_item(struct checker *state, struct decl *decl)
 {
     struct expr *expr;
-    bool ok = true;
+    bool ok;
+
+    ok = checker_resolve_attrs(state, decl->attrs);
 
     switch (decl->tag) {
         case DECL_VAR:
+            if (!checker_reject_attrs(state, decl->attrs, "local variables")) {
+                ok = false;
+            }
             if (!checker_decl_var(state, DECL_AS_VAR(decl))) {
                 ok = false;
             }
             return ok;
 
         case DECL_EXPR:
+            INVARIANT(decl->attrs == NULL, "Parser did not move attrs to the expr");
+
             expr = DECL_AS_EXPR(decl)->expr;
             if (!checker_expr_typed(state, expr, NULL, "expression statement")) {
                 ok = false;
@@ -5545,7 +5569,13 @@ static bool
 checker_expr(struct checker *state, struct expr *expr,
              struct type *target)
 {
+    bool ok;
+
+    ok = checker_resolve_attrs(state, expr->attrs);
     if (!checker_reject_attrs(state, expr->attrs, "expressions")) {
+        ok = false;
+    }
+    if (!ok) {
         expr->type = type_get_invalid();
         return false;
     }
@@ -5798,10 +5828,6 @@ checker_decl_var(struct checker *state, struct decl_var *decl)
     }
 
     if (decl->decl.name_expr != NULL && decl->decl.name == NULL) {
-        ok = false;
-    }
-
-    if (!checker_reject_attrs(state, decl->decl.attrs, "local variables")) {
         ok = false;
     }
 
