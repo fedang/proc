@@ -1,13 +1,10 @@
 === COMPILE EXIT: 1 ===
-main.lang:4: error: Attribute '#packed' is not allowed on struct declarations
-    4 | #packed
-      | ^~~~~~~
-main.lang:27: error: Symbol 'packed' is not an attribute
-   27 | #packed
-      | ^~~~~~~
 main.lang:1: error: Attribute '#align' is not allowed on variables
     1 | #align
       | ^~~~~~
+main.lang:4: error: Symbol 'packed' is not an attribute
+    4 | #packed
+      | ^~~~~~~
 main.lang:9: error: Attribute '#noinline' is not allowed on procedures
     9 | #noinline
       | ^~~~~~~~~
@@ -20,4 +17,7 @@ main.lang:19: error: Module 'M' has no member named 'missing'
 main.lang:22: error: Symbol 'M' is not an attribute
    22 | #M
       | ^~
+main.lang:27: error: Symbol 'packed' is not an attribute
+   27 | #packed
+      | ^~~~~~~
 info: Failed semantic analysis

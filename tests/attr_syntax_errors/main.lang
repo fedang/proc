@@ -19,6 +19,10 @@ module M {
     x: i32
 }
 
+struct OffsetBox {
+    x: i32
+}
+
 #type_attr type Alias = i32
 type BadPtr = #ptr_attr *i32
 type BadArrow = (#arrow_lhs proc(i32)) -> i32
@@ -45,6 +49,6 @@ proc main(): int {
     }
     #stmt_attr *ptr = 2
     #disc_attr _ = 1
-    var off: int = @offset_of(Box, #off_attr x)
+    var off: int = @offset_of(OffsetBox, #off_attr x)
     return 0
 }
