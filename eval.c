@@ -27,6 +27,7 @@
 void
 eval_init(struct eval *state)
 {
+    cell_table_init(&state->cells);
     state->env = NULL;
     state->flow = value_make_invalid();
     state->fuel = 0;
@@ -47,10 +48,16 @@ void
 eval_env_pop(struct eval *state)
 {
     struct environ *env;
+    size_t i;
 
     INVARIANT(state->env != NULL, "Missing environment to pop");
     env = state->env;
     state->env = env->parent;
+
+    for (i = 0; i < env->slots_size; i++) {
+        if (!cell_is_invalid(env->slots[i]))
+            cell_free(&state->cells, env->slots[i]);
+    }
     free(env->slots);
 }
 
@@ -58,7 +65,7 @@ void
 eval_env_bind(struct eval *state, size_t slot, struct value value)
 {
     struct environ *env;
-    struct value *slots;
+    struct cell_ref *slots;
     size_t i, size;
 
     INVARIANT(state->env != NULL, "Missing environment to bind");
@@ -75,28 +82,34 @@ eval_env_bind(struct eval *state, size_t slot, struct value value)
         INVARIANT(slots, "Failed to allocate evaluation slots");
 
         for (i = env->slots_size; i < size; i++)
-            slots[i].tag = VALUE_INVALID;
+            slots[i] = cell_get_invalid();
 
         env->slots = slots;
         env->slots_size = size;
     }
 
-    env->slots[slot] = value;
+    if (!cell_is_invalid(env->slots[slot]))
+        cell_free(&state->cells, env->slots[slot]);
+
+    env->slots[slot] = cell_alloc(&state->cells, value);
 }
 
-struct value *
-eval_env_lookup(struct eval *state, size_t slot)
+bool
+eval_env_lookup(struct eval *state, size_t slot, struct cell_ref *out)
 {
     struct environ *env;
+    struct value *value;
 
     INVARIANT(state->env != NULL, "Missing environment to lookup");
     env = state->env;
 
-    if (slot >= env->slots_size ||
-        env->slots[slot].tag == VALUE_INVALID)
-        return NULL;
+    if (slot >= env->slots_size || cell_is_invalid(env->slots[slot]))
+        return false;
 
-    return &env->slots[slot];
+    value = cell_get(&state->cells, env->slots[slot]);
+    INVARIANT(value, "Stale cell reference in evaluation environment");
+    *out = env->slots[slot];
+    return true;
 }
 
 static struct value
@@ -179,6 +192,7 @@ eval_lvalue(struct eval *state, struct expr *expr,
             struct value **out)
 {
     struct value *base, idx_val, *slot;
+    struct cell_ref ref;
     struct expr_ident *ident;
     struct expr_index *index;
     struct expr_access *access;
@@ -191,14 +205,14 @@ eval_lvalue(struct eval *state, struct expr *expr,
     switch (expr->tag) {
         case EXPR_IDENT:
             ident = EXPR_AS_IDENT(expr);
-            slot = ident->bind
-                 ? NULL
-                 : eval_env_lookup(state, ident->slot);
-            if (!slot) {
+            if (ident->bind || !eval_env_lookup(state, ident->slot, &ref)) {
                 EVAL_UNSUPPORTED(state, &expr->span,
                                  "Cannot assign to '%pS' in compile-time evaluation",
                                  ident->sym);
             }
+
+            slot = cell_get(&state->cells, ref);
+            INVARIANT(slot, "Stale cell reference in evaluation environment");
             *out = slot;
             return EVAL_OK;
 
@@ -788,20 +802,22 @@ static enum eval_status
 eval_expr_ident(struct eval *state, struct expr_ident *expr,
                 struct value *out)
 {
-    struct value *slot;
+    struct cell_ref ref;
+    struct value *value;
 
     if (expr->bind)
         return eval_binding_value(state, &expr->expr.span, expr->bind,
                                   expr->sym, out);
 
-    slot = eval_env_lookup(state, expr->slot);
-    if (!slot) {
+    if (!eval_env_lookup(state, expr->slot, &ref)) {
         EVAL_UNSUPPORTED(state, &expr->expr.span,
                          "Variable '%pS' is not available at compile time",
                          expr->sym);
     }
 
-    *out = *slot;
+    value = cell_get(&state->cells, ref);
+    INVARIANT(value, "Stale cell reference in evaluation environment");
+    *out = *value;
     return EVAL_OK;
 }
 
