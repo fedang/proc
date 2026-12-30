@@ -15,7 +15,6 @@
 #define BIND_EXPORT    (1 << 3)
 #define BIND_EMIT      (1 << 4)
 #define BIND_MUTABLE   (1 << 5)
-#define BIND_FORWARDED (1 << 6)
 
 #define BIND_CHECK_FLAG(b, f)   (((b)->flags & (f)) == (f))
 #define BIND_CLEAR_FLAG(b, f)   ((b)->flags &= ~(f))
@@ -27,7 +26,6 @@
 #define BIND_IS_EXPORT(b)    BIND_CHECK_FLAG(b, BIND_EXPORT)
 #define BIND_IS_EMIT(b)      BIND_CHECK_FLAG(b, BIND_EMIT)
 #define BIND_IS_MUTABLE(b)   BIND_CHECK_FLAG(b, BIND_MUTABLE)
-#define BIND_IS_FORWARDED(b) BIND_CHECK_FLAG(b, BIND_FORWARDED)
 
 #define SCOPE_FILE   (1 << 0)
 #define SCOPE_OPAQUE (1 << 1)

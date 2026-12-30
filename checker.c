@@ -2053,10 +2053,11 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
 
     if (bind->resolve == RESOLVE_PENDING) {
         /*
-         * Forwarded bindings have their identity available before their
-         * body finishes resolving, so recursive references are valid
+         * Bindings whose identity is already established may be referenced
+         * recursively while their body is still being resolved
          */
-        if (BIND_IS_FORWARDED(bind))
+        if ((bind_has_type(bind) && bind->type) ||
+            (bind_is_module(bind) && bind->module))
             return true;
 
         INVARIANT(bind->local_decl,
@@ -6251,7 +6252,6 @@ checker_register_decl(struct checker *state, struct decl *decl)
             bind = scope_push(state->curr_scope, strukt->decl.name,
                               kind_get_type(), decl,
                               BIND_LINKED | BIND_EMIT);
-            BIND_SET_FLAG(bind, BIND_FORWARDED);
             decl->bind = bind;
             return ok;
 
@@ -6268,8 +6268,6 @@ checker_register_decl(struct checker *state, struct decl *decl)
              * If no alias type is given, treat as opaque
              */
             if (!d_type->type && !d_type->type_expr) {
-                BIND_SET_FLAG(bind, BIND_FORWARDED);
-
                 if (state->curr_scope->decl &&
                     DECL_IS_SIG(state->curr_scope->decl)) {
                     SCOPE_SET_FLAG(state->curr_scope, SCOPE_OPAQUE);
@@ -6310,7 +6308,6 @@ checker_register_decl(struct checker *state, struct decl *decl)
             bind = scope_push(state->curr_scope, mod->decl.name,
                               kind_get_module(), decl, 0);
             bind->module = &mod->module;
-            BIND_SET_FLAG(bind, BIND_FORWARDED);
             decl->bind = bind;
 
             saved = state->curr_scope;
@@ -6346,7 +6343,6 @@ checker_register_decl(struct checker *state, struct decl *decl)
             bind = scope_push(state->curr_scope, sig->decl.name,
                               kind_get_sig(), decl, 0);
             bind->type = sig->type;
-            BIND_SET_FLAG(bind, BIND_FORWARDED);
             decl->bind = bind;
 
             saved = state->curr_scope;
