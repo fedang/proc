@@ -67,8 +67,15 @@ type_hash(const struct type *type)
 
     hash = hash_mix(hash, (uint64_t)type->tag);
     hash = hash_mix(hash, (uintptr_t)type->attrs);
-    hash = hash_mix(hash, (uint64_t)type->comptime);
-    hash = hash_mix(hash, (uint64_t)type->untyped);
+
+    /*
+     * Nominal types are identified by their declaration or binding.
+     * Their traits and layout are resolved lazily and may change in place
+     */
+    if (!type_is_nominal(type)) {
+        hash = hash_mix(hash, (uint64_t)type->comptime);
+        hash = hash_mix(hash, (uint64_t)type->untyped);
+    }
 
     switch (type->tag) {
         case TYPE_VOID:
@@ -135,9 +142,13 @@ type_equal(const struct type *t1, const struct type *t2)
 {
     size_t i;
 
-    if (t1->tag != t2->tag || t1->attrs != t2->attrs ||
-        t1->comptime != t2->comptime || t1->untyped != t2->untyped)
+    if (t1->tag != t2->tag || t1->attrs != t2->attrs)
         return false;
+
+    if (!type_is_nominal(t1) && !type_is_nominal(t2) &&
+        (t1->comptime != t2->comptime || t1->untyped != t2->untyped)) {
+        return false;
+    }
 
     switch (t1->tag) {
         case TYPE_VOID:

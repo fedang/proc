@@ -162,6 +162,13 @@ type_is_trivial(const struct type *type)
 }
 
 static inline bool
+type_is_nominal(const struct type *type)
+{
+    return TYPE_IS_OPAQUE(type) ||
+           (TYPE_IS_STRUCT(type) && type->strukt.decl != NULL);
+}
+
+static inline bool
 type_is_integer(const struct type *type)
 {
     return TYPE_IS_INT(type)
