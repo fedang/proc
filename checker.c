@@ -30,6 +30,9 @@ static struct type *checker_resolve_raw(struct checker *state, struct expr *expr
 static struct binding *checker_resolve_path(struct checker *state,
                                             struct expr *expr, bool strict);
 
+static bool checker_binding_visible(struct checker *state, struct binding *bind,
+                                    struct span span);
+
 static bool checker_expr(struct checker *state, struct expr *expr,
                          struct type *target);
 
@@ -279,8 +282,13 @@ checker_resolve_attr(struct checker *state, struct attr_list *attrs)
     struct binding *bind;
     struct symbol *name;
 
-    if (attrs->attr)
+    if (attrs->attr) {
+        if (attrs->bind &&
+            !checker_binding_visible(state, attrs->bind, attrs->span)) {
+            return attr_get_invalid();
+        }
         return attrs->attr;
+    }
 
     if (!EXPR_IS_IDENT(attrs->callee) && !EXPR_IS_ACCESS(attrs->callee)) {
         report_error(&attrs->span,
@@ -298,6 +306,11 @@ checker_resolve_attr(struct checker *state, struct attr_list *attrs)
                          "Unknown attribute '#%pS'",
                          name);
         }
+        attrs->attr = attr_get_invalid();
+        return attrs->attr;
+    }
+
+    if (!checker_binding_visible(state, bind, attrs->span)) {
         attrs->attr = attr_get_invalid();
         return attrs->attr;
     }
@@ -321,6 +334,7 @@ checker_resolve_attr(struct checker *state, struct attr_list *attrs)
     }
 
     attrs->attr = bind->attr;
+    attrs->bind = bind;
     return attrs->attr;
 }
 

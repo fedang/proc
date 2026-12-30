@@ -11,6 +11,8 @@ struct decl_attr;
 
 struct expr;
 
+struct binding;
+
 struct scope;
 
 enum attr_tag {
@@ -40,6 +42,7 @@ struct attr_list {
     struct span span;
     struct expr *callee;
     struct attr *attr;
+    struct binding *bind;
     struct expr **args;
     size_t args_count;
     struct attr_list *next;
