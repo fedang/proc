@@ -1,0 +1,5 @@
+=== COMPILE EXIT: 1 ===
+main.lang:1: error: Attribute '#Exported' is not allowed on variables
+    1 | #lib.Exported
+      | ^~~~~~~~~~~~~
+info: Failed semantic analysis

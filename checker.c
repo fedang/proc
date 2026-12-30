@@ -953,6 +953,9 @@ checker_resolve_member_local(struct checker *state, struct scope *scope,
     if (!bind)
         return false;
 
+    if (!checker_resolve_binding_span(state, bind, &span))
+        return false;
+
     if (!checker_binding_visible(state, bind, span))
         return false;
 
@@ -1014,8 +1017,11 @@ checker_resolve_path(struct checker *state, struct expr *expr, bool strict)
     }
 
     bind = expr_get_binding(expr);
-    if (bind)
+    if (bind) {
+        if (!checker_resolve_binding_span(state, bind, &expr->span))
+            return NULL;
         return bind;
+    }
 
     if (EXPR_IS_IDENT(expr)) {
         ident = EXPR_AS_IDENT(expr);
@@ -1024,10 +1030,8 @@ checker_resolve_path(struct checker *state, struct expr *expr, bool strict)
             return NULL;
 
         ident->bind = bind;
-        if (bind_is_module(bind) &&
-            !checker_resolve_binding_span(state, bind, &expr->span)) {
+        if (!checker_resolve_binding_span(state, bind, &expr->span))
             return NULL;
-        }
 
         return bind;
     }
@@ -1068,10 +1072,8 @@ checker_resolve_path(struct checker *state, struct expr *expr, bool strict)
     }
 
     access->bind = bind;
-    if (bind_is_module(bind) &&
-        !checker_resolve_binding_span(state, bind, &expr->span)) {
+    if (!checker_resolve_binding_span(state, bind, &expr->span))
         return NULL;
-    }
 
     return bind;
 }
@@ -1683,13 +1685,13 @@ checker_resolve_import(struct checker *state, struct binding *bind)
         return false;
     }
 
-    if (!checker_binding_visible(state, orig_bind, bind->local_decl->span)) {
+    if (!checker_resolve_binding_span(state, orig_bind,
+                                      &bind->local_decl->span)) {
         bind->kind = kind_get_invalid();
         return false;
     }
 
-    if (!checker_resolve_binding_span(state, orig_bind,
-                                      &bind->local_decl->span)) {
+    if (!checker_binding_visible(state, orig_bind, bind->local_decl->span)) {
         bind->kind = kind_get_invalid();
         return false;
     }

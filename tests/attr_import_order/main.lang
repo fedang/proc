@@ -1,0 +1,8 @@
+#lib.Exported
+var x: i32 = 1
+
+import lib
+
+proc main(): i32 {
+    return 0
+}
