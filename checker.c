@@ -285,7 +285,7 @@ checker_resolve_attr(struct checker *state, struct attr_list *attrs)
     if (attrs->attr) {
         if (attrs->bind &&
             !checker_binding_visible(state, attrs->bind, attrs->span)) {
-            return attr_get_invalid();
+            attrs->attr = attr_get_invalid();
         }
         return attrs->attr;
     }
@@ -310,6 +310,11 @@ checker_resolve_attr(struct checker *state, struct attr_list *attrs)
         return attrs->attr;
     }
 
+    if (!checker_resolve_binding_span(state, bind, &attrs->span)) {
+        attrs->attr = attr_get_invalid();
+        return attrs->attr;
+    }
+
     if (!checker_binding_visible(state, bind, attrs->span)) {
         attrs->attr = attr_get_invalid();
         return attrs->attr;
@@ -328,13 +333,13 @@ checker_resolve_attr(struct checker *state, struct attr_list *attrs)
         return attrs->attr;
     }
 
-    if (!checker_resolve_binding_span(state, bind, &attrs->span)) {
-        attrs->attr = attr_get_invalid();
-        return attrs->attr;
-    }
-
     attrs->attr = bind->attr;
     attrs->bind = bind;
+    if (attrs->attr->tag == ATTR_USER) {
+        report_warning(&attrs->span,
+                       "Attribute '#%pS' does not do anything",
+                       expr_path_leaf(attrs->callee));
+    }
     return attrs->attr;
 }
 
@@ -350,29 +355,37 @@ checker_decl_attrs(struct checker *state, struct attr_list *attrs,
         *comptime = NULL;
 
     for (node = attrs; node != NULL; node = node->next) {
-        attr = checker_resolve_attr(state, node);
+        attr = node->attr
+            ? node->attr
+            : checker_resolve_attr(state, node);
+
         if (attr_is_invalid(attr)) {
             node->attr = attr_get_invalid();
             ok = false;
             continue;
         }
 
-        if (attr->tag == ATTR_USER) {
-            report_warning(&node->span,
-                           "Attribute '#%pS' does not do anything",
-                           expr_path_leaf(node->callee));
+        if (node->bind &&
+            !checker_binding_visible(state, node->bind, node->span)) {
+            node->attr = attr_get_invalid();
+            ok = false;
             continue;
         }
+
+        if (attr->tag == ATTR_USER)
+            continue;
 
         if (comptime && attr->tag == ATTR_COMPTIME) {
             if (node->args_count > 0) {
                 report_error(&node->span,
                              "Attribute '#comptime' does not take arguments");
+                node->attr = attr_get_invalid();
                 ok = false;
             }
             if (*comptime) {
                 report_error(&node->span,
                              "Duplicate '#comptime' attribute");
+                node->attr = attr_get_invalid();
                 ok = false;
             } else {
                 *comptime = node;
@@ -383,6 +396,7 @@ checker_decl_attrs(struct checker *state, struct attr_list *attrs,
         report_error(&node->span,
                      "Attribute '#%pS' is not supported on %s",
                      expr_path_leaf(node->callee), where);
+        node->attr = attr_get_invalid();
         ok = false;
     }
     return ok;
@@ -403,28 +417,36 @@ checker_expr_attrs(struct checker *state, struct attr_list *attrs,
         *body = NULL;
 
     for (node = attrs; node != NULL; node = node->next) {
-        attr = checker_resolve_attr(state, node);
+        attr = node->attr
+            ? node->attr
+            : checker_resolve_attr(state, node);
+
         if (attr_is_invalid(attr)) {
             node->attr = attr_get_invalid();
             ok = false;
             continue;
         }
 
-        if (attr->tag == ATTR_USER) {
-            report_warning(&node->span,
-                           "Attribute '#%pS' does not do anything",
-                           expr_path_leaf(node->callee));
+        if (node->bind &&
+            !checker_binding_visible(state, node->bind, node->span)) {
+            node->attr = attr_get_invalid();
+            ok = false;
             continue;
         }
+
+        if (attr->tag == ATTR_USER)
+            continue;
 
         if (rest && attr->tag == ATTR_REST) {
             if (node->args_count > 0) {
                 report_error(&node->span,
                              "Attribute '#rest' does not take arguments");
+                node->attr = attr_get_invalid();
                 ok = false;
             } else if (*rest) {
                 report_error(&node->span,
                              "Duplicate '#rest' attribute");
+                node->attr = attr_get_invalid();
                 ok = false;
             } else {
                 *rest = node;
@@ -436,10 +458,12 @@ checker_expr_attrs(struct checker *state, struct attr_list *attrs,
             if (node->args_count > 0) {
                 report_error(&node->span,
                              "Attribute '#body' does not take arguments");
+                node->attr = attr_get_invalid();
                 ok = false;
             } else if (*body) {
                 report_error(&node->span,
                              "Duplicate '#body' attribute");
+                node->attr = attr_get_invalid();
                 ok = false;
             } else {
                 *body = node;
@@ -450,9 +474,20 @@ checker_expr_attrs(struct checker *state, struct attr_list *attrs,
         report_error(&node->span,
                      "Attribute '#%pS' is not supported on %s",
                      expr_path_leaf(node->callee), where);
+        node->attr = attr_get_invalid();
         ok = false;
     }
     return ok;
+}
+
+static void
+checker_set_comptime(struct binding *bind, struct attr_list *comptime)
+{
+    if (!comptime)
+        return;
+
+    BIND_SET_FLAG(bind, BIND_COMPTIME);
+    BIND_CLEAR_FLAG(bind, BIND_LINKED | BIND_EMIT | BIND_EXPORT | BIND_EXTERN);
 }
 
 static bool
@@ -518,6 +553,9 @@ checker_binding_type(struct checker *state, struct binding *bind,
                      struct span span)
 {
     struct decl_struct *strukt;
+    struct attr_list *comptime;
+    struct scope *saved;
+    size_t saved_ct_depth;
 
     /*
      * Struct bindings have their nominal type handle allocated during
@@ -539,6 +577,19 @@ checker_binding_type(struct checker *state, struct binding *bind,
                          : type_get_invalid();
         }
         bind->type = strukt->type;
+
+        saved = state->curr_scope;
+        saved_ct_depth = state->ct_depth;
+        state->curr_scope = bind->scope;
+        state->ct_depth = 0;
+        checker_decl_attrs(state, bind->local_decl->attrs,
+                           "struct declarations", &comptime);
+        state->ct_depth = saved_ct_depth;
+        state->curr_scope = saved;
+
+        checker_set_comptime(bind, comptime);
+        if (comptime && !type_is_invalid(bind->type))
+            bind->type->traits |= TRAIT_COMPTIME;
     }
 
     if (bind_is_module(bind)) {
@@ -569,9 +620,24 @@ checker_binding_type(struct checker *state, struct binding *bind,
 }
 
 static bool
+checker_binding_accessible(struct checker *state, struct binding *bind)
+{
+    if (BIND_IS_COMPTIME(bind) && !state->ct_depth)
+        return false;
+    return sig_binding_accessible(state->curr_scope, bind);
+}
+
+static bool
 checker_binding_visible(struct checker *state, struct binding *bind,
                         struct span span)
 {
+    if (BIND_IS_COMPTIME(bind) && !state->ct_depth) {
+        report_error(&span,
+                     "Symbol '%pS' is only available at compile time",
+                     bind->sym);
+        return false;
+    }
+
     /*
      * Check if the binding is visible from the current scope
      */
@@ -1066,7 +1132,7 @@ checker_try_resolve_binding(struct checker *state, struct expr *expr)
 
     if (EXPR_IS_IDENT(expr)) {
         bind = scope_lookup(state->curr_scope, EXPR_AS_IDENT(expr)->sym);
-        if (!bind || !sig_binding_accessible(state->curr_scope, bind))
+        if (!bind || !checker_binding_accessible(state, bind))
             return NULL;
         return bind;
     }
@@ -1081,7 +1147,7 @@ checker_try_resolve_binding(struct checker *state, struct expr *expr)
         return NULL;
 
     bind = scope_lookup_local(bind->module->scope, access->field);
-    if (!bind || !sig_binding_accessible(state->curr_scope, bind))
+    if (!bind || !checker_binding_accessible(state, bind))
         return NULL;
 
     return bind;
@@ -1261,10 +1327,9 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
                 return NULL;
             }
 
+            type = checker_binding_type(state, bind, expr->span);
             if (!checker_binding_visible(state, bind, expr->span))
                 return NULL;
-
-            type = checker_binding_type(state, bind, expr->span);
             if (!type || type_is_invalid(type))
                 return type;
 
@@ -1741,6 +1806,7 @@ checker_resolve_import(struct checker *state, struct binding *bind)
     struct decl_import *import;
     struct expr *path;
     struct binding *orig_bind;
+    bool comptime;
 
     INVARIANT(bind->local_decl &&
               DECL_IS_IMPORT(bind->local_decl),
@@ -1775,6 +1841,8 @@ checker_resolve_import(struct checker *state, struct binding *bind)
         bind->kind = kind_get_module();
         bind->module = &DECL_AS_MODULE(import->target_scope->decl)->module;
         bind->decl = import->target_scope->decl;
+        if (bind->decl->bind && BIND_IS_COMPTIME(bind->decl->bind))
+            BIND_SET_FLAG(bind, BIND_COMPTIME);
         // XXX: Check binding flags propagation
         BIND_CLEAR_FLAG(bind, BIND_SEALED);
         return true;
@@ -1839,6 +1907,7 @@ checker_resolve_import(struct checker *state, struct binding *bind)
               "Imported binding is missing its declaration");
     bind->decl = orig_bind->decl;
 
+    comptime = BIND_IS_COMPTIME(bind);
     if (BIND_IS_SEALED(bind)) {
         bind->flags = orig_bind->flags;
         BIND_CLEAR_FLAG(bind, BIND_SEALED | BIND_EMIT);
@@ -1846,6 +1915,8 @@ checker_resolve_import(struct checker *state, struct binding *bind)
         bind->flags = orig_bind->flags;
         BIND_CLEAR_FLAG(bind, BIND_EMIT);
     }
+    if (comptime)
+        BIND_SET_FLAG(bind, BIND_COMPTIME);
 
     if (!bind_is_valid(bind)) {
         bind->kind = kind_get_invalid();
@@ -2071,7 +2142,6 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
     struct decl_struct *strukt;
     struct decl_attr *d_attr;
     struct decl_type *d_type;
-    struct decl_import *import;
     struct decl_module *mod;
     struct decl_var *var;
     struct type *type, **slot;
@@ -2080,7 +2150,8 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
     struct scope *saved, *scope;
     struct binding *inner, **deps;
     size_t i, j, count;
-    struct attr_list *comptime;
+    size_t saved_ct_depth;
+    struct attr_list *comptime = NULL;
     bool ok = true;
 
     if (bind->resolve == RESOLVE_DONE)
@@ -2112,6 +2183,8 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
 
     saved = state->curr_scope;
     state->curr_scope = bind->scope;
+    saved_ct_depth = state->ct_depth;
+    state->ct_depth = 0;
 
     /*
      * Mark binding as pending to prevent cyclical definitions
@@ -2125,8 +2198,12 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                                     "type declarations", &comptime)) {
                 ok = false;
             }
+            checker_set_comptime(bind, comptime);
+            state->ct_depth = comptime ? 1 : 0;
             if (!d_type->type && !d_type->type_expr) {
                 bind->type = type_get_opaque(NULL, bind);
+                if (comptime)
+                    bind->type->traits |= TRAIT_COMPTIME;
                 break;
             }
 
@@ -2172,6 +2249,8 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                                     "struct declarations", &comptime)) {
                 ok = false;
             }
+            checker_set_comptime(bind, comptime);
+            state->ct_depth = comptime ? 1 : 0;
             if (!strukt->fields) {
                 ok = false;
                 bind->type = type_get_invalid();
@@ -2187,6 +2266,8 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                 }
                 bind->type = strukt->type;
             }
+            if (comptime && !type_is_invalid(bind->type))
+                bind->type->traits |= TRAIT_COMPTIME;
 
             type = bind->type;
 
@@ -2213,7 +2294,8 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                 if (!checker_resolve_type(state, type->strukt.fields[i].type_expr,
                                           &type->strukt.fields[i].type)) {
                     ok = false;
-                } else if (type_is_comptime(type->strukt.fields[i].type)) {
+                } else if (!state->ct_depth &&
+                           type_is_comptime(type->strukt.fields[i].type)) {
                     report_error(&bind->decl->span,
                                  "Struct field '%pS' has compile-time type '%pT'",
                                  type->strukt.fields[i].name,
@@ -2241,6 +2323,8 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
             }
 
             type_refresh_traits(type);
+            if (comptime)
+                type->traits |= TRAIT_COMPTIME;
 
             if (ok && !type_try_sizeof(type, NULL)) {
                 report_error(&bind->decl->span,
@@ -2259,13 +2343,15 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                                     "procedures", &comptime)) {
                 ok = false;
             }
+            checker_set_comptime(bind, comptime);
+            state->ct_depth = comptime ? 1 : 0;
 
             INVARIANT(proc->args_count == 0 || proc->args,
                       "Procedure parameters were not lowered by shaper");
 
             if (!checker_resolve_type(state, proc->out_expr, &proc->out)) {
                 ok = false;
-            } else if (type_is_comptime(proc->out)) {
+            } else if (!state->ct_depth && type_is_comptime(proc->out)) {
                 report_error(&proc->decl.span,
                              "Procedure '%pS' has compile-time return type '%pT'",
                              proc->decl.name, proc->out);
@@ -2292,7 +2378,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
 
                 if (!checker_resolve_type(state, ptr->type_expr, &ptr->type)) {
                     ok = false;
-                } else if (type_is_comptime(ptr->type)) {
+                } else if (!state->ct_depth && type_is_comptime(ptr->type)) {
                     report_error(&proc->decl.span,
                                  "Parameter '%pS' has compile-time type '%pT'",
                                  ptr->name, ptr->type);
@@ -2327,9 +2413,11 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
         case DECL_MODULE:
             mod = DECL_AS_MODULE(bind->decl);
             if (!checker_decl_attrs(state, bind->local_decl->attrs,
-                                    "modules", &comptime)) {
+                                    "modules", NULL)) {
                 ok = false;
             }
+            checker_set_comptime(bind, NULL);
+            state->ct_depth = 0;
             if (!checker_resolve_module(state, mod)) {
                 ok = false;
             }
@@ -2337,9 +2425,11 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
 
         case DECL_SIG:
             if (!checker_decl_attrs(state, bind->local_decl->attrs,
-                                    "signatures", &comptime)) {
+                                    "signatures", NULL)) {
                 ok = false;
             }
+            checker_set_comptime(bind, NULL);
+            state->ct_depth = 0;
             scope = bind->type->sig.scope;
             for (inner = scope->head; inner != NULL; inner = inner->next) {
                 if (!checker_resolve_binding(state, inner)) {
@@ -2349,12 +2439,12 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
             break;
 
         case DECL_IMPORT:
-            import = DECL_AS_IMPORT(bind->local_decl);
-            if (!import->resolved &&
-                !checker_decl_attrs(state, bind->local_decl->attrs,
+            if (!checker_decl_attrs(state, bind->local_decl->attrs,
                                     "imports", &comptime)) {
                 ok = false;
             }
+            checker_set_comptime(bind, comptime);
+            state->ct_depth = comptime ? 1 : 0;
             if (!checker_resolve_import(state, bind)) {
                 ok = false;
             }
@@ -2366,6 +2456,8 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                                     "attributes", &comptime)) {
                 ok = false;
             }
+            checker_set_comptime(bind, comptime);
+            state->ct_depth = comptime ? 1 : 0;
             if (!checker_check_params(state, bind->decl, "attribute",
                                       "attribute parameters", d_attr->args,
                                       d_attr->args_count, NULL, &rest_arg)) {
@@ -2410,6 +2502,8 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                                     "macros", &comptime)) {
                 ok = false;
             }
+            checker_set_comptime(bind, comptime);
+            state->ct_depth = comptime ? 1 : 0;
 
             /*
              * Macro signatures are compile-time interfaces, so aggregate
@@ -2481,6 +2575,8 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                                     "variables", &comptime)) {
                 ok = false;
             }
+            checker_set_comptime(bind, comptime);
+            state->ct_depth = comptime ? 1 : 0;
 
             if (!var->type && !var->type_expr) {
                 report_error(&var->decl.span,
@@ -2495,7 +2591,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                  */
                 if (!checker_resolve_type(state, var->type_expr, &var->type)) {
                     ok = false;
-                } else if (type_is_comptime(var->type)) {
+                } else if (!state->ct_depth && type_is_comptime(var->type)) {
                     report_error(&var->decl.span,
                                  "Global variable '%pS' has compile-time type '%pT'",
                                  var->decl.name, var->type);
@@ -2520,6 +2616,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                        bind->local_decl->tag);
     }
 
+    state->ct_depth = saved_ct_depth;
     state->curr_scope = saved;
 
     bind->resolve = RESOLVE_DONE;
@@ -3070,12 +3167,11 @@ checker_expr_ident(struct checker *state, struct expr_ident *expr)
         return false;
     }
 
+    type = checker_binding_type(state, bind, expr->expr.span);
     if (!checker_binding_visible(state, bind, expr->expr.span)) {
         expr->expr.type = type_get_invalid();
         return false;
     }
-
-    type = checker_binding_type(state, bind, expr->expr.span);
     if (!type) {
         if (!bind_is_value(bind) && !bind_is_module(bind)
                 && !KIND_IS_INVALID(bind->kind)) {
@@ -6596,17 +6692,23 @@ checker_validate_decl(struct checker *state, struct decl *decl)
             }
 
             checker_local_begin(state, &frame, NULL);
+            if (var->decl.bind && BIND_IS_COMPTIME(var->decl.bind))
+                state->ct_depth++;
             if (!checker_expr_typed(state, var->value, var->type, NULL)) {
                 if (!type_is_invalid(var->value->type)) {
                     report_error(&var->value->span,
                                  "Cannot initialize variable of type '%pT' with type '%pT'",
                                  var->type, var->value->type);
                 }
+                if (var->decl.bind && BIND_IS_COMPTIME(var->decl.bind))
+                    state->ct_depth--;
                 checker_local_end(state, &frame);
                 return false;
             }
 
             ok = checker_validate_var(state, var);
+            if (var->decl.bind && BIND_IS_COMPTIME(var->decl.bind))
+                state->ct_depth--;
             checker_local_end(state, &frame);
             return ok;
 
@@ -6629,7 +6731,11 @@ checker_validate_decl(struct checker *state, struct decl *decl)
                 }
             }
 
+            if (proc->decl.bind && BIND_IS_COMPTIME(proc->decl.bind))
+                state->ct_depth++;
             ok = checker_expr(state, proc->body, NULL);
+            if (proc->decl.bind && BIND_IS_COMPTIME(proc->decl.bind))
+                state->ct_depth--;
             checker_local_end(state, &frame);
 
             if (ok && EXPR_IS_BLOCK(proc->body) &&
@@ -6722,6 +6828,7 @@ checker_validate_binding_span(struct checker *state, struct binding *bind,
 {
     struct decl_module *mod;
     struct scope *saved;
+    size_t saved_ct_depth;
     bool ok = true;
 
     if (bind->validate == VALIDATE_DONE)
@@ -6791,6 +6898,8 @@ checker_validate_binding_span(struct checker *state, struct binding *bind,
 
     saved = state->curr_scope;
     state->curr_scope = bind->scope;
+    saved_ct_depth = state->ct_depth;
+    state->ct_depth = BIND_IS_COMPTIME(bind) ? 1 : 0;
 
     bind->validate = VALIDATE_PENDING;
     ok = checker_validate_decl(state, bind->decl);
@@ -6798,6 +6907,7 @@ checker_validate_binding_span(struct checker *state, struct binding *bind,
         ok = false;
     bind->validate = ok ? VALIDATE_DONE : VALIDATE_INVALID;
 
+    state->ct_depth = saved_ct_depth;
     state->curr_scope = saved;
     return ok;
 }

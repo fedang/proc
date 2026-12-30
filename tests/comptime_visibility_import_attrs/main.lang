@@ -1,0 +1,16 @@
+#comptime import lib {
+    public_proc;
+    hidden_proc;
+    public_var;
+    hidden_var
+}
+#comptime import other
+
+proc main(): i32 {
+    var a = public_proc()
+    var b = hidden_proc()
+    var c = public_var
+    var d = hidden_var
+    var e = other.value()
+    return 0
+}

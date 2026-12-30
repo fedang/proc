@@ -1,0 +1,11 @@
+#comptime struct A {
+    p: *B
+}
+
+#comptime struct B {
+    a: A
+}
+
+proc main(): i32 {
+    return 0
+}

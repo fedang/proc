@@ -1,0 +1,10 @@
+proc bad_param(x: Hidden) {}
+
+proc main(): i32 {
+    var h: Hidden = @zero()
+    return 0
+}
+
+#comptime struct Hidden {
+    x: i32
+}

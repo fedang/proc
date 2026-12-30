@@ -1,0 +1,18 @@
+import lib
+import lib { public_helper }
+#comptime import lib { hidden_helper }
+#comptime import other
+
+#comptime proc use_imports(): i32 {
+    return hidden_helper() + lib.hidden_helper() + lib.hidden_value + other.value()
+}
+
+macro get_hidden(): expr {
+    return @quote(@eval(use_imports()))
+}
+
+proc main(): i32 {
+    if @get_hidden() != 21 { return 1 }
+    if public_helper() != 7 { return 2 }
+    return 0
+}

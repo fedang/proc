@@ -1,0 +1,48 @@
+#comptime proc hidden_proc(): i32 {
+    return 1
+}
+
+#comptime var hidden_var: i32 = 2
+
+#comptime type HiddenAlias = i32
+
+#comptime struct HiddenStruct {
+    x: i32
+}
+
+#comptime type HiddenOpaque
+
+#comptime macro hidden_macro(): expr {
+    return @quote(1)
+}
+
+#comptime attr HiddenAttr
+
+#HiddenAttr
+var bad_attr_var: i32 = 1
+
+proc bad_param(x: HiddenStruct) {}
+
+struct Exposed {
+    field: HiddenStruct
+}
+
+macro leak_type(): expr {
+    return @quote(@eval(HiddenStruct { x = 1 }))
+}
+
+macro leak_proc(): expr {
+    return @quote(hidden_proc())
+}
+
+proc main(): i32 {
+    var a = hidden_proc()
+    var b = hidden_var
+    var c: HiddenAlias = 0
+    var d: HiddenStruct = @zero()
+    var e: HiddenOpaque = @zero()
+    var i = @hidden_macro()
+    var j = @leak_type()
+    var k = @leak_proc()
+    return 0
+}

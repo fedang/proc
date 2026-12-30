@@ -1,0 +1,10 @@
+proc public_proc(): i32 {
+    return 1
+}
+
+#comptime proc hidden_proc(): i32 {
+    return 2
+}
+
+var public_var: i32 = 3
+#comptime var hidden_var: i32 = 4

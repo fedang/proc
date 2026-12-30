@@ -1,0 +1,17 @@
+=== COMPILE EXIT: 1 ===
+main.lang:1: error: Attribute '#comptime' does not take arguments
+    1 | #comptime(1)
+      | ^~~~~~~~~~~~
+main.lang:4: error: Duplicate '#comptime' attribute
+    4 | #comptime #comptime
+      |           ^~~~~~~~~
+main.lang:10: error: Attribute '#comptime' is not supported on modules
+   10 | #comptime
+      | ^~~~~~~~~
+main.lang:13: error: Attribute '#comptime' is not supported on signatures
+   13 | #comptime
+      | ^~~~~~~~~
+main.lang:17: error: Attribute '#comptime' is not supported on local variables
+   17 |     #comptime var x: i32 = 1
+      |     ^~~~~~~~~
+info: Failed semantic analysis

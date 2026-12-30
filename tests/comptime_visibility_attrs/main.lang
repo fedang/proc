@@ -1,0 +1,19 @@
+#comptime(1)
+proc bad_args() {}
+
+#comptime #comptime
+proc bad_dup() {}
+
+#comptime
+type HiddenType = i32
+
+#comptime
+module BadModule {}
+
+#comptime
+sig BadSig {}
+
+proc main(): i32 {
+    #comptime var x: i32 = 1
+    return 0
+}

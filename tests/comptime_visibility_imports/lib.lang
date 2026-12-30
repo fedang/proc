@@ -1,0 +1,9 @@
+#comptime proc hidden_helper(): i32 {
+    return 6
+}
+
+#comptime var hidden_value: i32 = 4
+
+proc public_helper(): i32 {
+    return 7
+}

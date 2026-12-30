@@ -1,0 +1,8 @@
+=== COMPILE EXIT: 1 ===
+main.lang:1: error: Symbol 'Hidden' is only available at compile time
+    1 | proc bad_param(x: Hidden) {}
+      |                   ^~~~~~
+main.lang:4: error: Symbol 'Hidden' is only available at compile time
+    4 |     var h: Hidden = @zero()
+      |            ^~~~~~
+info: Failed semantic analysis

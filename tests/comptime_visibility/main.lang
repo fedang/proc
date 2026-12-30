@@ -1,0 +1,82 @@
+#comptime proc hidden_add(x: i32): i32 {
+    return x + 1
+}
+
+#comptime var hidden_value: i32 = 4
+#comptime let hidden_const: i32 = 5
+
+#comptime type HiddenAlias = i32
+#comptime type Ast = expr
+#comptime type HiddenOpaque
+#comptime struct HiddenStruct {
+    x: i32
+}
+
+#comptime proc hidden_alias_value(): HiddenAlias {
+    return 6
+}
+
+#comptime proc make_struct(): HiddenStruct {
+    var s: HiddenStruct = @zero(HiddenStruct)
+    s.x = 11
+    return s
+}
+
+#comptime proc use_expr(x: Ast): Ast {
+    var copy: Ast = x
+    return copy
+}
+
+#comptime proc accept_opaque(x: HiddenOpaque): i32 {
+    return 1
+}
+
+#comptime macro hidden_macro(): expr {
+    return @quote(9)
+}
+
+#comptime proc hidden_macro_value(): i32 {
+    return @hidden_macro()
+}
+
+macro leak_hidden(): expr {
+    return @quote(hidden_add(1))
+}
+
+#comptime proc hidden_leak_value(): i32 {
+    return @leak_hidden()
+}
+
+macro public_add(x: i32): expr {
+    return @quote(@eval(hidden_add(@unquote(x)) + hidden_value))
+}
+
+macro public_expr(x: Ast): expr {
+    return use_expr(x)
+}
+
+macro public_hidden_macro(): expr {
+    return @quote(@eval(hidden_macro_value()))
+}
+
+macro public_hidden_leak(): expr {
+    return @quote(@eval(hidden_leak_value()))
+}
+
+macro public_alias(): expr {
+    return @quote(@eval(hidden_alias_value() + hidden_const))
+}
+
+macro public_struct(): expr {
+    return @quote(@eval(make_struct().x))
+}
+
+proc main(): i32 {
+    if @public_add(2) != 7 { return 1 }
+    if @public_expr(42) != 42 { return 2 }
+    if @public_hidden_macro() != 9 { return 3 }
+    if @public_hidden_leak() != 2 { return 4 }
+    if @public_alias() != 11 { return 5 }
+    if @public_struct() != 11 { return 6 }
+    return 0
+}

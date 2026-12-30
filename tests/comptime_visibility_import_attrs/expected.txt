@@ -1,0 +1,17 @@
+=== COMPILE EXIT: 1 ===
+main.lang:10: error: Symbol 'public_proc' is only available at compile time
+   10 |     var a = public_proc()
+      |             ^~~~~~~~~~~
+main.lang:11: error: Symbol 'hidden_proc' is only available at compile time
+   11 |     var b = hidden_proc()
+      |             ^~~~~~~~~~~
+main.lang:12: error: Symbol 'public_var' is only available at compile time
+   12 |     var c = public_var
+      |             ^~~~~~~~~~
+main.lang:13: error: Symbol 'hidden_var' is only available at compile time
+   13 |     var d = hidden_var
+      |             ^~~~~~~~~~
+main.lang:14: error: Symbol 'other' is only available at compile time
+   14 |     var e = other.value()
+      |             ^~~~~
+info: Failed semantic analysis

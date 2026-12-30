@@ -1,0 +1,17 @@
+=== COMPILE EXIT: 1 ===
+main.lang:5: error: Symbol 'hidden_helper' is only available at compile time
+    5 |     var a = hidden_helper()
+      |             ^~~~~~~~~~~~~
+main.lang:6: error: Symbol 'hidden_helper' is only available at compile time
+    6 |     var b = lib.hidden_helper()
+      |             ^~~~~~~~~~~~~~~~~
+main.lang:7: error: Symbol 'hidden_value' is only available at compile time
+    7 |     var c = lib.hidden_value
+      |             ^~~~~~~~~~~~~~~~
+main.lang:8: error: Symbol 'HiddenAlias' is only available at compile time
+    8 |     var d: lib.HiddenAlias = 0
+      |            ^~~~~~~~~~~~~~~
+main.lang:9: error: Symbol 'public_alias' is only available at compile time
+    9 |     var e = public_alias()
+      |             ^~~~~~~~~~~~
+info: Failed semantic analysis

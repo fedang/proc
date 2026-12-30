@@ -1,0 +1,41 @@
+=== COMPILE EXIT: 1 ===
+main.lang:21: error: Symbol 'HiddenAttr' is only available at compile time
+   21 | #HiddenAttr
+      |  ^~~~~~~~~~
+main.lang:24: error: Symbol 'HiddenStruct' is only available at compile time
+   24 | proc bad_param(x: HiddenStruct) {}
+      |                   ^~~~~~~~~~~~
+main.lang:27: error: Symbol 'HiddenStruct' is only available at compile time
+   27 |     field: HiddenStruct
+      |            ^~~~~~~~~~~~
+main.lang:39: error: Symbol 'hidden_proc' is only available at compile time
+   39 |     var a = hidden_proc()
+      |             ^~~~~~~~~~~
+main.lang:40: error: Symbol 'hidden_var' is only available at compile time
+   40 |     var b = hidden_var
+      |             ^~~~~~~~~~
+main.lang:41: error: Symbol 'HiddenAlias' is only available at compile time
+   41 |     var c: HiddenAlias = 0
+      |            ^~~~~~~~~~~
+main.lang:42: error: Symbol 'HiddenStruct' is only available at compile time
+   42 |     var d: HiddenStruct = @zero()
+      |            ^~~~~~~~~~~~
+main.lang:43: error: Symbol 'HiddenOpaque' is only available at compile time
+   43 |     var e: HiddenOpaque = @zero()
+      |            ^~~~~~~~~~~~
+main.lang:44: error: Symbol 'hidden_macro' is only available at compile time
+   44 |     var i = @hidden_macro()
+      |              ^~~~~~~~~~~~
+main.lang:31: error: Unsupported compile-time type 'HiddenStruct' in runtime context
+   31 |     return @quote(@eval(HiddenStruct { x = 1 }))
+      |                   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:45: info: Macro '@leak_type' was called here
+   45 |     var j = @leak_type()
+      |             ^~~~~~~~~~~~
+main.lang:35: error: Symbol 'hidden_proc' is only available at compile time
+   35 |     return @quote(hidden_proc())
+      |                   ^~~~~~~~~~~
+main.lang:46: info: Macro '@leak_proc' was called here
+   46 |     var k = @leak_proc()
+      |             ^~~~~~~~~~~~
+info: Failed semantic analysis

@@ -1,0 +1,11 @@
+import lib
+#comptime import lib { hidden_helper; public_alias = public_helper }
+
+proc main(): i32 {
+    var a = hidden_helper()
+    var b = lib.hidden_helper()
+    var c = lib.hidden_value
+    var d: lib.HiddenAlias = 0
+    var e = public_alias()
+    return 0
+}
