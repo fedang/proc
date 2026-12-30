@@ -6,6 +6,8 @@
 #include <stdbool.h>
 #include <stdio.h>
 
+#include "cell.h"
+
 struct type;
 
 struct expr;
