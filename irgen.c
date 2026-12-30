@@ -661,6 +661,7 @@ irgen_expr_literal(struct irgen *state, struct expr *expr)
 static struct irval
 irgen_expr_binop(struct irgen *state, struct expr_binop *expr)
 {
+    struct expr *op_lhs;
     struct irval lhs, rhs, tmp;
     unsigned block_lhs, block_rhs, rhs_label, merge_label;
     const char *instr;
@@ -780,8 +781,9 @@ irgen_expr_binop(struct irgen *state, struct expr_binop *expr)
      * Assignments require lvalue handling
      */
     if (expr->binop >= BINOP_SET && expr->binop <= BINOP_MOD_SET) {
-        if (EXPR_IS_IDENT(expr->op_lhs) &&
-            EXPR_AS_IDENT(expr->op_lhs)->sym == symbol_underscore) {
+        op_lhs = expr_expand(expr->op_lhs);
+        if (EXPR_IS_IDENT(op_lhs) &&
+            EXPR_AS_IDENT(op_lhs)->sym == symbol_underscore) {
             irgen_expr(state, expr->op_rhs);
             return IRVAL_POISON();
         }

@@ -1,0 +1,52 @@
+proc twice(x: i32): i32 { return x * 2 }
+
+macro get_fn(): expr {
+    return @quote(twice)
+}
+
+macro id(x: expr): expr {
+    return x
+}
+
+module M {
+    var value: i32 = 3
+}
+
+macro get_mod(): expr {
+    return @quote(M)
+}
+
+macro five(): expr {
+    return @quote(5)
+}
+
+var global_five: i32 = @five()
+
+macro ctfe_checks(): expr {
+    var r: i32 = @get_fn()(4)
+    if r != 8 { return @quote(1) }
+
+    var x: i32 = 1
+    @id(x) = 5
+    if x != 5 { return @quote(2) }
+
+    if @get_mod().value != 3 { return @quote(3) }
+    return @quote(0)
+}
+
+proc assign_runtime(): i32 {
+    var x: i32 = 1
+    @id(x) = 7
+    return x
+}
+
+proc main(): i32 {
+    if @get_fn()(4) != 8 { return 1 }
+    if assign_runtime() != 7 { return 2 }
+    if @get_mod().value != 3 { return 3 }
+    if @ctfe_checks() != 0 { return 4 }
+    if global_five != 5 { return 5 }
+    var arr: [i32, @five()] = [1, 2, 3, 4, 5]
+    if arr[4] != 5 { return 6 }
+    return 0
+}

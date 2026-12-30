@@ -182,8 +182,11 @@ eval_lvalue(struct eval *state, struct expr *expr,
     struct expr_ident *ident;
     struct expr_index *index;
     struct expr_access *access;
+    struct expr *op;
     enum eval_status status;
     int64_t idx;
+
+    expr = expr_expand(expr);
 
     switch (expr->tag) {
         case EXPR_IDENT:
@@ -223,7 +226,8 @@ eval_lvalue(struct eval *state, struct expr *expr,
             if (status != EVAL_OK)
                 return status;
 
-            if (!TYPE_IS_STRUCT(access->op->type)) {
+            op = expr_expand(access->op);
+            if (!TYPE_IS_STRUCT(op->type)) {
                 EVAL_UNSUPPORTED(state, &expr->span,
                                  "Only struct fields can be assigned in compile-time evaluation");
             }
@@ -579,11 +583,13 @@ eval_expr_assign(struct eval *state, struct expr_binop *expr,
                  struct value *out)
 {
     struct value *slot, rhs, lhs, result;
+    struct expr *op_lhs;
     struct expr_binop op;
     enum eval_status status;
 
-    if (EXPR_IS_IDENT(expr->op_lhs) &&
-        EXPR_AS_IDENT(expr->op_lhs)->sym == symbol_underscore) {
+    op_lhs = expr_expand(expr->op_lhs);
+    if (EXPR_IS_IDENT(op_lhs) &&
+        EXPR_AS_IDENT(op_lhs)->sym == symbol_underscore) {
         status = eval_expr(state, expr->op_rhs, &rhs);
         if (status != EVAL_OK)
             return status;

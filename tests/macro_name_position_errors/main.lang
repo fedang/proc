@@ -1,0 +1,13 @@
+macro make_name(): expr {
+    return @quote(generated)
+}
+
+var @make_name(): i32 = 1
+
+proc f(@make_name(): i32): i32 {
+    return 0
+}
+
+proc main(): i32 {
+    return 0
+}

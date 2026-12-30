@@ -249,15 +249,36 @@ struct expr_yield {
     struct expr *value;
 };
 
+static inline struct expr *
+expr_expand(struct expr *expr)
+{
+    struct expr_macro *macro;
+
+    while (expr && EXPR_IS_MACRO(expr)) {
+        macro = EXPR_AS_MACRO(expr);
+        if (!macro->expand)
+            break;
+        expr = macro->expand;
+    }
+
+    return expr;
+}
+
 static inline struct binding *
 expr_get_binding(struct expr *expr)
 {
+    struct expr_macro *macro;
+
+    if (EXPR_IS_MACRO(expr)) {
+        macro = EXPR_AS_MACRO(expr);
+        if (macro->expand)
+            return expr_get_binding(macro->expand);
+        return macro->bind;
+    }
     if (EXPR_IS_IDENT(expr))
         return EXPR_AS_IDENT(expr)->bind;
     if (EXPR_IS_ACCESS(expr))
         return EXPR_AS_ACCESS(expr)->bind;
-    if (EXPR_IS_MACRO(expr))
-        return EXPR_AS_MACRO(expr)->bind;
     return NULL;
 }
 

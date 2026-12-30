@@ -1031,10 +1031,18 @@ static struct binding *
 checker_try_resolve_binding(struct checker *state, struct expr *expr)
 {
     struct expr_access *access;
+    struct expr_macro *macro;
     struct binding *bind;
 
     if (!expr)
         return NULL;
+
+    if (EXPR_IS_MACRO(expr)) {
+        macro = EXPR_AS_MACRO(expr);
+        if (!macro->expand)
+            return NULL;
+        return checker_try_resolve_binding(state, macro->expand);
+    }
 
     if (EXPR_IS_IDENT(expr)) {
         bind = scope_lookup(state->curr_scope, EXPR_AS_IDENT(expr)->sym);
@@ -1069,11 +1077,14 @@ checker_resolve_path(struct checker *state, struct expr *expr, bool strict)
 {
     struct expr_access *access;
     struct expr_ident *ident;
+    struct expr_macro *macro;
     struct binding *base, *bind;
 
-    if (EXPR_IS_MACRO(expr)) {
-        return checker_macro_scope(state, EXPR_AS_MACRO(expr),
-                                   state->curr_scope);
+    while (EXPR_IS_MACRO(expr)) {
+        macro = EXPR_AS_MACRO(expr);
+        if (!macro->expand)
+            return checker_macro_scope(state, macro, state->curr_scope);
+        expr = macro->expand;
     }
 
     bind = expr_get_binding(expr);
@@ -1109,11 +1120,14 @@ checker_resolve_path(struct checker *state, struct expr *expr, bool strict)
     access = EXPR_AS_ACCESS(expr);
     base = checker_resolve_path(state, access->op, strict);
     if (!base) {
-        if (strict && EXPR_IS_IDENT(access->op) &&
-            !EXPR_AS_IDENT(access->op)->bind) {
-            report_error(&access->op->span,
-                         "Unknown symbol '%pS'",
-                         expr_path_leaf(access->op));
+        if (strict) {
+            expr = expr_expand(access->op);
+            if (EXPR_IS_IDENT(expr) &&
+                !EXPR_AS_IDENT(expr)->bind) {
+                report_error(&access->op->span,
+                             "Unknown symbol '%pS'",
+                             expr_path_leaf(expr));
+            }
         }
         return NULL;
     }
@@ -3078,6 +3092,8 @@ checker_expr_ident(struct checker *state, struct expr_ident *expr)
 static bool
 checker_expr_discard(struct checker *state, struct expr_binop *expr)
 {
+    struct expr *op_lhs;
+
     if (!checker_reject_attrs(state, expr->op_lhs->attrs, "expressions")) {
         expr->expr.type = type_get_invalid();
         return false;
@@ -3116,6 +3132,9 @@ checker_expr_discard(struct checker *state, struct expr_binop *expr)
     }
 
     expr->op_lhs->type = expr->op_rhs->type;
+    op_lhs = expr_expand(expr->op_lhs);
+    if (op_lhs != expr->op_lhs)
+        op_lhs->type = expr->op_rhs->type;
     expr->expr.type = TYPE_IS_NEVER(expr->op_rhs->type)
                     ? type_get_never(NULL)
                     : type_get_void(NULL);
@@ -3202,6 +3221,7 @@ static bool
 checker_expr_binop(struct checker *state, struct expr_binop *expr,
                    struct type *target)
 {
+    struct expr *op_lhs;
     struct type *lhs_target, *rhs_target, *op_type;
     enum eval_status status;
 
@@ -3215,8 +3235,9 @@ checker_expr_binop(struct checker *state, struct expr_binop *expr,
         return false;
     }
 
-    if (EXPR_IS_IDENT(expr->op_lhs) &&
-        EXPR_AS_IDENT(expr->op_lhs)->sym == symbol_underscore) {
+    op_lhs = expr_expand(expr->op_lhs);
+    if (EXPR_IS_IDENT(op_lhs) &&
+        EXPR_AS_IDENT(op_lhs)->sym == symbol_underscore) {
         return checker_expr_discard(state, expr);
     }
 
@@ -4220,6 +4241,8 @@ checker_offset_path(struct checker *state, struct type *type,
     struct type *field_type;
     unsigned index;
 
+    path = expr_expand(path);
+
     if (!checker_reject_attrs(state, path->attrs, "@offset_of field"))
         return NULL;
 
@@ -4745,6 +4768,8 @@ checker_expand_macro(struct checker *state, struct expr_macro *expr,
 
     expr->expand = out.expr;
     expr->expr.type = out.expr->type;
+    if (out.expr->ctval.tag != VALUE_INVALID)
+        expr->expr.ctval = out.expr->ctval;
     state->macro_depth--;
     return true;
 

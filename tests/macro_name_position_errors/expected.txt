@@ -1,0 +1,8 @@
+=== COMPILE EXIT: 1 ===
+main.lang:5: error: Expected an identifier as declaration name
+    5 | var @make_name(): i32 = 1
+      |     ^~~~~~~~~~~~
+main.lang:7: error: Expected an identifier as procedure parameter name
+    7 | proc f(@make_name(): i32): i32 {
+      |        ^~~~~~~~~~~~
+info: Failed semantic analysis
