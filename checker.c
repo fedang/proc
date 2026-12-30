@@ -899,8 +899,13 @@ checker_macro_scope(struct checker *state, struct expr_macro *expr,
     struct scope *curr;
     int64_t index;
 
-    if (expr->bind)
+    if (expr->bind) {
+        if (!checker_resolve_binding_span(state, expr->bind, &expr->expr.span) ||
+            !checker_binding_visible(state, expr->bind, expr->expr.span)) {
+            goto fail;
+        }
         return expr->bind;
+    }
 
     if (!expr->macro) {
         expr->macro = checker_resolve_macro(state, expr->callee,
@@ -962,6 +967,9 @@ checker_macro_scope(struct checker *state, struct expr_macro *expr,
     if (!checker_resolve_binding_span(state, bind, &expr->expr.span))
         goto fail;
 
+    if (!checker_binding_visible(state, bind, expr->expr.span))
+        goto fail;
+
     expr->bind = bind;
     return bind;
 
@@ -1015,8 +1023,12 @@ checker_try_resolve_binding(struct checker *state, struct expr *expr)
     if (!expr)
         return NULL;
 
-    if (EXPR_IS_IDENT(expr))
-        return scope_lookup(state->curr_scope, EXPR_AS_IDENT(expr)->sym);
+    if (EXPR_IS_IDENT(expr)) {
+        bind = scope_lookup(state->curr_scope, EXPR_AS_IDENT(expr)->sym);
+        if (!bind || !sig_binding_accessible(state->curr_scope, bind))
+            return NULL;
+        return bind;
+    }
 
     if (!EXPR_IS_ACCESS(expr))
         return NULL;
@@ -1027,7 +1039,11 @@ checker_try_resolve_binding(struct checker *state, struct expr *expr)
         !bind->module->scope)
         return NULL;
 
-    return scope_lookup_local(bind->module->scope, access->field);
+    bind = scope_lookup_local(bind->module->scope, access->field);
+    if (!bind || !sig_binding_accessible(state->curr_scope, bind))
+        return NULL;
+
+    return bind;
 }
 
 /*
@@ -1051,6 +1067,10 @@ checker_resolve_path(struct checker *state, struct expr *expr, bool strict)
     if (bind) {
         if (!checker_resolve_binding_span(state, bind, &expr->span))
             return NULL;
+
+        if (!checker_binding_visible(state, bind, expr->span))
+            return NULL;
+
         return bind;
     }
 
@@ -1062,6 +1082,9 @@ checker_resolve_path(struct checker *state, struct expr *expr, bool strict)
 
         ident->bind = bind;
         if (!checker_resolve_binding_span(state, bind, &expr->span))
+            return NULL;
+
+        if (!checker_binding_visible(state, bind, expr->span))
             return NULL;
 
         return bind;
@@ -1191,6 +1214,9 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
                 return NULL;
             }
 
+            if (!checker_binding_visible(state, bind, expr->span))
+                return NULL;
+
             type = checker_binding_type(state, bind, expr->span);
             if (!type || type_is_invalid(type))
                 return type;
@@ -1251,6 +1277,9 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
 
             bind = expr_get_binding(access->op);
             if (bind) {
+                if (!checker_binding_visible(state, bind, access->op->span))
+                    return NULL;
+
                 if (KIND_IS_INVALID(bind->kind))
                     return NULL;
 
@@ -1562,6 +1591,9 @@ checker_eval_import(struct checker *state, struct scope *curr_scope,
          */
         if (bind) {
             if (!checker_resolve_binding_span(state, bind, &path->span))
+                return NULL;
+
+            if (!checker_binding_visible(state, bind, path->span))
                 return NULL;
 
             if (!bind_is_module(bind) || !bind->module) {
@@ -2979,6 +3011,11 @@ checker_expr_ident(struct checker *state, struct expr_ident *expr)
         report_error(&expr->expr.span,
                      "Undefined variable '%pS'",
                      expr->sym);
+        expr->expr.type = type_get_invalid();
+        return false;
+    }
+
+    if (!checker_binding_visible(state, bind, expr->expr.span)) {
         expr->expr.type = type_get_invalid();
         return false;
     }
@@ -4702,6 +4739,7 @@ static bool
 checker_expr_macro(struct checker *state, struct expr_macro *expr,
                    struct type *target)
 {
+    struct binding *bind;
     struct macro *macro;
     struct symbol *name;
     struct expr *arg;
@@ -4717,6 +4755,18 @@ checker_expr_macro(struct checker *state, struct expr_macro *expr,
 
     macro = expr->macro;
     if (macro_is_invalid(macro)) {
+        expr->expr.type = type_get_invalid();
+        return false;
+    }
+
+    bind = expr->bind;
+    if (!bind && macro->decl) {
+        bind = macro->decl->decl.bind;
+    }
+
+    if (bind &&
+        (!checker_resolve_binding_span(state, bind, &expr->expr.span) ||
+         !checker_binding_visible(state, bind, expr->expr.span))) {
         expr->expr.type = type_get_invalid();
         return false;
     }

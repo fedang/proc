@@ -8,6 +8,8 @@
 #include "span.h"
 #include "scratch.h"
 
+bool sig_binding_accessible(const struct scope *scope, struct binding *bind);
+
 bool sig_binding_visible(const struct scope *scope, struct binding *bind,
                          struct span span);
 

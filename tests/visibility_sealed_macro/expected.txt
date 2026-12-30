@@ -1,0 +1,39 @@
+=== COMPILE EXIT: 1 ===
+main.lang:11: error: Symbol 'secret' is not exposed by signature 'S' of module 'M'
+   11 |         return @quote(@secret())
+      |                       ^~~~~~~~~
+main.lang:1: info: Module 'M' is sealed by signature declared here
+    1 | sig S {
+      | ^~~~~~~~
+    2 |     macro leak(): expr
+    3 | }
+      |
+main.lang:6: info: Symbol 'secret' was declared in module 'M' here
+    6 |     macro secret(): expr {
+      |     ^~~~~~~~~~~~~~~~~~~~~~~
+    7 |         return @quote(42)
+    8 |     }
+      |
+main.lang:31: info: Macro '@leak' was called here
+   31 |     var x: i32 = @M.leak()
+      |                  ^~~~~~~~~
+main.lang:27: error: Symbol 'Hidden' is not exposed by signature 'OuterSig' of module 'Outer'
+   27 |     return @quote(@Outer.Hidden.boom())
+      |                    ^~~~~~~~~~~~
+main.lang:15: info: Module 'Outer' is sealed by signature declared here
+   15 | sig OuterSig {
+      | ^~~~~~~~~~~~~~~
+   16 | }
+      |
+main.lang:19: info: Symbol 'Hidden' was declared in module 'Outer' here
+   19 |     module Hidden {
+      |     ^~~~~~~~~~~~~~~~
+   20 |         macro boom(): expr {
+      | ...
+   22 |         }
+   23 |     }
+      |
+main.lang:32: info: Macro '@leak_outer' was called here
+   32 |     var y: i32 = @leak_outer()
+      |                  ^~~~~~~~~~~~~
+info: Failed semantic analysis

@@ -2,13 +2,19 @@
 #include "report.h"
 
 bool
+sig_binding_accessible(const struct scope *scope, struct binding *bind)
+{
+    return !BIND_IS_SEALED(bind) || scope_contained(scope, bind->scope);
+}
+
+bool
 sig_binding_visible(const struct scope *scope, struct binding *bind,
                     struct span span)
 {
     struct type *sig;
     struct decl *orig;
 
-    if (!BIND_IS_SEALED(bind) || scope_contained(scope, bind->scope))
+    if (sig_binding_accessible(scope, bind))
         return true;
 
     INVARIANT(DECL_IS_MODULE(bind->scope->decl));

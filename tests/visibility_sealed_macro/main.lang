@@ -1,0 +1,34 @@
+sig S {
+    macro leak(): expr
+}
+
+module M: S {
+    macro secret(): expr {
+        return @quote(42)
+    }
+
+    macro leak(): expr {
+        return @quote(@secret())
+    }
+}
+
+sig OuterSig {
+}
+
+module Outer: OuterSig {
+    module Hidden {
+        macro boom(): expr {
+            return @quote(42)
+        }
+    }
+}
+
+macro leak_outer(): expr {
+    return @quote(@Outer.Hidden.boom())
+}
+
+proc main(): i32 {
+    var x: i32 = @M.leak()
+    var y: i32 = @leak_outer()
+    return x + y - 84
+}
