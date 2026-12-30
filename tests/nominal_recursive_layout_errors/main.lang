@@ -1,0 +1,16 @@
+struct Direct {
+    self: Direct
+}
+
+struct MutualA { b: MutualB }
+struct MutualB { a: MutualA }
+
+struct ArrayLoop {
+    items: [ArrayLoop, 2]
+}
+
+struct Nested {
+    inner: struct { back: Nested }
+}
+
+proc main(): i32 { return 0 }

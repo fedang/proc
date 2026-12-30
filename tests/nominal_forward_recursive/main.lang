@@ -1,0 +1,47 @@
+proc first(p: *Later): i32 {
+    return p.x
+}
+
+proc default_later(): Later {
+    return @zero(Later)
+}
+
+struct Later {
+    x: i32
+}
+
+struct Node {
+    next: *Node
+    value: i32
+}
+
+struct A { p: *B }
+struct B { a: A }
+
+struct Pair { first: A; second: B }
+
+proc pass_handle(h: *Handle): *Handle {
+    return h
+}
+
+type Handle
+
+proc main(): i32 {
+    var later: Later = Later { x = 5 }
+    if first(&later) != 5 { return 1 }
+    if default_later().x != 0 { return 2 }
+    var node: Node = @zero(Node)
+    node.value = 7
+    node.next = &node
+    if node.next.next.value != 7 { return 3 }
+    var a: A = @zero(A)
+    var b: B = @zero(B)
+    a.p = &b
+    b.a = a
+    var pair: Pair = Pair { first = a; second = b }
+    if pair.first.p.a.p != &b { return 4 }
+    if @size_of(Node) != 16 { return 5 }
+    var h: *Handle = @cast(*Handle, &later)
+    if pass_handle(h) != h { return 6 }
+    return 0
+}

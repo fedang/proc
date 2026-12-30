@@ -1,0 +1,23 @@
+=== COMPILE EXIT: 1 ===
+main.lang:1: error: Struct 'Direct' has infinitely recursive layout
+    1 | struct Direct {
+      | ^~~~~~~~~~~~~~~~
+    2 |     self: Direct
+    3 | }
+      |
+main.lang:5: error: Struct 'MutualA' has infinitely recursive layout
+    5 | struct MutualA { b: MutualB }
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:8: error: Struct 'ArrayLoop' has infinitely recursive layout
+    8 | struct ArrayLoop {
+      | ^~~~~~~~~~~~~~~~~~~
+    9 |     items: [ArrayLoop, 2]
+   10 | }
+      |
+main.lang:12: error: Struct 'Nested' has infinitely recursive layout
+   12 | struct Nested {
+      | ^~~~~~~~~~~~~~~~
+   13 |     inner: struct { back: Nested }
+   14 | }
+      |
+info: Failed semantic analysis

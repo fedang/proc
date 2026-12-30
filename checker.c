@@ -439,15 +439,28 @@ static struct type *
 checker_binding_type(struct checker *state, struct binding *bind,
                      struct span span)
 {
+    struct decl_struct *strukt;
+
     /*
-     * Struct bindings already have their nominal type handle allocated
-     * during registration. Resolving their fields should be deferred
-     * until layout or field access actually requires them so pointer
-     * indirections do not depend on declaration order
+     * Struct bindings have their nominal type handle allocated during
+     * resolution. Resolving their fields should be deferred until layout
+     * or field access actually requires them so pointer indirections do
+     * not depend on declaration order
      */
     if (!bind->decl || !DECL_IS_STRUCT(bind->decl)) {
         if (!checker_resolve_binding_span(state, bind, &span))
             return NULL;
+    } else if (!bind->type) {
+        strukt = DECL_AS_STRUCT(bind->decl);
+        if (!strukt->type) {
+            strukt->type = strukt->fields
+                         ? type_get_struct(NULL, bind->decl,
+                                           strukt->decl.name,
+                                           strukt->fields,
+                                           strukt->fields_count)
+                         : type_get_invalid();
+        }
+        bind->type = strukt->type;
     }
 
     if (bind_is_module(bind)) {
@@ -2078,8 +2091,10 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                                       "type declarations")) {
                 ok = false;
             }
-            if (!d_type->type && !d_type->type_expr)
+            if (!d_type->type && !d_type->type_expr) {
+                bind->type = type_get_opaque(NULL, bind);
                 break;
+            }
 
             /*
              * If this type declaration was forwarded from a signature,
@@ -2127,6 +2142,16 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                 ok = false;
                 bind->type = type_get_invalid();
                 break;
+            }
+
+            if (!bind->type) {
+                if (!strukt->type) {
+                    strukt->type = type_get_struct(NULL, bind->decl,
+                                                   strukt->decl.name,
+                                                   strukt->fields,
+                                                   strukt->fields_count);
+                }
+                bind->type = strukt->type;
             }
 
             type = bind->type;
@@ -6223,17 +6248,9 @@ checker_register_decl(struct checker *state, struct decl *decl)
                 ok = false;
             }
 
-            if (!strukt->type) {
-                strukt->type = strukt->fields
-                             ? type_get_struct(NULL, decl, strukt->decl.name,
-                                               strukt->fields, strukt->fields_count)
-                             : type_get_invalid();
-            }
-
             bind = scope_push(state->curr_scope, strukt->decl.name,
                               kind_get_type(), decl,
                               BIND_LINKED | BIND_EMIT);
-            bind->type = strukt->type;
             BIND_SET_FLAG(bind, BIND_FORWARDED);
             decl->bind = bind;
             return ok;
@@ -6251,7 +6268,6 @@ checker_register_decl(struct checker *state, struct decl *decl)
              * If no alias type is given, treat as opaque
              */
             if (!d_type->type && !d_type->type_expr) {
-                bind->type = type_get_opaque(NULL, bind);
                 BIND_SET_FLAG(bind, BIND_FORWARDED);
 
                 if (state->curr_scope->decl &&
