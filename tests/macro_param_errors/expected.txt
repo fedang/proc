@@ -2,13 +2,13 @@
 main.lang:1: error: Unknown type 'Missing'
     1 | attr MissingType(a: Missing)
       |                     ^~~~~~~
-main.lang:3: error: Attribute '#noinline' is not allowed on procedure parameters
+main.lang:3: error: Attribute '#noinline' is not supported on procedure parameters
     3 | proc bad_proc_param(#noinline x: i32): i32 {
       |                     ^~~~~~~~~
 main.lang:7: error: Unknown attribute '#bogus'
     7 | macro bad_attr(#bogus x): expr {
       |                ^~~~~~
-main.lang:11: error: '#body' must be the final parameter of macro
+main.lang:11: error: Attribute '#body' can be only on the final parameter of macro
    11 | macro body_not_last(#body b: expr, x: expr): expr {
       |                     ^~~~~
 main.lang:15: error: Duplicate '#body' attribute

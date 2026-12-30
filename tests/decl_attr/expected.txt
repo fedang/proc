@@ -11,7 +11,7 @@ main.lang:1: info: Symbol 'X' was originally declared here
 main.lang:11: error: Symbol 'X' is not a module
    11 | #X.ABC
       |  ^
-main.lang:12: error: Attribute '#X' is not allowed on procedures
+main.lang:12: warning: Attribute '#X' does not do anything
    12 | #X(1, 2, 3)
       | ^~~~~~~~~~~
 info: Failed semantic analysis

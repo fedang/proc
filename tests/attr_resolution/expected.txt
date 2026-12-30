@@ -1,11 +1,11 @@
 === COMPILE EXIT: 1 ===
-main.lang:1: error: Attribute '#align' is not allowed on variables
+main.lang:1: error: Attribute '#align' is not supported on variables
     1 | #align
       | ^~~~~~
 main.lang:4: error: Symbol 'packed' is not an attribute
     4 | #packed
       | ^~~~~~~
-main.lang:9: error: Attribute '#noinline' is not allowed on procedures
+main.lang:9: error: Attribute '#noinline' is not supported on procedures
     9 | #noinline
       | ^~~~~~~~~
 main.lang:16: error: Symbol 'align' is not an attribute

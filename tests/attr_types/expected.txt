@@ -1,20 +1,26 @@
-=== COMPILE EXIT: 1 ===
-main.lang:3: error: Attribute '#A' is not allowed on struct declarations
+=== COMPILE EXIT: 0 ===
+main.lang:3: warning: Attribute '#A' does not do anything
     3 | #A
       | ^~
-main.lang:7: error: Attribute '#A' is not allowed on type declarations
+main.lang:7: warning: Attribute '#A' does not do anything
     7 | #A
       | ^~
-main.lang:10: error: Attribute '#A' is not allowed on types
+main.lang:10: warning: Attribute '#A' does not do anything
    10 | type PTR = *#A int;
       |             ^~
-main.lang:11: error: Attribute '#A' is not allowed on types
+main.lang:11: warning: Attribute '#A' does not do anything
    11 | type PTR2 = *#A *int;
       |              ^~
-main.lang:12: error: Attribute '#A' is not allowed on types
+main.lang:12: warning: Attribute '#A' does not do anything
    12 | type PTR3 = *#A *#A *int;
       |              ^~
-main.lang:13: error: Attribute '#A' is not allowed on types
+main.lang:12: warning: Attribute '#A' does not do anything
+   12 | type PTR3 = *#A *#A *int;
+      |                  ^~
+main.lang:13: warning: Attribute '#A' does not do anything
    13 | type PTR4 = *#A *#A *int;
       |              ^~
-info: Failed semantic analysis
+main.lang:13: warning: Attribute '#A' does not do anything
+   13 | type PTR4 = *#A *#A *int;
+      |                  ^~
+=== RUN EXIT: 0 ===

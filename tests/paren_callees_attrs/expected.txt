@@ -1,8 +1,8 @@
 === COMPILE EXIT: 1 ===
-main.lang:8: error: Attribute '#A' is not allowed on variables
+main.lang:8: warning: Attribute '#A' does not do anything
     8 | #(A)
       | ^~~~
-main.lang:11: error: Attribute '#B' is not allowed on variables
+main.lang:11: warning: Attribute '#B' does not do anything
    11 | #(M.B)
       | ^~~~~~
 main.lang:14: error: Symbol 'align' is not an attribute

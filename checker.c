@@ -339,38 +339,116 @@ checker_resolve_attr(struct checker *state, struct attr_list *attrs)
 }
 
 static bool
-checker_resolve_attrs(struct checker *state, struct attr_list *attrs)
+checker_decl_attrs(struct checker *state, struct attr_list *attrs,
+                   const char *where, struct attr_list **comptime)
 {
     struct attr_list *node;
     struct attr *attr;
     bool ok = true;
 
+    if (comptime)
+        *comptime = NULL;
+
     for (node = attrs; node != NULL; node = node->next) {
         attr = checker_resolve_attr(state, node);
         if (attr_is_invalid(attr)) {
+            node->attr = attr_get_invalid();
             ok = false;
+            continue;
         }
+
+        if (attr->tag == ATTR_USER) {
+            report_warning(&node->span,
+                           "Attribute '#%pS' does not do anything",
+                           expr_path_leaf(node->callee));
+            continue;
+        }
+
+        if (comptime && attr->tag == ATTR_COMPTIME) {
+            if (node->args_count > 0) {
+                report_error(&node->span,
+                             "Attribute '#comptime' does not take arguments");
+                ok = false;
+            }
+            if (*comptime) {
+                report_error(&node->span,
+                             "Duplicate '#comptime' attribute");
+                ok = false;
+            } else {
+                *comptime = node;
+            }
+            continue;
+        }
+
+        report_error(&node->span,
+                     "Attribute '#%pS' is not supported on %s",
+                     expr_path_leaf(node->callee), where);
+        ok = false;
     }
     return ok;
 }
 
 static bool
-checker_reject_attrs(struct checker *state, struct attr_list *attrs,
-                     const char *where)
+checker_expr_attrs(struct checker *state, struct attr_list *attrs,
+                   const char *where, struct attr_list **rest,
+                   struct attr_list **body)
 {
     struct attr_list *node;
-    bool ok;
+    struct attr *attr;
+    bool ok = true;
 
-    if (!attrs)
-        return true;
+    if (rest)
+        *rest = NULL;
+    if (body)
+        *body = NULL;
 
-    ok = checker_resolve_attrs(state, attrs);
     for (node = attrs; node != NULL; node = node->next) {
-        if (attr_is_invalid(node->attr))
+        attr = checker_resolve_attr(state, node);
+        if (attr_is_invalid(attr)) {
+            node->attr = attr_get_invalid();
+            ok = false;
             continue;
+        }
+
+        if (attr->tag == ATTR_USER) {
+            report_warning(&node->span,
+                           "Attribute '#%pS' does not do anything",
+                           expr_path_leaf(node->callee));
+            continue;
+        }
+
+        if (rest && attr->tag == ATTR_REST) {
+            if (node->args_count > 0) {
+                report_error(&node->span,
+                             "Attribute '#rest' does not take arguments");
+                ok = false;
+            } else if (*rest) {
+                report_error(&node->span,
+                             "Duplicate '#rest' attribute");
+                ok = false;
+            } else {
+                *rest = node;
+            }
+            continue;
+        }
+
+        if (body && attr->tag == ATTR_BODY) {
+            if (node->args_count > 0) {
+                report_error(&node->span,
+                             "Attribute '#body' does not take arguments");
+                ok = false;
+            } else if (*body) {
+                report_error(&node->span,
+                             "Duplicate '#body' attribute");
+                ok = false;
+            } else {
+                *body = node;
+            }
+            continue;
+        }
 
         report_error(&node->span,
-                     "Attribute '#%pS' is not allowed on %s",
+                     "Attribute '#%pS' is not supported on %s",
                      expr_path_leaf(node->callee), where);
         ok = false;
     }
@@ -590,13 +668,11 @@ checker_resolve_sized(struct checker *state, struct span span,
 
 static bool
 checker_check_params(struct checker *state, struct decl *decl, const char *what,
-                     struct param *args, size_t args_count,
+                     const char *where, struct param *args, size_t args_count,
                      struct param **body_arg, struct param **rest_arg)
 {
     struct param *ptr, *prev;
-    struct attr *attr;
-    struct attr_list *node;
-    struct symbol *attr_name;
+    struct attr_list *rest_attr, *body_attr, *later;
     size_t i, j;
     bool ok = true;
 
@@ -622,94 +698,46 @@ checker_check_params(struct checker *state, struct decl *decl, const char *what,
             }
         }
 
-        for (node = ptr->attrs; node != NULL; node = node->next) {
-            attr = checker_resolve_attr(state, node);
-            if (attr_is_invalid(attr)) {
+        rest_attr = NULL;
+        body_attr = NULL;
+        if (!checker_expr_attrs(state, ptr->attrs, where,
+                                rest_arg ? &rest_attr : NULL,
+                                body_arg ? &body_attr : NULL)) {
+            ok = false;
+        }
+
+        if (rest_attr && body_attr) {
+            later = rest_attr->span.start > body_attr->span.start
+                  ? rest_attr : body_attr;
+            report_error(&later->span,
+                         "Parameter '%pS' cannot be both '#rest' and '#body'",
+                         ptr->name);
+            ptr->type = type_get_invalid();
+            ok = false;
+        } else if (rest_attr) {
+            ptr->tag = PARAM_REST;
+            if (*rest_arg) {
+                report_error(&rest_attr->span,
+                             "Invalid or duplicate '#rest' parameter on %s",
+                             what);
                 ok = false;
-                continue;
-            }
-
-            attr_name = expr_path_leaf(node->callee);
-
-            if (attr->tag == ATTR_REST) {
-                ptr->tag = PARAM_REST;
-                if (!rest_arg) {
-                    report_error(&node->span,
-                                 "Attribute '#%pS' is not allowed on %s parameters",
-                                 attr_name, what);
-                    ok = false;
-                    continue;
-                }
-                if (node->args_count > 0) {
-                    report_error(&node->span,
-                                 "Attribute '#rest' does not take arguments");
-                    ok = false;
-                    continue;
-                }
-                if (*rest_arg) {
-                    report_error(&node->span,
-                                 "Invalid or duplicate '#rest' parameter on %s",
-                                 what);
-                    ok = false;
-                    continue;
-                }
-                if (body_arg && *body_arg == ptr) {
-                    report_error(&node->span,
-                                 "Parameter '%pS' cannot be both '#rest' and '#body'",
-                                 ptr->name);
-                    ptr->type = type_get_invalid();
-                    ok = false;
-                    continue;
-                }
-                *rest_arg = ptr;
-            } else if (attr->tag == ATTR_BODY) {
-                ptr->tag = PARAM_BODY;
-                if (!body_arg) {
-                    report_error(&node->span,
-                                 "Attribute '#%pS' is not allowed on %s parameters",
-                                 attr_name, what);
-                    ok = false;
-                    continue;
-                }
-                if (node->args_count > 0) {
-                    report_error(&node->span,
-                                 "Attribute '#body' does not take arguments");
-                    ok = false;
-                    continue;
-                }
-                if (*body_arg) {
-                    if (*body_arg == ptr) {
-                        report_error(&node->span,
-                                     "Duplicate '#body' attribute");
-                    } else {
-                        report_error(&node->span,
-                                     "Invalid or duplicate '#body' parameter on %s",
-                                     what);
-                    }
-                    ok = false;
-                    continue;
-                }
-                if (rest_arg && *rest_arg == ptr) {
-                    report_error(&node->span,
-                                 "Parameter '%pS' cannot be both '#rest' and '#body'",
-                                 ptr->name);
-                    ptr->type = type_get_invalid();
-                    ok = false;
-                    continue;
-                }
-                if (i + 1 != args_count) {
-                    report_error(&node->span,
-                                 "'#body' must be the final parameter of %s",
-                                 what);
-                    ok = false;
-                    continue;
-                }
-                *body_arg = ptr;
             } else {
-                report_error(&node->span,
-                             "Attribute '#%pS' is not allowed on %s parameters",
-                             attr_name, what);
+                *rest_arg = ptr;
+            }
+        } else if (body_attr) {
+            ptr->tag = PARAM_BODY;
+            if (*body_arg) {
+                report_error(&body_attr->span,
+                             "Invalid or duplicate '#body' parameter on %s",
+                             what);
                 ok = false;
+            } else if (i + 1 != args_count) {
+                report_error(&body_attr->span,
+                             "Attribute '#body' can be only on the final parameter of %s",
+                             what);
+                ok = false;
+            } else {
+                *body_arg = ptr;
             }
         }
 
@@ -857,8 +885,8 @@ checker_resolve_arrow(struct checker *state, struct expr *e_arg,
         call = EXPR_AS_CALL(e_arg);
         if (EXPR_IS_IDENT(call->op) &&
             EXPR_AS_IDENT(call->op)->sym == symbol_proc) {
-            if (!checker_reject_attrs(state, e_arg->attrs, "types") ||
-                !checker_reject_attrs(state, call->op->attrs, "types"))
+            if (!checker_expr_attrs(state, e_arg->attrs, "types", NULL, NULL) ||
+                !checker_expr_attrs(state, call->op->attrs, "types", NULL, NULL))
                 return NULL;
 
             args = call->args;
@@ -1211,7 +1239,7 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
     size_t i, j;
     bool ok;
 
-    if (!checker_reject_attrs(state, expr->attrs, "types"))
+    if (!checker_expr_attrs(state, expr->attrs, "types", NULL, NULL))
         return NULL;
 
     switch (expr->tag) {
@@ -2052,6 +2080,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
     struct scope *saved, *scope;
     struct binding *inner, **deps;
     size_t i, j, count;
+    struct attr_list *comptime;
     bool ok = true;
 
     if (bind->resolve == RESOLVE_DONE)
@@ -2089,13 +2118,11 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
      */
     bind->resolve = RESOLVE_PENDING;
 
-    ok = checker_resolve_attrs(state, bind->local_decl->attrs);
-
     switch (bind->local_decl->tag) {
         case DECL_TYPE:
             d_type = DECL_AS_TYPE(bind->decl);
-            if (!checker_reject_attrs(state, bind->local_decl->attrs,
-                                      "type declarations")) {
+            if (!checker_decl_attrs(state, bind->local_decl->attrs,
+                                    "type declarations", &comptime)) {
                 ok = false;
             }
             if (!d_type->type && !d_type->type_expr) {
@@ -2141,8 +2168,8 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
 
         case DECL_STRUCT:
             strukt = DECL_AS_STRUCT(bind->decl);
-            if (!checker_reject_attrs(state, bind->local_decl->attrs,
-                                      "struct declarations")) {
+            if (!checker_decl_attrs(state, bind->local_decl->attrs,
+                                    "struct declarations", &comptime)) {
                 ok = false;
             }
             if (!strukt->fields) {
@@ -2228,8 +2255,8 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
 
         case DECL_PROC:
             proc = DECL_AS_PROC(bind->decl);
-            if (!checker_reject_attrs(state, bind->local_decl->attrs,
-                                      "procedures")) {
+            if (!checker_decl_attrs(state, bind->local_decl->attrs,
+                                    "procedures", &comptime)) {
                 ok = false;
             }
 
@@ -2252,7 +2279,8 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                 proc->out = type_get_invalid();
             }
 
-            if (!checker_check_params(state, bind->decl, "procedure", proc->args,
+            if (!checker_check_params(state, bind->decl, "procedure",
+                                      "procedure parameters", proc->args,
                                       proc->args_count, NULL, NULL)) {
                 ok = false;
             }
@@ -2298,8 +2326,8 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
 
         case DECL_MODULE:
             mod = DECL_AS_MODULE(bind->decl);
-            if (!checker_reject_attrs(state, bind->local_decl->attrs,
-                                      "modules")) {
+            if (!checker_decl_attrs(state, bind->local_decl->attrs,
+                                    "modules", &comptime)) {
                 ok = false;
             }
             if (!checker_resolve_module(state, mod)) {
@@ -2308,8 +2336,8 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
             break;
 
         case DECL_SIG:
-            if (!checker_reject_attrs(state, bind->local_decl->attrs,
-                                      "signatures")) {
+            if (!checker_decl_attrs(state, bind->local_decl->attrs,
+                                    "signatures", &comptime)) {
                 ok = false;
             }
             scope = bind->type->sig.scope;
@@ -2323,8 +2351,8 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
         case DECL_IMPORT:
             import = DECL_AS_IMPORT(bind->local_decl);
             if (!import->resolved &&
-                !checker_reject_attrs(state, bind->local_decl->attrs,
-                                      "imports")) {
+                !checker_decl_attrs(state, bind->local_decl->attrs,
+                                    "imports", &comptime)) {
                 ok = false;
             }
             if (!checker_resolve_import(state, bind)) {
@@ -2334,11 +2362,12 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
 
         case DECL_ATTR:
             d_attr = DECL_AS_ATTR(bind->decl);
-            if (!checker_reject_attrs(state, bind->local_decl->attrs,
-                                      "attributes")) {
+            if (!checker_decl_attrs(state, bind->local_decl->attrs,
+                                    "attributes", &comptime)) {
                 ok = false;
             }
-            if (!checker_check_params(state, bind->decl, "attribute", d_attr->args,
+            if (!checker_check_params(state, bind->decl, "attribute",
+                                      "attribute parameters", d_attr->args,
                                       d_attr->args_count, NULL, &rest_arg)) {
                 ok = false;
             }
@@ -2377,8 +2406,8 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
             macro = DECL_AS_MACRO(bind->decl);
             macro->macro.tag = MACRO_EXPAND;
 
-            if (!checker_reject_attrs(state, bind->local_decl->attrs,
-                                      "macros")) {
+            if (!checker_decl_attrs(state, bind->local_decl->attrs,
+                                    "macros", &comptime)) {
                 ok = false;
             }
 
@@ -2402,6 +2431,7 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                       "Macro parameters were not lowered by shaper");
 
             if (!checker_check_params(state, bind->decl, "macro",
+                                      "macro parameters",
                                       macro->args, macro->args_count,
                                       &macro->body_arg, &macro->rest_arg)) {
                 ok = false;
@@ -2447,8 +2477,8 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
 
         case DECL_VAR:
             var = DECL_AS_VAR(bind->decl);
-            if (!checker_reject_attrs(state, bind->local_decl->attrs,
-                                      "variables")) {
+            if (!checker_decl_attrs(state, bind->local_decl->attrs,
+                                    "variables", &comptime)) {
                 ok = false;
             }
 
@@ -3086,7 +3116,8 @@ checker_expr_discard(struct checker *state, struct expr_binop *expr)
 {
     struct expr *op_lhs;
 
-    if (!checker_reject_attrs(state, expr->op_lhs->attrs, "expressions")) {
+    if (!checker_expr_attrs(state, expr->op_lhs->attrs, "expressions",
+                            NULL, NULL)) {
         expr->expr.type = type_get_invalid();
         return false;
     }
@@ -4238,7 +4269,8 @@ checker_offset_path(struct checker *state, struct type *type,
 
     path = expr_expand(path);
 
-    if (!checker_reject_attrs(state, path->attrs, "@offset_of field"))
+    if (!checker_expr_attrs(state, path->attrs, "@offset_of field",
+                            NULL, NULL))
         return NULL;
 
     if (EXPR_IS_IDENT(path)) {
@@ -4365,7 +4397,8 @@ checker_check_quote(struct checker *state, struct expr *expr,
             for (i = 0; i < block->items_count; i++) {
                 item = block->items[i];
                 if (item->name_expr != NULL) {
-                    if (!checker_reject_attrs(state, item->name_expr->attrs, "declaration names") ||
+                    if (!checker_expr_attrs(state, item->name_expr->attrs,
+                                            "declaration names", NULL, NULL) ||
                         !checker_check_quote(state, item->name_expr, false))
                         return false;
                 }
@@ -5331,15 +5364,11 @@ static bool
 checker_block_item(struct checker *state, struct decl *decl)
 {
     struct expr *expr;
-    bool ok;
-
-    ok = checker_resolve_attrs(state, decl->attrs);
+    bool ok = true;
 
     switch (decl->tag) {
         case DECL_VAR:
-            if (!checker_reject_attrs(state, decl->attrs, "local variables")) {
-                ok = false;
-            }
+            ok = checker_decl_attrs(state, decl->attrs, "local variables", NULL);
             if (!checker_decl_var(state, DECL_AS_VAR(decl))) {
                 ok = false;
             }
@@ -5694,13 +5723,7 @@ static bool
 checker_expr(struct checker *state, struct expr *expr,
              struct type *target)
 {
-    bool ok;
-
-    ok = checker_resolve_attrs(state, expr->attrs);
-    if (!checker_reject_attrs(state, expr->attrs, "expressions")) {
-        ok = false;
-    }
-    if (!ok) {
+    if (!checker_expr_attrs(state, expr->attrs, "expressions", NULL, NULL)) {
         expr->type = type_get_invalid();
         return false;
     }
@@ -5825,7 +5848,7 @@ checker_import_target(struct checker *state, struct expr *path)
 {
     struct expr_access *access;
 
-    if (!checker_reject_attrs(state, path->attrs, "imports"))
+    if (!checker_expr_attrs(state, path->attrs, "imports", NULL, NULL))
         return NULL;
 
     if (EXPR_IS_IDENT(path)) {
@@ -5863,8 +5886,10 @@ checker_decl_import(struct checker *state, struct decl_import *decl)
             ? EXPR_AS_STRUCT(decl->expr)
             : NULL;
 
-    if (extract && !checker_reject_attrs(state, extract->expr.attrs, "imports"))
+    if (extract && !checker_expr_attrs(state, extract->expr.attrs,
+                                       "imports", NULL, NULL)) {
         ok = false;
+    }
 
     path = extract ? extract->op : decl->expr;
     if (!path)
@@ -5917,7 +5942,8 @@ checker_decl_import(struct checker *state, struct decl_import *decl)
                 ok = false;
                 continue;
             }
-            if (!checker_reject_attrs(state, value->attrs, "imports")) {
+            if (!checker_expr_attrs(state, value->attrs, "imports",
+                                    NULL, NULL)) {
                 ok = false;
                 continue;
             }
@@ -5943,8 +5969,8 @@ checker_decl_var(struct checker *state, struct decl_var *decl)
     bool ok = true;
 
     if (decl->decl.name_expr != NULL &&
-        !checker_reject_attrs(state, decl->decl.name_expr->attrs,
-                              "declaration names")) {
+        !checker_expr_attrs(state, decl->decl.name_expr->attrs,
+                            "declaration names", NULL, NULL)) {
         ok = false;
     }
 
@@ -6217,8 +6243,8 @@ checker_register_decl(struct checker *state, struct decl *decl)
     bool ok = true;
 
     if (decl->name_expr != NULL &&
-        !checker_reject_attrs(state, decl->name_expr->attrs,
-                              "declaration names")) {
+        !checker_expr_attrs(state, decl->name_expr->attrs,
+                            "declaration names", NULL, NULL)) {
         ok = false;
     }
 

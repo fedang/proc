@@ -5,7 +5,7 @@ main.lang:4: error: Unknown macro '@unknown'
     5 |         3 : 4
     6 |     }
       |
-main.lang:8: error: Attribute '#A' is not allowed on local variables
+main.lang:8: warning: Attribute '#A' does not do anything
     8 |     #A(1 -> 2, 3 : 4)
       |     ^~~~~~~~~~~~~~~~~
 info: Failed semantic analysis

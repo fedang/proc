@@ -5,10 +5,10 @@ main.lang:3: error: Expected an identifier as declaration name
 main.lang:5: error: Expected an identifier as procedure parameter name
     5 | proc bare(@unquote(param)) {
       |           ^~~~~~~~~~~~~~~
-main.lang:3: error: Attribute '#A' is not allowed on declaration names
+main.lang:3: warning: Attribute '#A' does not do anything
     3 | var #A @unquote(name) = 1
       |     ^~
-main.lang:10: error: Attribute '#A' is not allowed on declaration names
+main.lang:10: warning: Attribute '#A' does not do anything
    10 |         var #A quoted: i32 = 1
       |             ^~
 main.lang:17: error: Undefined variable 'missing'
