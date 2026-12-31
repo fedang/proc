@@ -1,0 +1,12 @@
+sig S {
+    type H
+    type A = *H
+}
+
+module M: S {
+    type Alias = A
+    #bogus
+    type H = i32
+}
+
+proc main(): i32 { return 0 }

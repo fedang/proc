@@ -1,0 +1,5 @@
+=== COMPILE EXIT: 1 ===
+main.lang:8: error: Unknown attribute '#bogus'
+    8 |     #bogus
+      |     ^~~~~~
+info: Failed semantic analysis

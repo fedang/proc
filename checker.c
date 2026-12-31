@@ -2219,7 +2219,9 @@ checker_resolve_binding_span(struct checker *state, struct binding *bind,
                                                     bind->decl->bind->scope);
                 deps = scratch_data(&scratch);
                 for (i = 0; i < count; i++) {
-                    checker_resolve_binding(state, deps[i]);
+                    if (!checker_resolve_binding(state, deps[i])) {
+                        ok = false;
+                    }
                 }
                 scratch_end(&scratch);
 
