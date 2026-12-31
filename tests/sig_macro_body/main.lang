@@ -1,0 +1,7 @@
+sig S {
+    macro m(): expr {
+        return bogus
+    }
+}
+
+proc main(): i32 { return 0 }

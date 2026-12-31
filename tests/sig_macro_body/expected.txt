@@ -1,0 +1,8 @@
+=== COMPILE EXIT: 1 ===
+main.lang:2: error: Macro '@m' in signature cannot have a body
+    2 |     macro m(): expr {
+      |     ^~~~~~~~~~~~~~~~~~
+    3 |         return bogus
+    4 |     }
+      |
+info: Failed semantic analysis

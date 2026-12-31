@@ -6209,6 +6209,7 @@ checker_register_sig(struct checker *state, struct decl_sig *decl)
     struct expr_block *block;
     struct decl *item;
     struct decl_proc *proc;
+    struct decl_macro *macro;
     struct decl_var *var;
     size_t i;
     bool ok = true;
@@ -6258,9 +6259,18 @@ checker_register_sig(struct checker *state, struct decl_sig *decl)
                 }
                 break;
 
+            case DECL_MACRO:
+                macro = DECL_AS_MACRO(item);
+                if (macro->body) {
+                    report_error(&item->span,
+                                 "Macro '@%pS' in signature cannot have a body",
+                                 macro->decl.name);
+                    ok = false;
+                }
+                break;
+
             case DECL_TYPE:
             case DECL_ATTR:
-            case DECL_MACRO:
                 break;
 
             case DECL_STRUCT:
