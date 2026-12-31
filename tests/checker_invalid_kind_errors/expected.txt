@@ -1,0 +1,14 @@
+=== COMPILE EXIT: 1 ===
+main.lang:7: error: Symbol 'Local' is not a type
+    7 | type T1 = Local
+      |           ^~~~~
+main.lang:8: error: Symbol 'local_m' is not a type
+    8 | type T2 = local_m
+      |           ^~~~~~~
+main.lang:10: error: Symbol 'A' has kind attribute, which cannot be used as a value
+   10 |     var x = M.A
+      |             ^~~
+main.lang:11: error: Symbol 'm' has kind macro, which cannot be used as a value
+   11 |     var y = M.m
+      |             ^~~
+info: Failed semantic analysis

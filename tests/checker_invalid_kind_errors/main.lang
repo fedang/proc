@@ -1,0 +1,13 @@
+module M {
+    attr A
+    macro m(): expr { return @quote(1) }
+}
+attr Local
+macro local_m(): expr { return @quote(1) }
+type T1 = Local
+type T2 = local_m
+proc main(): i32 {
+    var x = M.A
+    var y = M.m
+    return 0
+}

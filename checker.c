@@ -1331,13 +1331,13 @@ checker_resolve_raw(struct checker *state, struct expr *expr)
             type = checker_binding_type(state, bind, expr->span);
             if (!checker_binding_visible(state, bind, expr->span))
                 return NULL;
-            if (!type || type_is_invalid(type))
-                return type;
 
             if (!bind_is_type(bind)) {
-                report_error(&expr->span,
-                             "Symbol '%pS' is not a type",
-                             ident->sym);
+                if (!KIND_IS_INVALID(bind->kind)) {
+                    report_error(&expr->span,
+                                 "Symbol '%pS' is not a type",
+                                 ident->sym);
+                }
                 return NULL;
             }
 
@@ -3889,11 +3889,11 @@ checker_expr_access(struct checker *state, struct expr_access *expr)
 
         type = checker_binding_type(state, member, expr->expr.span);
         if (!type) {
-            if (!bind_is_value(bind) && !bind_is_module(bind)
-                    && !KIND_IS_INVALID(bind->kind)) {
+            if (!bind_is_value(member) && !bind_is_module(member)
+                    && !KIND_IS_INVALID(member->kind)) {
                 report_error(&expr->expr.span,
                              "Symbol '%pS' has kind %pK, which cannot be used as a value",
-                             expr->field, bind->kind);
+                             expr->field, member->kind);
             }
             expr->expr.type = type_get_invalid();
             return false;
