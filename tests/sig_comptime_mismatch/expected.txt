@@ -1,0 +1,14 @@
+=== COMPILE EXIT: 1 ===
+main.lang:7: error: Comptime mismatch for 'f' in module 'M', signature expects runtime
+    7 |     #comptime proc f(): i32 { return 1 }
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:2: info: Symbol 'f' was declared in signature here
+    2 |     proc f(): i32
+      |     ^~~~~~~~~~~~~
+main.lang:8: error: Comptime mismatch for 'g' in module 'M', signature expects comptime
+    8 |     proc g(): i32 { return 2 }
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~
+main.lang:3: info: Symbol 'g' was declared in signature here
+    3 |     #comptime proc g(): i32
+      |     ^~~~~~~~~~~~~~~~~~~~~~~
+info: Failed semantic analysis

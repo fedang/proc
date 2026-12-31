@@ -2004,6 +2004,20 @@ checker_seal_module(struct checker *state, struct decl_module *mod)
             ok = false;
         }
 
+        if (BIND_IS_COMPTIME(sig_bind) != BIND_IS_COMPTIME(bind)) {
+            report_error(&bind->decl->span,
+                         "Comptime mismatch for '%pS' in module '%pS', signature expects %s",
+                         sig_bind->sym, mod->decl.name,
+                         BIND_IS_COMPTIME(sig_bind) ? "comptime" : "runtime");
+
+            if (sig_bind->decl) {
+                report_info(&sig_bind->decl->span,
+                            "Symbol '%pS' was declared in signature here",
+                            sig_bind->sym);
+            }
+            ok = false;
+        }
+
         if (!bind_is_valid(sig_bind) || !bind_is_valid(bind)) {
             ok = false;
             continue;

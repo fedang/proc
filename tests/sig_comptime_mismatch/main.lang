@@ -1,0 +1,11 @@
+sig S {
+    proc f(): i32
+    #comptime proc g(): i32
+}
+
+module M: S {
+    #comptime proc f(): i32 { return 1 }
+    proc g(): i32 { return 2 }
+}
+
+proc main(): i32 { return 0 }
