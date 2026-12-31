@@ -381,6 +381,7 @@ checker_decl_attrs(struct checker *state, struct attr_list *attrs,
                              "Attribute '#comptime' does not take arguments");
                 node->attr = attr_get_invalid();
                 ok = false;
+                continue;
             }
             if (*comptime) {
                 report_error(&node->span,

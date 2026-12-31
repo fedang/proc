@@ -1,0 +1,9 @@
+#comptime(1)
+proc bad(): i32 {
+    return hidden()
+}
+
+#comptime
+proc hidden(): i32 { return 1 }
+
+proc main(): i32 { return 0 }

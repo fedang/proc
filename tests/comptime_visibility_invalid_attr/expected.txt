@@ -1,0 +1,8 @@
+=== COMPILE EXIT: 1 ===
+main.lang:1: error: Attribute '#comptime' does not take arguments
+    1 | #comptime(1)
+      | ^~~~~~~~~~~~
+main.lang:3: error: Symbol 'hidden' is only available at compile time
+    3 |     return hidden()
+      |            ^~~~~~
+info: Failed semantic analysis
