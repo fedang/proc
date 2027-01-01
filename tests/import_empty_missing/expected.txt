@@ -1,0 +1,5 @@
+=== COMPILE EXIT: 1 ===
+main.lang:1: error: Import extraction must contain at least a member
+    1 | import missing {}
+      |        ^~~~~~~
+info: Failed semantic analysis

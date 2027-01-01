@@ -6034,6 +6034,18 @@ checker_decl_import(struct checker *state, struct decl_import *decl)
     }
 
     /*
+     * Validate an import with empty extraction, then reject it
+     */
+    if (extract->fields_count == 0) {
+        if (!checker_register_binding(state, &decl->decl, target))
+            return false;
+
+        report_error(&path->span,
+                     "Import extraction must contain at least a member");
+        return false;
+    }
+
+    /*
      * For imports that extract values (import A.B.C {foo = bar; baz})
      * we need to register everything with the respective import_sym
      */
